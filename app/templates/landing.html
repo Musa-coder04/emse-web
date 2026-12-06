@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en" class="landing-page">
+<head>
+<script>
+  // Apply saved theme immediately, before first paint, to avoid a flash of the wrong theme. 
+  // The toggle button logic itself lives in theme.js, loaded later -- this inline snippet only sets the initial state.
+  document.documentElement.setAttribute("data-theme", localStorage.getItem("emse-theme") || "dark");
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="../static/img/favicon.svg">
+<title>EMSE — Explainable Multi-Class Student Performance Prediction to Support Early Intervention</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../static/css/styles.css">
+
+</head>
+<body class="landing-page">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="emse-logo" viewBox="24 0 624 560">
+<path class="s-ink" stroke-width="22" d="M395 70 C395 38 370 16 338 16 C298 16 268 34 252 60 C232 44 192 46 176 76 C136 72 104 102 106 142 C70 152 54 192 66 230 C40 256 44 312 72 332 C46 362 56 414 92 428 C96 464 132 484 168 474 C184 512 228 530 266 516 C292 536 346 536 372 518 C388 507 395 492 395 470 Z"/>
+<path class="s-ink" stroke-width="22" d="M292 128 L205 205 L205 232 M175 248 L285 248 L345 303 L300 348 L300 415 M238 360 L300 360"/>
+<path class="s-acc" stroke-width="18" d="M405 215 L515 105 L560 105"/>
+<path class="s-ink" stroke-width="18" d="M405 305 L430 305 L448 287 L536 287"/>
+<path class="s-ink" stroke-width="18" d="M405 385 L430 385 L518 473 L536 473"/>
+<rect class="f-acc" x="545" y="56" width="98" height="98" rx="14"/>
+<rect class="f-sq" x="545" y="238" width="98" height="98" rx="14"/>
+<rect class="f-sq" x="545" y="424" width="98" height="98" rx="14"/>
+<circle class="f-acc" cx="305" cy="115" r="31"/><circle class="f-acc" cx="145" cy="248" r="31"/>
+<circle class="f-acc" cx="207" cy="360" r="31"/><circle class="f-acc" cx="302" cy="445" r="31"/>
+  </symbol>
+  <symbol id="emse-mark" viewBox="0 0 64 64">
+<path class="s-ink" stroke-width="5" d="M34 57 L34 12 C34 8 31 6 27 6 C23 6 20 8 19 11 C14 10 9 14 10 20 C5 22 4 29 8 33 C4 37 6 45 12 47 C12 52 17 56 22 54 C25 58 31 59 34 56 Z"/>
+<path class="s-ink" stroke-width="4" d="M18 22 H28 V40 H23"/>
+<path class="s-acc" stroke-width="4" d="M34 14 H49"/>
+<path class="s-ink" stroke-width="4" d="M34 32 H49 M34 50 H49"/>
+<rect class="f-acc" x="46" y="8" width="12" height="12" rx="3"/>
+<rect class="f-sq" x="46" y="26" width="12" height="12" rx="3"/>
+<rect class="f-sq" x="46" y="44" width="12" height="12" rx="3"/>
+<circle class="f-acc" cx="18" cy="22" r="4.2"/><circle class="f-acc" cx="22" cy="40" r="4.2"/>
+  </symbol>
+</svg>
+
+ 
+<!-- Shared background — fixed to viewport, stays in place behind both slides -->
+<canvas id="bgCanvas" class="bg-canvas"></canvas>
+<div class="bg-glow"></div>
+ 
+<!-- Shared SVG defs, reused by every pipe-connector's generated trace SVG -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="pipeStreakGradient" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#BFDBFE" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="pipeGlowFilter" x="-150%" y="-150%" width="400%" height="400%">
+      <feGaussianBlur stdDeviation="1.6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+</svg>
+ 
+<!-- ============ MAIN CONTENT (fades/slides out during login) ============ -->
+<div class="main-content" id="mainContent">
+ 
+  <nav class="landing-nav">
+    <div class="brand">
+      <svg class="brand-logo" role="img" aria-label="EMSE"><use href="#emse-mark"/></svg>
+      <div><div class="brand-name">EMSE</div><div class="brand-sub">Performance Prediction</div></div>
+    </div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+      <button class="btn btn-primary" id="navLoginBtn" onclick="startLogin()">Log In</button>
+    </div>
+  </nav>
+ 
+  <button class="slide-arrow left" id="arrowLeft" aria-label="Slide left">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <button class="slide-arrow right" id="arrowRight" aria-label="Slide right">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+  </button>
+ 
+  <div class="slide-dots">
+    <span class="slide-dot active" id="dot0"></span>
+    <span class="slide-dot" id="dot1"></span>
+  </div>
+ 
+  <div class="slides-stage">
+ 
+    <!-- ============ SLIDE 1: HERO ============ -->
+    <section class="slide-panel hero active" id="slide-hero">
+      <div class="hero-content">
+        <svg class="hero-logo" role="img" aria-label="EMSE logo"><use href="#emse-logo"/></svg>
+        <div class="hero-eyebrow">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/></svg>
+          Early Intervention, Not Late Detection
+        </div>
+        <h1>Know a student is <span>at risk</span> before the final exam does.</h1>
+        <p>
+          EMSE predicts student performance across three levels — At Risk, Monitor,
+          On Track — using carry marks, absences, and behavioural indicators. Every prediction
+          comes with a plain-language explanation, so lecturers know exactly what to act on.
+        </p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="heroLoginBtn" style="padding:11px 22px; font-size:13.5px;" onclick="startLogin()">Log In to Dashboard</button>
+          <button class="btn" style="padding:11px 22px; font-size:13.5px;" id="learnMoreBtn">Learn How It Works</button>
+        </div>
+      </div>
+ 
+      <button class="scroll-hint" id="scrollHintBtn" aria-label="Go to how it works">
+        <span>How It Works</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+    </section>
+ 
+    <!-- ============ SLIDE 2: HOW IT WORKS (pipeline) ============ -->
+    <section class="slide-panel parked-right" id="slide-features">
+      <div class="how-it-works">
+        <div class="how-it-works-title">How EMSE Works</div>
+        <div class="how-it-works-sub">From raw academic records to an explainable, early-warning prediction</div>
+ 
+        <div class="steps">
+          <div class="how-it-works-backdrop"></div>
+          <div class="step-card" style="animation-delay: 0s;">
+            <div class="step-num">1</div>
+            <div class="step-title">Upload</div>
+            <div class="step-desc">Lecturers upload carry marks, absences, and behavioural data via CSV — no separate data entry system needed.</div>
+          </div>
+ 
+          <div class="pipe-connector"></div>
+ 
+          <div class="step-card" style="animation-delay: 0.6s;">
+            <div class="step-num">2</div>
+            <div class="step-title">Predict</div>
+            <div class="step-desc">A machine learning model places each student in At Risk, Monitor, or On Track — before the final exam, not after.</div>
+          </div>
+ 
+          <div class="pipe-connector"></div>
+ 
+          <div class="step-card" style="animation-delay: 1.2s;">
+            <div class="step-num">3</div>
+            <div class="step-title">Explain</div>
+            <div class="step-desc">SHAP breaks down exactly which factors — absences, study time, past failures — drove each prediction.</div>
+          </div>
+ 
+          <div class="pipe-connector"></div>
+ 
+          <div class="step-card" style="animation-delay: 1.8s;">
+            <div class="step-num">4</div>
+            <div class="step-title">Intervene</div>
+            <div class="step-desc">Lecturers see at-risk students on a live dashboard, with enough lead time to actually do something about it.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+ 
+  </div>
+ 
+</div>
+<!-- ============ /MAIN CONTENT ============ -->
+ 
+ 
+<!-- ============ EXPANDABLE LOGIN ============ -->
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-expand" id="loginExpand">
+    <div class="login-card" id="expandInner">
+      <button type="button" class="expand-close" id="expandClose" aria-label="Close login">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+      <form onsubmit="return handleLogin(event)">
+        <div class="card-above" id="cardAbove">
+          <div class="login-brand">
+            <svg class="brand-logo" role="img" aria-label="EMSE"><use href="#emse-mark"/></svg>
+            <div class="brand-name" style="font-size:16px;">EMSE</div>
+          </div>
+          <div class="login-title">Welcome back</div>
+          <div class="login-sub" id="loginSub">Sign in to continue</div>
+ 
+          <div class="field">
+            <label for="email">Email</label>
+            <input type="email" id="email" placeholder="you@emse.local" required>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input type="password" id="password" placeholder="••••••••" required>
+          </div>
+        </div>
+ 
+        <button type="submit" class="btn btn-primary btn-block" id="loginSubmitBtn">Log In</button>
+ 
+        <div class="card-below" id="cardBelow">
+          <div class="login-footnote">
+            First time here? Auto-created accounts use a temporary password — you'll be asked to set a new one after signing in.
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<!-- ============ /EXPANDABLE LOGIN ============ -->
+ 
+ 
+<script>
+  // ---- Direction-aware slide navigation ----
+  // Only 2 slides exist, so left/right both end up toggling between them —
+  // but WHICH side each panel enters/exits from depends on which arrow was
+  // pressed, so the motion always matches the arrow direction.
+  const panels = { 0: document.getElementById('slide-hero'), 1: document.getElementById('slide-features') };
+  const dots = [document.getElementById('dot0'), document.getElementById('dot1')];
+  let current = 0;
+  let animating = false;
+  const TRANSITION_MS = 700;
+ 
+  function updateDots() {
+    dots.forEach((d, i) => d.classList.toggle('active', i === current));
+  }
+ 
+  function goDirection(direction) { // 'right' or 'left'
+    if (animating) return;
+    animating = true;
+ 
+    const target = current === 0 ? 1 : 0;
+    const targetPanel = panels[target];
+    const currentPanel = panels[current];
+    const enterFrom = direction === 'right' ? 'parked-right' : 'parked-left';
+    const exitTo = direction === 'right' ? 'parked-left' : 'parked-right';
+ 
+    // Instantly place the target panel on the correct starting side
+    // (no transition), before animating it in — avoids a visible jump.
+    targetPanel.classList.add('no-transition');
+    targetPanel.classList.remove('parked-left', 'parked-right', 'active');
+    targetPanel.classList.add(enterFrom);
+    void targetPanel.offsetWidth; // force reflow so the jump registers first
+    targetPanel.classList.remove('no-transition');
+ 
+    currentPanel.classList.remove('active');
+    currentPanel.classList.add(exitTo);
+ 
+    targetPanel.classList.remove(enterFrom);
+    targetPanel.classList.add('active');
+ 
+    current = target;
+    updateDots();
+ 
+    setTimeout(() => { animating = false; }, TRANSITION_MS);
+  }
+ 
+  function goToSlide(index) {
+    if (index === current || animating) return;
+    goDirection(index === 1 ? 'right' : 'left');
+  }
+ 
+  document.getElementById('arrowRight').addEventListener('click', () => goDirection('right'));
+  document.getElementById('arrowLeft').addEventListener('click', () => goDirection('left'));
+  document.getElementById('learnMoreBtn').addEventListener('click', () => goToSlide(1));
+  document.getElementById('scrollHintBtn').addEventListener('click', () => goToSlide(1));
+  dots[0].addEventListener('click', () => goToSlide(0));
+  dots[1].addEventListener('click', () => goToSlide(1));
+ 
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') goDirection('right');
+    if (e.key === 'ArrowLeft') goDirection('left');
+  });
+</script>
+ 
+<script>
+  // Circuit-trace pipeline connectors: each connector gets several bent
+  // paths (right-angle + diagonal jogs, like a PCB trace) instead of a
+  // straight wire. A small glowing streak travels along each path's exact
+  // shape using SVG's native animateMotion, so it follows the bends
+  // correctly. On narrow viewports the traces run top-to-bottom instead
+  // of left-to-right, matching the mobile stacked-card layout.
+ 
+  const LANES_PER_CONNECTOR = 5;
+  const MOBILE_QUERY = window.matchMedia('(max-width: 900px)');
+  const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ 
+  function jitter(range) { return (Math.random() * range) - (range / 2); }
+ 
+  // Horizontal trace: enters left edge, jogs diagonally to a mid lane,
+  // runs flat, jogs diagonally again, exits right edge. Lanes are
+  // clustered in a tight band around center so they weave into and
+  // overlap each other, rather than spreading across the full height.
+  function buildHPath(W, H, i, n) {
+    const clusterH = Math.min(H * 0.4, 70);
+    const clusterStart = (H - clusterH) / 2;
+    const baseY = clusterStart + ((i + 0.5) / n) * clusterH;
+    const startY = baseY + jitter(10);
+    const endY = baseY + jitter(14);
+    const stub = 10 + Math.random() * 8;
+    const midY = (startY + endY) / 2 + jitter(10);
+    const jog1 = Math.max(6, Math.abs(midY - startY));
+    const jog2 = Math.max(6, Math.abs(endY - midY));
+    const x1 = stub;
+    const x2 = x1 + jog1;
+    const x4 = W - stub;
+    const x3 = Math.max(x2 + 8, x4 - jog2);
+    const d = `M0,${startY.toFixed(1)} L${x1.toFixed(1)},${startY.toFixed(1)} L${x2.toFixed(1)},${midY.toFixed(1)} L${x3.toFixed(1)},${midY.toFixed(1)} L${x4.toFixed(1)},${endY.toFixed(1)} L${W},${endY.toFixed(1)}`;
+    return { d, nodes: [[x2, midY], [x3, midY]] };
+  }
+ 
+  // Vertical trace: same geometry, axes swapped — enters top edge, exits
+  // bottom, lanes clustered around center width instead of full width.
+  function buildVPath(W, H, i, n) {
+    const clusterW = Math.min(W * 0.4, 70);
+    const clusterStart = (W - clusterW) / 2;
+    const baseX = clusterStart + ((i + 0.5) / n) * clusterW;
+    const startX = baseX + jitter(10);
+    const endX = baseX + jitter(14);
+    const stub = 9 + Math.random() * 7;
+    const midX = (startX + endX) / 2 + jitter(8);
+    const jog1 = Math.max(6, Math.abs(midX - startX));
+    const jog2 = Math.max(6, Math.abs(endX - midX));
+    const y1 = stub;
+    const y2 = y1 + jog1;
+    const y4 = H - stub;
+    const y3 = Math.max(y2 + 6, y4 - jog2);
+    const d = `M${startX.toFixed(1)},0 L${startX.toFixed(1)},${y1.toFixed(1)} L${midX.toFixed(1)},${y2.toFixed(1)} L${midX.toFixed(1)},${y3.toFixed(1)} L${endX.toFixed(1)},${y4.toFixed(1)} L${endX.toFixed(1)},${H}`;
+    return { d, nodes: [[midX, y2], [midX, y3]] };
+  }
+ 
+  function generateConnector(el) {
+    const rect = el.getBoundingClientRect();
+    const W = Math.max(rect.width, 40);
+    const H = Math.max(rect.height, 40);
+    const vertical = MOBILE_QUERY.matches;
+ 
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" preserveAspectRatio="none">`;
+ 
+    for (let i = 0; i < LANES_PER_CONNECTOR; i++) {
+      const { d, nodes } = vertical ? buildVPath(W, H, i, LANES_PER_CONNECTOR) : buildHPath(W, H, i, LANES_PER_CONNECTOR);
+ 
+      // static trace line
+      svg += `<path d="${d}" fill="none" stroke="rgba(59,130,246,0.25)" stroke-width="1.3" stroke-linejoin="round" />`;
+ 
+      // sparse bend-node markers, not on every lane, matching the reference's sparse rings
+      if (Math.random() > 0.35) {
+        const n = nodes[Math.floor(Math.random() * nodes.length)];
+        svg += `<circle cx="${n[0].toFixed(1)}" cy="${n[1].toFixed(1)}" r="2.6" fill="none" stroke="rgba(147,197,253,0.65)" stroke-width="1.1" />`;
+      }
+ 
+      // traveling streak — staggered start time and slightly different
+      // duration per lane so nothing starts in sync
+      if (!REDUCED_MOTION) {
+        const dur = (3 + Math.random() * 2.5).toFixed(2);
+        const begin = (Math.random() * 3.5).toFixed(2);
+        svg += `<rect x="-7" y="-1.5" width="14" height="3" rx="1.5" fill="url(#pipeStreakGradient)" filter="url(#pipeGlowFilter)">
+          <animateMotion dur="${dur}s" begin="${begin}s" repeatCount="indefinite" rotate="auto" path="${d}" />
+        </rect>`;
+      }
+    }
+ 
+    svg += `</svg>`;
+    el.innerHTML = svg;
+  }
+ 
+  function generateAllConnectors() {
+    document.querySelectorAll('.pipe-connector').forEach(generateConnector);
+  }
+ 
+  generateAllConnectors();
+  document.fonts.ready.then(generateAllConnectors); // re-measure after webfont swap settles
+ 
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(generateAllConnectors, 200);
+  });
+  MOBILE_QUERY.addEventListener('change', generateAllConnectors);
+</script>
+ 
+<script>
+  // ---- Expandable login, four-step sequence: ----
+  // 1) main content (nav/arrows/dots/slides) fades out, leaving only particles
+  // 2) the real "Log In as [Role]" submit button pops in at screen center
+  //    (card-above/card-below are 0-height at this point, so it's the only
+  //    thing visible)
+  // 3) the wrapper grows to full card size AND card-above/card-below grow
+  //    from 0 to their natural height at the same time — since the button
+  //    sits between them in the flex column, this is what pushes it down
+  //    to its real position, while the card's background/padding fade in
+  // 4) once the layout has settled, card-above/card-below fade to opaque
+  // closeLogin() runs the exact same four steps in reverse.
+ 
+  (function () {
+    const mainContent = document.getElementById('mainContent');
+    const expand = document.getElementById('loginExpand');
+    const expandClose = document.getElementById('expandClose');
+    const expandInner = document.getElementById('expandInner');
+    const cardAbove = document.getElementById('cardAbove');
+    const cardBelow = document.getElementById('cardBelow');
+    const submitBtn = document.getElementById('loginSubmitBtn');
+ 
+    let isAnimating = false;
+    let isOpen = false;
+ 
+    // Durations must match the CSS transitions they wait on:
+    // content-exit fade (.5s), the pop scale-transform (.4s),
+    // the width/height/max-height grow (.6s) — plus small buffers.
+    const CONTENT_FADE_MS = 550;
+    const POP_MS = 400;
+    const GROW_MS = 650;
+    const READY_FADE_MS = 250;
+ 
+    function buttonRect() {
+      const w = 250;
+      const h = submitBtn.offsetHeight || 44;
+      return {
+        left: (window.innerWidth - w) / 2,
+        top: (window.innerHeight - h) / 2,
+        width: w,
+        height: h
+      };
+    }
+ 
+    // Card height is the real, measured content height (not a guess) —
+    // scrollHeight reports each section's natural height even while it's
+    // collapsed to max-height:0, which is exactly what we need here.
+    function finalRect() {
+      const w = Math.min(350, window.innerWidth - 32);
+      const cardPadding = 64; // 32px top + 32px bottom, matches .open .login-card
+      const contentH = cardAbove.scrollHeight + submitBtn.offsetHeight + cardBelow.scrollHeight;
+      const h = Math.min(contentH + cardPadding, window.innerHeight - 32);
+      return {
+        left: (window.innerWidth - w) / 2,
+        top: (window.innerHeight - h) / 2,
+        width: w,
+        height: h
+      };
+    }
+ 
+    function setRect(el, r) {
+      el.style.left = r.left + 'px';
+      el.style.top = r.top + 'px';
+      el.style.width = r.width + 'px';
+      el.style.height = r.height + 'px';
+    }
+ 
+    function collapseSections() {
+      cardAbove.style.maxHeight = '0px';
+      cardBelow.style.maxHeight = '0px';
+    }
+ 
+    function expandSections() {
+      cardAbove.style.maxHeight = cardAbove.scrollHeight + 'px';
+      cardBelow.style.maxHeight = cardBelow.scrollHeight + 'px';
+    }
+ 
+    function startLogin() {
+      if (isAnimating || isOpen) return;
+      isAnimating = true;
+ 
+      collapseSections();
+ 
+      // 1) landing content slides/fades away, leaving only the particles.
+      mainContent.classList.add('content-exit');
+      mainContent.setAttribute('aria-hidden', 'true');
+ 
+      setTimeout(() => {
+        // 2) the submit button pops in at screen center, alone.
+        expand.style.transition = 'none';
+        setRect(expand, buttonRect());
+        void expand.offsetWidth; // force reflow so the pop-in can play
+        expand.style.transition = '';
+        expand.classList.add('visible');
+ 
+        setTimeout(() => {
+          // 3) grow the wrapper AND unfurl card-above/card-below together —
+          // the button gets pushed down to its real position as a result.
+          setRect(expand, finalRect());
+          expandSections();
+          expand.classList.add('open');
+ 
+          setTimeout(() => {
+            // 4) reveal the now-correctly-positioned content.
+            expand.classList.add('ready');
+            isAnimating = false;
+            isOpen = true;
+          }, GROW_MS);
+        }, POP_MS);
+      }, CONTENT_FADE_MS);
+    }
+ 
+    function closeLogin() {
+      if (isAnimating || !isOpen) return;
+      isAnimating = true;
+ 
+      // 4 reversed) hide the card's contents first.
+      expand.classList.remove('ready');
+ 
+      setTimeout(() => {
+        // 3 reversed) collapse card-above/card-below and shrink the wrapper
+        // back to button size — the button moves back up to center.
+        expand.classList.remove('open');
+        collapseSections();
+        setRect(expand, buttonRect());
+ 
+        setTimeout(() => {
+          // 2 reversed) the button pops back out.
+          expand.classList.remove('visible');
+ 
+          setTimeout(() => {
+            // 1 reversed) the landing page fades back in.
+            mainContent.classList.remove('content-exit');
+            mainContent.setAttribute('aria-hidden', 'false');
+            isAnimating = false;
+            isOpen = false;
+          }, POP_MS);
+        }, GROW_MS);
+      }, READY_FADE_MS);
+    }
+ 
+    window.startLogin = startLogin;
+    window.closeLogin = closeLogin;
+ 
+    expandClose.addEventListener('click', (e) => { e.stopPropagation(); closeLogin(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen) closeLogin(); });
+ 
+    // Recompute the expanded card size on resize, if it's currently open.
+    window.addEventListener('resize', () => {
+      if (isOpen) {
+        setRect(expand, finalRect());
+        expandSections();
+      }
+    });
+ 
+    // ---- Login ----
+    // There is no role picker: the server checks the password, reads the role on the account and
+    // returns where to go. One generic message for every failure.
+    const loginSub = document.getElementById('loginSub');
+    const loginSubDefault = loginSub.textContent;
+
+    const emailInput = document.getElementById('email');
+    const passwordInput = document.getElementById('password');
+ 
+    [emailInput, passwordInput].forEach(input => {
+      // Suppress the native browser validation tooltip and show our own
+      // card-shake + red-glow feedback on that field instead.
+      input.addEventListener('invalid', (e) => {
+        e.preventDefault();
+        input.closest('.field').classList.add('field-error');
+      });
+      // Clear the error state as soon as the person starts fixing it.
+      input.addEventListener('input', () => {
+        input.closest('.field').classList.remove('field-error');
+        loginSub.textContent = loginSubDefault; loginSub.classList.remove('login-sub-error');
+      });
+    });
+ 
+    window.handleLogin = function (e) {
+      e.preventDefault();
+      const form = e.target;
+ 
+      if (!form.checkValidity()) {
+        expandInner.classList.remove('shake');
+        void expandInner.offsetWidth; // force reflow so the shake can replay on repeated attempts
+        expandInner.classList.add('shake');
+        form.reportValidity(); // triggers 'invalid' on each empty/invalid field above
+        return false;
+      }
+ 
+      const btn = document.getElementById('loginSubmitBtn');
+      const fail = msg => {
+        [emailInput, passwordInput].forEach(i => i.closest('.field').classList.add('field-error'));
+        loginSub.textContent = msg; loginSub.classList.add('login-sub-error');
+        expandInner.classList.remove('shake');
+        void expandInner.offsetWidth;
+        expandInner.classList.add('shake');
+        btn.disabled = false; btn.innerHTML = 'Log In';
+      };
+      btn.disabled = true;
+      btn.innerHTML = 'Signing in…';
+      fetch('/api/login', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ email: emailInput.value.trim(), password: passwordInput.value })
+      }).then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return fail(data.error || 'Invalid email or password.');
+        window.location.href = data.redirect;
+      }).catch(() => fail('Cannot reach the server. Is it running?'));
+      return false;
+    };
+  })();
+</script>
+ 
+<script src="../static/js/particles.js"></script>
+<script src="../static/js/theme.js"></script>
+ 
+</body>
+</html>

@@ -1,0 +1,380 @@
+from flask import Blueprint, abort, jsonify, render_template, request
+from sqlalchemy import func
+
+from ..db_models import AuditLog, Enrollment, Prediction, Student, Subject, SubjectOffering, db
+from ..ml_models.predictor import PredictionError
+from ..records import (ENR_COLUMN, RecordError, check_cm_order, current_cms, norm_key, num,
+                       parse_csv_text, parse_value, set_cms, set_final_mark, set_withdrawn, slot_maxes)
+from ..services import audit, run_prediction
+from .auth import role_required
+
+bp = Blueprint("lecturer", __name__, url_prefix="/lecturer")
+
+
+def _own_offering(user, offer_id: int) -> SubjectOffering:
+    off = db.session.get(SubjectOffering, offer_id)
+    if off is None or off.lectUserID != user.userID:
+        abort(404)
+    return off
+
+
+def _own_open_offering(user, offer_id: int) -> SubjectOffering:
+    """Own class that is still open; a closed class is read-only history."""
+    off = _own_offering(user, offer_id)
+    if off.offerClosedAt is not None:
+        abort(409, description="This class is closed, so it is read-only. An admin can reopen it.")
+    return off
+
+
+def _enrollment(off, user_id) -> Enrollment:
+    e = db.session.get(Enrollment, (user_id, off.offerID))
+    if e is None:
+        abort(404)
+    return e
+
+
+def _latest_current_pred(user_id, offer_id):
+    return (Prediction.query.filter_by(userID=user_id, offerID=offer_id, predIsCurrent=True)
+            .order_by(Prediction.predCheckpoint.desc()).first())
+
+
+def _row(e: Enrollment, slots: int) -> dict:
+    cms = current_cms(e)
+    p = _latest_current_pred(e.userID, e.offerID)
+    return {
+        "userID": e.userID, "name": e.student.user.userFullName, "matric": e.student.studNo,
+        "cm": [num(cms.get(k)) for k in range(1, slots + 1)],
+        "absences": e.enrAbsences, "study": e.enrStudyTime, "fail": e.enrPastFailures,
+        "eng": e.enrEngagement, "final": num(e.enrFinalMark), "status": e.enrStatus,
+        "predTier": None if p is None else p.predTier,
+        "predCheckpoint": None if p is None else p.predCheckpoint,
+    }
+
+
+def _offering_payload(off: SubjectOffering, key: str) -> dict:
+    rows = (Enrollment.query.filter_by(offerID=off.offerID).join(Student)
+            .order_by(Student.studNo).all())
+    last = db.session.query(func.max(Prediction.predCreatedAt)).filter_by(offerID=off.offerID).scalar()
+    sub = off.subject
+    return {"offerID": off.offerID, "key": key, "code": sub.subCode, "name": sub.subName,
+            "semester": off.offerSemester, "group": off.offerGroup, "slots": sub.subNumSlots, "max": slot_maxes(sub),
+            "lastRun": last.isoformat() if last else None, "assessType": sub.subAssessType,
+            "closedAt": off.offerClosedAt.isoformat() if off.offerClosedAt else None,
+            "students": [_row(e, sub.subNumSlots) for e in rows]}
+
+
+def _keys(offs):
+    """Display key per class: subject code and group ("CS101 A"), plus the
+    semester if the lecturer has that code and group in more than one semester."""
+    base = [f"{o.subject.subCode} {o.offerGroup}" for o in offs]
+    return {o.offerID: b if base.count(b) == 1 else f"{b} ({o.offerSemester})" for o, b in zip(offs, base)}
+
+
+@bp.get("/dashboard")
+@role_required("L", allow_must_change=True)
+def dashboard(user):
+    return render_template("lecturer/dashboard.html")
+
+
+@bp.get("/api/bootstrap")
+@role_required("L")
+def bootstrap(user):
+    offs = (SubjectOffering.query.filter_by(lectUserID=user.userID)
+            .order_by(SubjectOffering.offerSemester.desc(), SubjectOffering.offerID).all())
+    keys = _keys(offs)
+    uploads = (AuditLog.query.filter_by(userID=user.userID, logAction="UPLOAD_CARRY_MARKS")
+               .order_by(AuditLog.logCreatedAt.desc()).limit(50).all())
+    return jsonify(
+        offerings=[_offering_payload(o, keys[o.offerID]) for o in offs],
+        uploads=[{"offerID": int(l.logEntityID), "detail": l.logDetail,
+                  "at": l.logCreatedAt.isoformat() if l.logCreatedAt else None} for l in uploads])
+
+
+@bp.get("/api/offerings/<int:offer_id>")
+@role_required("L")
+def offering(user, offer_id):
+    off = _own_offering(user, offer_id)
+    keys = _keys(SubjectOffering.query.filter_by(lectUserID=user.userID).all())
+    return jsonify(_offering_payload(off, keys[off.offerID]))
+
+
+@bp.patch("/api/offerings/<int:offer_id>/students/<int:user_id>")
+@role_required("L")
+def update_record(user, offer_id, user_id):
+    """Full record edit from the modal. Body: {"cm": [..one per slot, null clears..],
+    "absences", "studyTime", "pastFailures", "engagement", "finalMark" (null clears),
+    "withdrawn": true|false}. A final mark makes the student complete."""
+    off = _own_open_offering(user, offer_id)
+    e = _enrollment(off, user_id)
+    data = request.get_json(force=True)
+    sub = off.subject
+    old = _row(e, sub.subNumSlots)
+    try:
+        if "cm" in data:
+            cm_list = data["cm"]
+            if not isinstance(cm_list, list) or len(cm_list) != sub.subNumSlots:
+                raise RecordError(f"expected {sub.subNumSlots} carry marks")
+            new = {k: parse_value(f"cm{k}", v, sub) for k, v in enumerate(cm_list, start=1)}
+            check_cm_order(new)
+            set_cms(e, new)
+        for key, col in ENR_COLUMN.items():
+            if key in data:
+                setattr(e, col, parse_value(key, data[key]))
+        # Order matters: un-withdraw before a new final mark, clear a mark before withdrawing.
+        if data.get("withdrawn") is False:
+            set_withdrawn(e, False)
+        if "finalMark" in data:
+            set_final_mark(e, parse_value("finalMark", data["finalMark"]))
+        if data.get("withdrawn") is True:
+            set_withdrawn(e, True)
+    except RecordError as err:
+        db.session.rollback()
+        return jsonify(error=str(err)), 400
+    audit(user.userID, "EDIT_ENROLLMENT", "enrollment", f"{e.userID}|{e.offerID}",
+          {"old": old, "new": data})
+    db.session.commit()
+    return jsonify(_row(e, sub.subNumSlots))
+
+
+@bp.put("/api/offerings/<int:offer_id>/carry-marks")
+@role_required("L")
+def save_marks(user, offer_id):
+    """Carry Marks grid. Body: {"rows": [{"userID": 3, "cm": [..]}]}. All or nothing."""
+    off = _own_open_offering(user, offer_id)
+    sub = off.subject
+    changed = 0
+    try:
+        for r in request.get_json(force=True).get("rows", []):
+            e = _enrollment(off, int(r["userID"]))
+            cm_list = r.get("cm") or []
+            if len(cm_list) != sub.subNumSlots:
+                raise RecordError(f"expected {sub.subNumSlots} carry marks")
+            new = {k: parse_value(f"cm{k}", v, sub) for k, v in enumerate(cm_list, start=1)}
+            try:
+                check_cm_order(new)
+            except RecordError as err:
+                raise RecordError(f"{e.student.user.userFullName}: {err}")
+            old = current_cms(e)
+            if any(old.get(k) != v for k, v in new.items()):
+                set_cms(e, new)
+                audit(user.userID, "EDIT_CARRY_MARKS", "enrollment", f"{e.userID}|{e.offerID}",
+                      {"old": {k: num(v) for k, v in old.items()},
+                       "new": {k: num(v) for k, v in new.items()}})
+                changed += 1
+    except RecordError as err:
+        db.session.rollback()
+        return jsonify(error=str(err)), 400
+    db.session.commit()
+    return jsonify(changed=changed)
+
+
+@bp.post("/api/offerings/<int:offer_id>/students/<int:user_id>/predict")
+@role_required("L")
+def predict(user, offer_id, user_id):
+    off = _own_open_offering(user, offer_id)
+    e = _enrollment(off, user_id)
+    try:
+        pred = run_prediction(e, user.userID)
+    except PredictionError as err:
+        db.session.rollback()
+        return jsonify(error=str(err)), 422
+    return jsonify(predID=pred.predID, checkpoint=pred.predCheckpoint, tier=pred.predTier)
+
+
+@bp.post("/api/offerings/<int:offer_id>/predict")
+@role_required("L")
+def predict_class(user, offer_id):
+    """Re-run predictions for the whole class. Students that can't be predicted
+    (no CM1, gap, beyond the model's trained checkpoints, no model) are
+    reported with the reason instead of failing the run."""
+    off = _own_open_offering(user, offer_id)
+    done, skipped = 0, []
+    for e in Enrollment.query.filter_by(offerID=off.offerID).all():
+        try:
+            run_prediction(e, user.userID)
+            done += 1
+        except PredictionError as err:
+            db.session.rollback()
+            skipped.append({"name": e.student.user.userFullName, "reason": str(err)})
+    return jsonify(predicted=done, skipped=skipped)
+
+
+# ---------------------------------------------------------------- CSV upload
+CSV_KEYS = {"studno": "studNo", "cm1": "cm1", "cm2": "cm2", "cm3": "cm3", "cm4": "cm4", "cm5": "cm5",
+            "absences": "absences", "studytime": "studyTime", "pastfailures": "pastFailures",
+            "engagement": "engagement", "finalmark": "finalMark"}
+
+
+def _analyze_upload(off, header, rows, total_sessions):
+    """Same rules as the old in-browser preview. Rows match on studNo, update
+    the existing enrollment, or enroll an EXISTING student account. Unknown
+    studNo is rejected; accounts are only created by an admin."""
+    sub = off.subject
+    out = {"rows": [], "counts": {"new": 0, "updated": 0, "unchanged": 0, "rejected": 0},
+           "reasons": [], "ignored": [], "error": None}
+    cols = [CSV_KEYS.get(norm_key(h)) for h in header]
+    if "studNo" not in cols:
+        out["error"] = "Missing required column: studNo."
+        return out
+    out["ignored"] = [h for h, c in zip(header, cols) if not c]
+    students = {s.studNo: s for s in Student.query.all()}
+    enrolled = {e.userID: e for e in Enrollment.query.filter_by(offerID=off.offerID).all()}
+    seen = set()
+    for idx, r in enumerate(rows):
+        raw = {c: (r[i].strip() if i < len(r) else "") for i, c in enumerate(cols) if c}
+        no, n = raw.get("studNo", ""), idx + 2
+
+        def reject(why):
+            out["counts"]["rejected"] += 1
+            out["reasons"].append(f"Row {n}{' (' + no + ')' if no else ''}: {why}")
+
+        if not no:
+            reject("studNo is blank"); continue
+        st = students.get(no)
+        if st is None or not st.user.userIsActive:
+            reject("no active student account with this studNo (accounts are created by an admin)"); continue
+        if no in seen:
+            reject("studNo appears twice in this file"); continue
+        seen.add(no)
+        vals, bad = {}, None
+        for k, v in raw.items():
+            if k == "studNo" or v == "":
+                continue
+            slot = k[2:] if k.startswith("cm") else None
+            if slot and int(slot) > sub.subNumSlots:
+                bad = f"{k.upper()} is beyond this subject's {sub.subNumSlots} slots"; break
+            try:
+                vals[k] = parse_value(k, v, sub)
+            except RecordError as err:
+                bad = f"invalid {k} \"{v}\" ({err})"; break
+        if bad:
+            reject(bad); continue
+        if not vals:
+            reject("no values to import"); continue
+        if total_sessions and vals.get("absences") is not None and vals["absences"] > total_sessions:
+            reject(f"absences exceed total sessions ({total_sessions})"); continue
+        e = enrolled.get(st.userID)
+        cms = current_cms(e) if e else {}
+        merged = {k: cms.get(k) for k in range(1, sub.subNumSlots + 1)}
+        merged.update({int(k[2:]): v for k, v in vals.items() if k.startswith("cm")})
+        try:
+            check_cm_order(merged)
+        except RecordError as err:
+            reject(str(err)); continue
+        if e is not None and e.enrStatus == "W" and vals.get("finalMark") is not None:
+            reject("student is marked withdrawn; set them back to ongoing before entering a final mark"); continue
+        if e is None:
+            kind = "new"
+        else:
+            cur = {f"cm{k}": v for k, v in cms.items()}
+            cur.update({k: getattr(e, col) for k, col in ENR_COLUMN.items()})
+            cur["finalMark"] = e.enrFinalMark
+            kind = "updated" if any(cur.get(k) != v for k, v in vals.items()) else "unchanged"
+        out["counts"][kind] += 1
+        out["rows"].append({"student": st, "vals": vals, "kind": kind})
+    return out
+
+
+@bp.post("/api/offerings/<int:offer_id>/upload")
+@role_required("L")
+def upload(user, offer_id):
+    """Body: {"fileName", "text", "totalSessions", "commit": false|true}.
+    commit=false returns the preview; commit=true re-runs the same checks and applies."""
+    off = _own_open_offering(user, offer_id)
+    data = request.get_json(force=True)
+    header, rows = parse_csv_text(data.get("text") or "")
+    res = _analyze_upload(off, header, rows, data.get("totalSessions"))
+    preview = {"counts": res["counts"], "reasons": res["reasons"][:50], "ignored": res["ignored"],
+               "error": res["error"]}
+    if res["error"] or not data.get("commit"):
+        return jsonify(preview)
+    for r in res["rows"]:
+        st, vals = r["student"], r["vals"]
+        e = db.session.get(Enrollment, (st.userID, off.offerID))
+        if e is None:
+            e = Enrollment(userID=st.userID, offerID=off.offerID, enrStatus="O")
+            db.session.add(e)
+        set_cms(e, {int(k[2:]): v for k, v in vals.items() if k.startswith("cm")})
+        for k, col in ENR_COLUMN.items():
+            if k in vals:
+                setattr(e, col, vals[k])
+        if "finalMark" in vals:
+            set_final_mark(e, vals["finalMark"])
+    c = res["counts"]
+    accepted = c["new"] + c["updated"] + c["unchanged"]
+    file_name = (data.get("fileName") or "upload.csv").replace("\\", "/").rsplit("/", 1)[-1][:255]
+    audit(user.userID, "UPLOAD_CARRY_MARKS", "subject_offering", off.offerID,
+          {"fileName": file_name, "rowsAccepted": accepted, "rowsRejected": c["rejected"]})
+    db.session.commit()
+    return jsonify({**preview, "committed": accepted})
+
+
+@bp.post("/api/offerings/<int:offer_id>/report-exported")
+@role_required("L")
+def report_exported(user, offer_id):
+    off = _own_offering(user, offer_id)
+    audit(user.userID, "EXPORT_REPORT", "subject_offering", off.offerID,
+          {"rows": Enrollment.query.filter_by(offerID=off.offerID).count()})
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- claiming classes
+@bp.get("/api/available")
+@role_required("L")
+def available(user):
+    """Classes an admin created without a lecturer, open to claim."""
+    offs = (SubjectOffering.query.filter(SubjectOffering.lectUserID.is_(None)).join(Subject)
+            .order_by(SubjectOffering.offerSemester.desc(), Subject.subCode, SubjectOffering.offerGroup).all())
+    return jsonify([{"offerID": o.offerID, "code": o.subject.subCode, "name": o.subject.subName,
+                     "semester": o.offerSemester, "group": o.offerGroup, "slots": o.subject.subNumSlots}
+                    for o in offs])
+
+
+@bp.post("/api/offerings/<int:offer_id>/claim")
+@role_required("L")
+def claim(user, offer_id):
+    """Take an unclaimed class. The UPDATE only matches while lectUserID is still
+    NULL, so if two lecturers claim at once exactly one succeeds."""
+    off = db.session.get(SubjectOffering, offer_id) or abort(404)
+    taken = (SubjectOffering.query.filter(SubjectOffering.offerID == offer_id,
+                                          SubjectOffering.lectUserID.is_(None))
+             .update({"lectUserID": user.userID}, synchronize_session=False))
+    if not taken:
+        db.session.rollback()
+        return jsonify(error="Someone else has already claimed this class."), 409
+    audit(user.userID, "CLAIM_OFFERING", "subject_offering", offer_id,
+          {"subID": off.subID, "offerSemester": off.offerSemester, "offerGroup": off.offerGroup})
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+@bp.post("/api/offerings/<int:offer_id>/release")
+@role_required("L")
+def release(user, offer_id):
+    """Give a class back while it has no students. Once students are enrolled
+    (marks, predictions), only an admin can reassign it."""
+    off = _own_open_offering(user, offer_id)
+    n = Enrollment.query.filter_by(offerID=off.offerID).count()
+    if n:
+        return jsonify(error=f"This class has {n} student{'s' if n != 1 else ''}, so it can't be released. "
+                             "Ask an admin to reassign it."), 409
+    off.lectUserID = None
+    audit(user.userID, "RELEASE_OFFERING", "subject_offering", off.offerID,
+          {"subID": off.subID, "offerSemester": off.offerSemester, "offerGroup": off.offerGroup})
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+@bp.post("/api/offerings/<int:offer_id>/close")
+@role_required("L")
+def close(user, offer_id):
+    """Close own class once every student is withdrawn or complete. Only an admin reopens."""
+    off = _own_open_offering(user, offer_id)
+    from ..services import close_offering
+    err = close_offering(off, user.userID)
+    if err:
+        return jsonify(error=err), 409
+    db.session.commit()
+    return jsonify(ok=True)
+

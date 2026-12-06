@@ -1,0 +1,1048 @@
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap');
+
+/* ===================================================================
+   EMSE Design System. Black / blue / white, dark by default.
+   Dark is :root; light is the opt-in override, toggled via
+   data-theme="light" on <html> (the inline head script always sets
+   the attribute, defaulting to "dark").
+   Tier colors are the only non-blue hues, reserved for prediction
+   output: At Risk / Monitor / On Track.
+   =================================================================== */
+
+:root {
+  --bg-primary: #05070D;
+  --bg-sidebar: #070B14;
+  --bg-card: #0B1220;
+  --bg-card-hover: #101A2E;
+  --bg-input: #080E1A;
+  --border-subtle: #16233D;
+  --border-strong: #22345A;
+
+  --text-primary: #EAF0FA;
+  --text-secondary: #8FA0BF;
+  --text-muted: #5C6C8C;
+
+  --accent-blue: #3B82F6;
+  --accent-blue-dim: #2563EB;
+  --accent-blue-glow: rgba(59, 130, 246, 0.14);
+
+  --tier-on-track: #22C55E;
+  --tier-on-track-bg: rgba(34, 197, 94, 0.12);
+  --tier-monitor: #F59E0B;
+  --tier-monitor-bg: rgba(245, 158, 11, 0.12);
+  --tier-at-risk: #EF4444;
+  --tier-at-risk-bg: rgba(239, 68, 68, 0.12);
+
+  /* Legacy names still used by the current HTML. Remove once every
+     page has moved to the tier classes. */
+  --badge-excellent: var(--tier-on-track);
+  --badge-excellent-bg: var(--tier-on-track-bg);
+  --badge-moderate: var(--tier-monitor);
+  --badge-moderate-bg: var(--tier-monitor-bg);
+  --badge-weak: var(--tier-at-risk);
+  --badge-weak-bg: var(--tier-at-risk-bg);
+  --badge-good: #3B82F6;
+  --badge-good-bg: rgba(59, 130, 246, 0.12);
+  --badge-scheduled: #94A3B8;
+  --badge-scheduled-bg: rgba(148, 163, 184, 0.12);
+
+  --frost-panel: rgba(11, 18, 32, 0.55);
+  --frost-panel-strong: rgba(11, 18, 32, 0.72);
+  --scrim-heavy: rgba(5, 7, 13, 0.88);
+  --scrim-soft: rgba(5, 7, 13, 0.32);
+  --row-hover: rgba(59, 130, 246, 0.05);
+
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --font-ui: 'Inter', -apple-system, sans-serif;
+  --font-display: 'Chakra Petch', 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+[data-theme="light"] {
+  --bg-primary: #F4F7FC;
+  --bg-sidebar: #E6EEFC;
+  --bg-card: #FFFFFF;
+  --bg-card-hover: #EEF3FB;
+  --bg-input: #F6F9FE;
+  --border-subtle: #DCE5F3;
+  --border-strong: #C3D0E6;
+
+  --text-primary: #0B1424;
+  --text-secondary: #4A5873;
+  --text-muted: #7C89A3;
+
+  --accent-blue: #2563EB;
+  --accent-blue-dim: #1D4ED8;
+  --accent-blue-glow: rgba(37, 99, 235, 0.10);
+
+  --tier-on-track: #16A34A;
+  --tier-on-track-bg: rgba(22, 163, 74, 0.10);
+  --tier-monitor: #D97706;
+  --tier-monitor-bg: rgba(217, 119, 6, 0.10);
+  --tier-at-risk: #DC2626;
+  --tier-at-risk-bg: rgba(220, 38, 38, 0.10);
+
+  --badge-good: #2563EB;
+  --badge-good-bg: rgba(37, 99, 235, 0.10);
+  --badge-scheduled: #64748B;
+  --badge-scheduled-bg: rgba(100, 116, 139, 0.10);
+
+  --frost-panel: rgba(255, 255, 255, 0.6);
+  --frost-panel-strong: rgba(255, 255, 255, 0.75);
+  --scrim-heavy: rgba(244, 247, 252, 0.9);
+  --scrim-soft: rgba(255, 255, 255, 0.55);
+  --row-hover: rgba(15, 23, 42, 0.035);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+a { color: inherit; text-decoration: none; }
+
+:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+/* ---------- APP SHELL (admin/lecturer/student) ---------- */
+.app-shell { display: flex; min-height: 100vh; }
+
+.sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  transition: width 0.2s ease;
+}
+
+/* Desktop collapsed state — icon-only rail. Text is wrapped in
+   .nav-label / .brand-name / .brand-sub / .user-name / .user-role,
+   all hidden here so only icons + avatars remain. */
+.sidebar.collapsed { width: 72px; }
+.sidebar.collapsed .brand-name,
+.sidebar.collapsed .brand-sub,
+.sidebar.collapsed .nav-label,
+.sidebar.collapsed .nav-section-label,
+.sidebar.collapsed .user-name,
+.sidebar.collapsed .user-role { display: none; }
+.sidebar.collapsed .nav-item { justify-content: center; }
+.sidebar.collapsed .brand { justify-content: center; padding-left: 0; padding-right: 0; }
+.sidebar.collapsed .sidebar-footer { justify-content: center; }
+
+.brand { display: flex; align-items: center; gap: 10px; padding: 8px 10px 24px; }
+.brand-mark {
+  width: 32px; height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--accent-blue), #1E3A8A);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 14px; color: white;
+  flex-shrink: 0;
+}
+.brand-name { font-weight: 700; font-size: 15px; letter-spacing: 0.2px; }
+.brand-sub { font-size: 10.5px; color: var(--text-muted); font-weight: 500; letter-spacing: 0.3px; text-transform: uppercase; }
+
+.nav-section-label {
+  font-size: 10.5px; color: var(--text-muted); text-transform: uppercase;
+  letter-spacing: 0.6px; font-weight: 600; padding: 14px 10px 6px;
+}
+
+.nav-item {
+  display: flex; align-items: center; gap: 11px;
+  padding: 9px 10px; border-radius: var(--radius-md);
+  color: var(--text-secondary); font-weight: 500; font-size: 13.5px;
+  cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.nav-item:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+.nav-item.active { background: var(--accent-blue-glow); color: var(--accent-blue); font-weight: 600; }
+.nav-item svg { width: 17px; height: 17px; flex-shrink: 0; }
+
+/* ---------- SIDEBAR TOGGLE (shared button — see app.js toggleSidebar) ----------
+   Same button drives two different behaviors depending on viewport:
+   desktop = collapse to icon rail, mobile = slide the off-canvas sidebar
+   open/closed. Lives inside .main, not inside .sidebar itself, so it
+   stays reachable even when the sidebar is fully off-screen on mobile. */
+.sidebar-toggle {
+  width: 36px; height: 36px; border-radius: 8px; flex-shrink: 0;
+  background: var(--bg-card); border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: all 0.15s;
+  margin-bottom: 14px;
+}
+.sidebar-toggle:hover { color: var(--accent-blue); border-color: var(--accent-blue); }
+.sidebar-toggle svg { width: 18px; height: 18px; }
+
+.sidebar-backdrop {
+  display: none;
+  position: fixed; inset: 0; z-index: 49;
+  background: rgba(0, 0, 0, 0.5);
+}
+.sidebar-backdrop.visible { display: block; }
+
+/* ---------- THEME TOGGLE (shared button — see theme.js) ---------- */
+.theme-toggle {
+  width: 36px; height: 36px; border-radius: 8px; flex-shrink: 0;
+  background: var(--bg-card); border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: all 0.15s;
+}
+.theme-toggle:hover { color: var(--accent-blue); border-color: var(--accent-blue); }
+.theme-toggle svg { width: 17px; height: 17px; }
+.theme-toggle .icon-sun { display: none; }
+[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+
+.sidebar-footer {
+  margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border-subtle);
+  display: flex; align-items: center; gap: 10px; padding: 14px 10px 4px;
+}
+
+.avatar {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: linear-gradient(135deg, #6366F1, #3B82F6);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 13px; color: white; flex-shrink: 0;
+}
+.user-name { font-size: 13px; font-weight: 600; }
+.user-role { font-size: 11px; color: var(--text-muted); }
+
+.main { flex: 1; min-width: 0; padding: 24px 32px 60px; }
+
+.page-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+
+.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 26px; }
+.page-title { font-size: 21px; font-weight: 700; letter-spacing: -0.2px; }
+.page-sub { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+.topbar-right { display: flex; align-items: center; gap: 14px; }
+.welcome-text { font-size: 13px; color: var(--text-secondary); }
+.welcome-text strong { color: var(--text-primary); font-weight: 600; }
+
+/* ---------- GRID / CARDS ---------- */
+.grid-2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; margin-bottom: 18px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 18px; }
+
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+}
+
+.card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.card-title { font-size: 14.5px; font-weight: 600; }
+.card-title-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+/* ---------- STAT CARDS (admin) ---------- */
+.stat-card { display: flex; align-items: center; gap: 14px; }
+.stat-icon {
+  width: 42px; height: 42px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.stat-icon svg { width: 20px; height: 20px; }
+.stat-icon.blue { background: rgba(59,130,246,0.14); color: var(--accent-blue); }
+.stat-icon.green { background: var(--badge-excellent-bg); color: var(--badge-excellent); }
+.stat-icon.purple { background: rgba(168,85,247,0.14); color: #A855F7; }
+.stat-icon.amber { background: var(--badge-moderate-bg); color: var(--badge-moderate); }
+.stat-value { font-size: 22px; font-weight: 800; line-height: 1.1; }
+.stat-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+/* ---------- BUTTONS ---------- */
+.btn {
+  font-family: var(--font-ui); font-size: 12.5px; font-weight: 600;
+  padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border-strong);
+  background: transparent; color: var(--text-secondary); cursor: pointer;
+  transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px;
+}
+.btn:hover { border-color: var(--accent-blue); color: var(--text-primary); }
+.btn-primary { background: var(--accent-blue); border-color: var(--accent-blue); color: white; }
+.btn-primary:hover { background: var(--accent-blue-dim); color: white; }
+.btn-primary:disabled { background: var(--border-strong); border-color: var(--border-strong); color: var(--text-muted); cursor: not-allowed; }
+.btn-sm { padding: 4px 10px; font-size: 11.5px; }
+.btn-block { width: 100%; justify-content: center; padding: 11px 14px; font-size: 13.5px; }
+
+/* ---------- CHART ---------- */
+.chart-wrap { height: 250px; position: relative; }
+
+/* ---------- CATEGORY LIST ---------- */
+.category-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+.category-row:last-child { border-bottom: none; }
+.category-label { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 500; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.dot-excellent { background: var(--badge-excellent); }
+.dot-good { background: var(--badge-good); }
+.dot-moderate { background: var(--badge-moderate); }
+.dot-weak { background: var(--badge-weak); }
+.category-stats { display: flex; align-items: baseline; gap: 8px; }
+.category-count { font-size: 13px; font-weight: 600; }
+.category-pct { font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); }
+
+/* ---------- DROPZONE ---------- */
+.dropzone {
+  border: 1.5px dashed var(--border-strong); border-radius: var(--radius-md);
+  padding: 26px 16px; text-align: center; background: var(--bg-input);
+  transition: border-color 0.15s, background 0.15s; cursor: pointer;
+}
+.dropzone:hover, .dropzone.dragover { border-color: var(--accent-blue); background: var(--accent-blue-glow); }
+.dropzone svg { width: 26px; height: 26px; color: var(--text-muted); margin-bottom: 10px; }
+.dropzone-text { font-size: 13px; color: var(--text-secondary); margin-bottom: 2px; }
+.dropzone-sub { font-size: 11.5px; color: var(--text-muted); }
+.dropzone-meta { font-size: 11px; color: var(--text-muted); margin-top: 12px; }
+
+/* ---------- TABLES ---------- */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th {
+  text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px;
+  color: var(--text-muted); font-weight: 600; padding: 0 12px 10px;
+  border-bottom: 1px solid var(--border-subtle); white-space: nowrap;
+}
+tbody td { padding: 12px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover { background: var(--row-hover); }
+.cell-name { font-weight: 600; }
+.cell-matric { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
+.cell-muted { color: var(--text-secondary); font-family: var(--font-mono); font-size: 12.5px; }
+
+.badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 100px; font-size: 11px; font-weight: 600; }
+.badge-excellent { background: var(--badge-excellent-bg); color: var(--badge-excellent); }
+.badge-good { background: var(--badge-good-bg); color: var(--badge-good); }
+.badge-moderate { background: var(--badge-moderate-bg); color: var(--badge-moderate); }
+.badge-weak { background: var(--badge-weak-bg); color: var(--badge-weak); }
+.badge-scheduled { background: var(--badge-scheduled-bg); color: var(--badge-scheduled); }
+.badge-active { background: var(--badge-excellent-bg); color: var(--badge-excellent); }
+
+.icon-btn {
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 6px; color: var(--text-muted); cursor: pointer; border: 1px solid transparent;
+  background: transparent; transition: all 0.15s;
+}
+.icon-btn:hover { background: var(--bg-card-hover); color: var(--accent-blue); border-color: var(--border-strong); }
+.icon-btn svg { width: 14px; height: 14px; }
+
+.edit-input {
+  width: 56px; background: var(--bg-input); border: 1px solid var(--accent-blue);
+  border-radius: 5px; color: var(--text-primary); font-family: var(--font-mono);
+  font-size: 12.5px; padding: 4px 6px; text-align: center;
+}
+.edit-input:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-blue-glow); }
+.row-actions { display: flex; gap: 6px; }
+
+/* ---------- SECTION HEADER ---------- */
+.section-header { display: flex; align-items: center; justify-content: space-between; margin: 34px 0 14px; }
+.section-title { font-size: 16px; font-weight: 700; }
+.section-title-sub { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+
+/* ---------- PREDICT / LOADING LOCK ---------- */
+.class-card { position: relative; }
+.predict-overlay {
+  position: absolute; inset: 0; background: var(--scrim-heavy); backdrop-filter: blur(2px);
+  border-radius: var(--radius-lg); display: none; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px; z-index: 10;
+}
+.predict-overlay.active { display: flex; }
+.spinner {
+  width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--border-strong);
+  border-top-color: var(--accent-blue); animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.predict-overlay-text { font-size: 13.5px; font-weight: 600; }
+.predict-overlay-sub { font-size: 12px; color: var(--text-secondary); }
+.status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--badge-excellent); }
+
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-top-color: var(--accent-blue); } }
+
+/* ---------- SHAP HORIZONTAL CHART WRAP ---------- */
+.shap-wrap { height: 230px; position: relative; }
+.shap-axis-label { text-align: center; font-size: 11px; color: var(--text-muted); margin-top: 8px; }
+
+/* ---------- LANDING PAGE (full-viewport horizontal carousel) ---------- */
+html.landing-page, body.landing-page { height: 100%; overflow: hidden; }
+
+.landing-nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 48px;
+  background: var(--frost-panel-strong);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.landing-nav .brand { padding: 0; }
+
+/* Shared background layer — fixed to viewport, sits behind both slides,
+   so it reads as one continuous backdrop as you swipe between them. */
+.bg-canvas {
+  position: fixed; inset: 0; width: 100vw; height: 100vh;
+  z-index: 0; pointer-events: none;
+}
+.bg-glow {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(600px circle at 20% 15%, rgba(59,130,246,0.10), transparent 60%),
+    radial-gradient(500px circle at 82% 75%, rgba(99,102,241,0.08), transparent 60%);
+}
+
+.slides-stage {
+  position: fixed; top: 0; left: 0; z-index: 1;
+  width: 100vw; height: 100vh;
+  overflow: hidden;
+}
+
+.slide-panel {
+  position: absolute; inset: 0;
+  width: 100vw; height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  padding-top: 70px; /* clears the fixed nav */
+  transition: transform 0.7s cubic-bezier(.65, 0, .35, 1);
+  transform: translateX(100%);
+}
+.slide-panel.active { transform: translateX(0); }
+.slide-panel.parked-right { transform: translateX(100%); }
+.slide-panel.parked-left { transform: translateX(-100%); }
+.slide-panel.no-transition { transition: none; }
+
+/* Slide 2 gets scroll on the full-width panel itself, not the narrower
+   inner content box — so if content ever overflows, the scrollbar sits
+   at the actual screen edge, where people expect it. `safe center` is a
+   progressive enhancement: modern browsers won't clip the top of
+   overflowing content while centering; older browsers just ignore this
+   line and keep plain centering (matches prior behavior, no regression).
+   This part is landing-page-specific — the layout it fixes doesn't
+   exist on the other pages. */
+#slide-features {
+  overflow-y: auto;
+  overflow-x: hidden;
+  align-items: safe center;
+}
+
+/* Themed scrollbar — applies anywhere a scrollbar can appear across the
+   whole app (sidebar overflow, table-wrap horizontal scroll, normal page
+   scroll on Admin/Lecturer/Student, and this slide), since every page
+   shares this stylesheet. */
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--accent-blue), var(--accent-blue-dim));
+  border-radius: 100px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #60A5FA, var(--accent-blue));
+  background-clip: padding-box;
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+}
+html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
+
+.hero { text-align: center; }
+.hero-content {
+  position: relative; z-index: 1;
+  max-width: 760px; margin: 0 auto; padding: 0 32px;
+}
+.hero-eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--accent-blue-glow); color: var(--accent-blue);
+  border: 1px solid rgba(59,130,246,0.3);
+  padding: 6px 14px; border-radius: 100px; font-size: 12px; font-weight: 600;
+  margin-bottom: 24px;
+}
+.hero h1 {
+  font-size: 44px; font-weight: 800; line-height: 1.15; letter-spacing: -1px;
+  margin-bottom: 18px;
+}
+.hero h1 span { color: var(--accent-blue); }
+.hero p {
+  font-size: 16px; color: var(--text-secondary); line-height: 1.6;
+  max-width: 580px; margin: 0 auto 32px;
+}
+.hero-actions { display: flex; gap: 12px; justify-content: center; }
+
+.scroll-hint {
+  position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%);
+  z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  color: var(--text-muted); font-size: 11px; font-weight: 600;
+  cursor: pointer; background: none; border: none;
+  animation: hintPulse 2s ease-in-out infinite;
+}
+.scroll-hint svg { width: 16px; height: 16px; }
+@keyframes hintPulse { 0%, 100% { transform: translateX(-50%) translateY(0); opacity: 0.6; } 50% { transform: translateX(-50%) translateY(6px); opacity: 1; } }
+
+/* ---------- HOW IT WORKS — spacious layout, multi-lane pipeline ---------- */
+.how-it-works {
+  position: relative; z-index: 1;
+  max-width: 1320px; margin: 0 auto; padding: 0 48px;
+}
+.how-it-works-title { text-align: center; font-size: 32px; font-weight: 700; margin-bottom: 10px; }
+.how-it-works-sub { text-align: center; font-size: 15.5px; color: var(--text-secondary); margin-bottom: 56px; }
+
+/* Frosted backdrop sitting between the shared particle canvas and the
+   card row specifically — softens what's behind the cards/connectors
+   so their sharp borders and traveling glows read clearly against it,
+   without dimming the rest of the slide (title, subtitle). */
+.how-it-works-backdrop {
+  position: absolute;
+  top: -28px; bottom: -28px; left: -24px; right: -24px;
+  z-index: 0;
+  background: var(--scrim-soft);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-radius: 28px;
+}
+
+.steps { position: relative; display: flex; align-items: stretch; gap: 0; }
+
+.step-card {
+  flex: 1 1 0;
+  min-width: 0;
+  z-index: 1;
+  background: var(--bg-card); border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-lg); padding: 22px 22px;
+  position: relative;
+  animation: pipeGlow 2.4s ease-in-out infinite;
+}
+.step-num {
+  width: 38px; height: 38px; border-radius: 9px; background: var(--accent-blue-glow);
+  color: var(--accent-blue); display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 15px; margin-bottom: 14px;
+}
+.step-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+.step-desc { font-size: 14px; color: var(--text-secondary); line-height: 1.5; }
+
+/* Pipeline connector — hosts a JS-generated SVG of bent circuit-style
+   traces. Narrowed so cards get more width, and lanes are clustered
+   tightly (see JS) so the glows overlap rather than spreading thin.
+   min-width/min-height:0 overrides flexbox's default min-size:auto,
+   which was letting the injected SVG's intrinsic size occasionally
+   force the connector larger than its flex-basis — the cause of the
+   inconsistent mobile gap sizing. */
+.pipe-connector {
+  flex: 0 0 90px;
+  min-width: 0; min-height: 0;
+  z-index: 1;
+  position: relative;
+}
+.pipe-connector svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+@keyframes pipeGlow {
+  0%, 100% { border-color: var(--accent-blue); box-shadow: 0 0 16px rgba(59, 130, 246, 0.3); }
+  50% { border-color: #60A5FA; box-shadow: 0 0 30px rgba(59, 130, 246, 0.6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-card { animation: none; box-shadow: 0 0 16px rgba(59, 130, 246, 0.3); }
+}
+
+/* Mobile: cards stack vertically, connectors rotate to run top-to-bottom.
+   JS detects this same breakpoint and regenerates traces as vertical. */
+@media (max-width: 900px) {
+  .steps { flex-direction: column; }
+  .step-card { flex: none; width: 100%; }
+  .pipe-connector { flex: 0 0 56px; width: 100%; }
+  .how-it-works-title { font-size: 24px; }
+  .how-it-works-sub { font-size: 13px; margin-bottom: 32px; }
+}
+
+.slide-dots {
+  position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
+  z-index: 100; display: flex; gap: 8px;
+}
+.slide-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--border-strong); cursor: pointer; transition: all 0.2s;
+}
+.slide-dot.active { background: var(--accent-blue); width: 22px; border-radius: 4px; }
+
+.slide-arrow {
+  position: fixed; top: 50%; transform: translateY(-50%); z-index: 100;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--frost-panel-strong); backdrop-filter: blur(6px);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: all 0.15s;
+}
+.slide-arrow:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+.slide-arrow.left { left: 24px; }
+.slide-arrow.right { right: 24px; }
+.slide-arrow svg { width: 18px; height: 18px; }
+
+/* ---------- LOGIN PAGE ---------- */
+.login-shell {
+  position: relative; z-index: 1; /* sits above the fixed bg-canvas (z-index:0) */
+  min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+}
+.login-card {
+  width: 100%; max-width: 380px;
+  background: var(--frost-panel); /* frosted, not solid — lets the
+    particle background show through blurred behind it */
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+  padding: 32px 30px;
+}
+.login-brand { display: flex; align-items: center; gap: 10px; justify-content: center; margin-bottom: 26px; }
+.login-title { text-align: center; font-size: 19px; font-weight: 700; margin-bottom: 4px; }
+.login-sub { text-align: center; font-size: 12.5px; color: var(--text-muted); margin-bottom: 24px; }
+
+.role-select { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 22px; }
+.role-btn {
+  background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 8px;
+  padding: 10px 6px; text-align: center; cursor: pointer; transition: all 0.15s;
+}
+.role-btn svg { width: 18px; height: 18px; color: var(--text-muted); margin-bottom: 6px; }
+.role-btn span { display: block; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+.role-btn:hover { border-color: var(--border-strong); background: var(--bg-card-hover); }
+.role-btn.active { border-color: var(--accent-blue); background: var(--accent-blue-glow); }
+.role-btn.active svg, .role-btn.active span { color: var(--accent-blue); }
+
+.field { margin-bottom: 16px; }
+.field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+.field input {
+  width: 100%; background: var(--bg-input); border: 1px solid var(--border-strong);
+  border-radius: 8px; padding: 10px 12px; color: var(--text-primary); font-family: var(--font-ui);
+  font-size: 13.5px;
+}
+.field input:focus { outline: none; border-color: var(--accent-blue); box-shadow: 0 0 0 3px var(--accent-blue-glow); }
+.login-footnote { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 18px; }
+.login-footnote a { color: var(--accent-blue); font-weight: 600; }
+
+/* Custom validation feedback — replaces the native browser tooltip with
+   a card shake + red glow on whichever field was left empty/invalid. */
+@keyframes cardShake {
+  10%, 90% { transform: translateX(-2px); }
+  20%, 80% { transform: translateX(4px); }
+  30%, 50%, 70% { transform: translateX(-6px); }
+  40%, 60% { transform: translateX(6px); }
+}
+.login-card.shake { animation: cardShake 0.4s ease; }
+
+.field.field-error input { border-color: var(--badge-weak); }
+.field.field-error input:not(:focus) { animation: fieldErrorPulse 0.6s ease; }
+@keyframes fieldErrorPulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25); }
+  50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-card.shake { animation: none; }
+  .field.field-error input { animation: none; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35); }
+}
+
+@media (max-width: 980px) {
+  .grid-2, .grid-4 { grid-template-columns: 1fr; }
+  .sidebar {
+    position: fixed; top: 0; left: 0; z-index: 50;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+    width: 240px; /* desktop's .collapsed width doesn't apply on mobile */
+  }
+  .sidebar.mobile-open { transform: translateX(0); }
+  .sidebar.collapsed { width: 240px; } /* collapse is a desktop-only concept */
+  .sidebar.collapsed .brand-name, .sidebar.collapsed .brand-sub,
+  .sidebar.collapsed .nav-label, .sidebar.collapsed .nav-section-label,
+  .sidebar.collapsed .user-name, .sidebar.collapsed .user-role { display: revert; }
+  .hero h1 { font-size: 32px; }
+}
+
+/* ---------- SPA VIEW SWITCHING ---------- */
+.view { display: none; }
+.view.active { display: block; }
+
+/* ---------- CLASS PICKER (Lecturer > My Classes) ---------- */
+.class-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 24px; }
+.class-pick-card {
+  background: var(--bg-card); border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg); padding: 16px 18px; cursor: pointer; transition: all 0.15s;
+}
+.class-pick-card:hover { border-color: var(--border-strong); }
+.class-pick-card.selected { border-color: var(--accent-blue); background: var(--accent-blue-glow); }
+.class-pick-code { font-size: 11px; color: var(--text-muted); font-family: var(--font-mono); margin-bottom: 4px; }
+.class-pick-name { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+.class-pick-meta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-secondary); }
+
+/* ---------- SIMPLE FORM CONTROLS (Admin > System Settings) ---------- */
+.setting-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 0; border-bottom: 1px solid var(--border-subtle);
+}
+.setting-row:last-child { border-bottom: none; }
+.setting-label { font-size: 13px; font-weight: 600; }
+.setting-desc { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
+.toggle {
+  width: 40px; height: 22px; border-radius: 100px; background: var(--border-strong);
+  position: relative; cursor: pointer; transition: background 0.15s; flex-shrink: 0;
+}
+.toggle.on { background: var(--accent-blue); }
+.toggle::after {
+  content: ''; position: absolute; width: 16px; height: 16px; border-radius: 50%;
+  background: white; top: 3px; left: 3px; transition: left 0.15s;
+}
+.toggle.on::after { left: 21px; }
+
+.select-input {
+  background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 8px;
+  padding: 7px 10px; color: var(--text-primary); font-family: var(--font-ui); font-size: 12.5px;
+}
+
+/* ---------- SKELETON LOADING (shimmer placeholders) ----------
+   Reusable across any page — wrap a section's skeleton markup and its real markup in one container with class "loading-container". 
+   By default the skeleton shows and real content is hidden; adding class "is-loaded" (via JS, see skeleton.js) flips that. */
+
+.loading-container .skeleton-block { display: block; }
+.loading-container .real-content { display: none; }
+.loading-container.is-loaded .skeleton-block { display: none; }
+.loading-container.is-loaded .real-content { display: block; }
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-input);
+  border-radius: 6px;
+}
+.skeleton::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.18), transparent);
+  transform: translateX(-100%);
+  animation: skeletonShimmer 1.6s ease-in-out infinite;
+}
+@keyframes skeletonShimmer {
+  100% { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after { animation: none; opacity: 0.5; transform: translateX(0); }
+}
+
+/* Sizing primitives — combine with .skeleton to build any placeholder shape */
+.skeleton-text { height: 12px; border-radius: 4px; margin-bottom: 8px; }
+.skeleton-text.short { width: 35%; }
+.skeleton-text.medium { width: 60%; }
+.skeleton-text.long { width: 88%; }
+.skeleton-title { height: 20px; width: 45%; border-radius: 4px; margin-bottom: 14px; }
+.skeleton-avatar { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; }
+.skeleton-badge { height: 22px; width: 70px; border-radius: 100px; }
+.skeleton-card { height: 90px; border-radius: var(--radius-lg); }
+.skeleton-chart { height: 250px; border-radius: var(--radius-md); }
+.skeleton-row { height: 44px; border-radius: 6px; margin-bottom: 8px; }
+.skeleton-row:last-child { margin-bottom: 0; }
+
+/* ---------- LOGIN PAGE: back button ---------- */
+.login-back-btn {
+  position: fixed; top: 24px; left: 24px; z-index: 10;
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--text-secondary); font-size: 13px; font-weight: 600;
+  padding: 8px 14px; border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--frost-panel-strong);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: all 0.15s;
+}
+.login-back-btn:hover { color: var(--accent-blue); border-color: var(--accent-blue); }
+.login-back-btn svg { width: 16px; height: 16px; }
+
+
+/* ---------- EXPANDABLE LOGIN ---------- 
+  clicking either "Log In to Dashboard" or nav "Log In" fades out the rest of the page, then a "Log In as Student" button pops in at screen center and grows into the real login card 
+  (login-card / role-select / field styles below are the same ones login.html already relies on from styles.css, so the expanded card matches that design). */
+
+.login-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200; /* above .landing-nav / .slide-arrow / .slide-dots, all z-index:100 */
+  pointer-events: none;
+}
+
+.login-expand {
+  position: fixed;
+  overflow: hidden;
+  opacity: 0;
+  transform: scale(0.4);
+  pointer-events: none;
+  transition:
+    left .6s cubic-bezier(.4,0,.2,1),
+    top .6s cubic-bezier(.4,0,.2,1),
+    width .6s cubic-bezier(.4,0,.2,1),
+    height .6s cubic-bezier(.4,0,.2,1),
+    border-radius .55s cubic-bezier(.4,0,.2,1),
+    opacity .3s ease,
+    transform .4s cubic-bezier(.34,1.56,.64,1),
+    box-shadow .5s ease;
+}
+
+.login-expand.visible { opacity: 1; transform: scale(1); pointer-events: auto; }
+
+.login-expand.open {
+  border-radius: var(--radius-lg) !important;
+  box-shadow: 0 30px 80px rgba(0,0,0,0.55);
+  cursor: default;
+}
+
+.expand-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 5;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card-hover);
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.5) rotate(-90deg);
+  transition: opacity .3s ease, transform .3s ease, color .2s ease, background .2s ease, border-color .2s ease;
+}
+.login-expand.open .expand-close { opacity: 1; pointer-events: auto; transform: scale(1) rotate(0deg); }
+.expand-close:hover { color: var(--badge-weak); background: var(--badge-weak-bg); border-color: var(--badge-weak); }
+.expand-close svg { width: 16px; height: 16px; }
+
+/* the real login card, dropped inside the growing wrapper. Starts with no padding/background of its own — those only appear once .open is added
+  so during the pop-in phase all you see is the bare submit button (card-above/card-below are 0-height at that point, below). */
+
+.login-expand .login-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  position: relative;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+  padding: 0;
+  transition: background .5s ease, padding .6s cubic-bezier(.4,0,.2,1), border-color .5s ease;
+}
+.login-expand.open .login-card {
+  background: var(--frost-panel);
+  border: 1px solid var(--border-subtle);
+  padding: 32px 30px;
+}
+
+/* Collapsed to 0 height at rest (and while popping in) — this is what keeps only the submit button visible at first. 
+    Their max-height is set inline by JS (measured from scrollHeight) when the card opens, which is what pushes the button down to its real position; 
+    opacity is toggled separately afterward so the reveal happens only once the layout has already settled. */
+#cardAbove, #cardBelow {
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  flex-shrink: 0;
+  transition: max-height .6s cubic-bezier(.4,0,.2,1), opacity .35s ease;
+  pointer-events: none;
+}
+.login-expand.ready #cardAbove,
+.login-expand.ready #cardBelow {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#loginSubmitBtn { flex-shrink: 0; }
+
+/* ---------- MAIN CONTENT EXIT ---------- 
+   nav, arrows, dots and the slides all slide/fade away together, leaving only the particle background behind the expanding login card */
+
+.landing-nav, .slide-arrow, .slide-dots, .slides-stage {
+  transition: opacity .5s ease, transform .5s ease;
+}
+
+.main-content.content-exit { pointer-events: none; }
+.main-content.content-exit .landing-nav   { opacity: 0; transform: translateY(-30px); }
+.main-content.content-exit .slide-arrow.left  { opacity: 0; transform: translateX(-40px); }
+.main-content.content-exit .slide-arrow.right { opacity: 0; transform: translateX(40px); }
+.main-content.content-exit .slide-dots    { opacity: 0; transform: translateY(30px); }
+.main-content.content-exit .slides-stage  { opacity: 0; transform: scale(0.97); }
+
+/* ===================================================================
+   v2 ADDITIONS
+   =================================================================== */
+
+/* ---------- DISPLAY TYPE: headings and numbers only ---------- */
+.page-title, .brand-name, .stat-value, .section-title, .hero h1,
+.how-it-works-title, .step-title, .login-title {
+  font-family: var(--font-display);
+}
+.page-title { font-size: 23px; letter-spacing: 0; }
+.stat-value { font-weight: 700; }
+
+/* ---------- CORNER BRACKETS: the one cyber accent ----------
+   Marks the top-left and bottom-right corners of cards and nothing
+   else, so tables and forms stay plain. */
+.card, .class-pick-card { position: relative; }
+.card::before, .card::after {
+  content: ''; position: absolute; width: 10px; height: 10px;
+  border: 0 solid var(--accent-blue); pointer-events: none; opacity: 0.8;
+}
+.card::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: var(--radius-lg); }
+.card::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: var(--radius-lg); }
+.skeleton-block.card::before, .skeleton-block.card::after { display: none; }
+
+.btn-primary { box-shadow: 0 0 0 0 var(--accent-blue-glow); }
+.btn-primary:hover:not(:disabled) { box-shadow: 0 0 16px var(--accent-blue-glow); }
+.nav-item.active { box-shadow: inset 2px 0 0 var(--accent-blue); }
+
+/* ---------- PREDICTION TIERS ----------
+   At Risk / Monitor / On Track. Use these in all new markup. */
+.badge-at-risk { background: var(--tier-at-risk-bg); color: var(--tier-at-risk); }
+.badge-monitor { background: var(--tier-monitor-bg); color: var(--tier-monitor); }
+.badge-on-track { background: var(--tier-on-track-bg); color: var(--tier-on-track); }
+.badge-pending { background: var(--badge-scheduled-bg); color: var(--badge-scheduled); }
+.dot-at-risk { background: var(--tier-at-risk); }
+.dot-monitor { background: var(--tier-monitor); }
+.dot-on-track { background: var(--tier-on-track); }
+
+/* ---------- CARRY MARKS: variable count (1 required, up to 4 optional) ----------
+   Editor: rows are rendered from data, never hardcoded. Display: chips
+   render however many marks a record has. */
+.cm-editor { display: flex; flex-direction: column; gap: 8px; }
+.cm-row { display: grid; grid-template-columns: 44px 1fr 32px; gap: 8px; align-items: center; }
+.cm-tag {
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted);
+  text-align: center; padding: 8px 0; border: 1px solid var(--border-subtle);
+  border-radius: 6px; background: var(--bg-input);
+}
+.cm-row[data-required="true"] .cm-tag { color: var(--accent-blue); border-color: var(--accent-blue); }
+.cm-input {
+  width: 100%; background: var(--bg-input); border: 1px solid var(--border-strong);
+  border-radius: 8px; padding: 9px 12px; color: var(--text-primary);
+  font-family: var(--font-mono); font-size: 13px;
+}
+.cm-input:focus { outline: none; border-color: var(--accent-blue); box-shadow: 0 0 0 3px var(--accent-blue-glow); }
+.cm-row.cm-invalid .cm-input { border-color: var(--tier-at-risk); }
+.cm-remove { visibility: visible; }
+.cm-row[data-required="true"] .cm-remove { visibility: hidden; }
+.cm-add { align-self: flex-start; }
+.cm-hint { font-size: 11.5px; color: var(--text-muted); }
+
+.cm-cell { display: flex; flex-wrap: wrap; gap: 4px; }
+.cm-chip {
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary);
+  background: var(--bg-input); border: 1px solid var(--border-subtle);
+  border-radius: 5px; padding: 2px 6px; white-space: nowrap;
+}
+.cm-chip b { color: var(--text-muted); font-weight: 500; margin-right: 4px; }
+.cm-chip.empty { border-style: dashed; color: var(--text-muted); }
+
+
+/* ---------- LOGO ----------
+   Two symbols are defined in an inline sprite at the top of each page
+   (#emse-logo full, #emse-mark small). Ink and accent come from theme
+   variables, so the toggle recolors them with no extra JS. */
+:root { --logo-ink: #E6EDF8; --logo-accent: #7DB2FF; --logo-sq-opacity: 0.5; }
+[data-theme="light"] { --logo-ink: #0A0F1A; --logo-accent: #0F6FE8; --logo-sq-opacity: 1; }
+.s-ink { fill: none; stroke: var(--logo-ink); stroke-linecap: round; stroke-linejoin: round; }
+.s-acc { fill: none; stroke: var(--logo-accent); stroke-linecap: round; stroke-linejoin: round; }
+.f-ink { fill: var(--logo-ink); }
+.f-acc { fill: var(--logo-accent); }
+.f-sq { fill: var(--logo-ink); fill-opacity: var(--logo-sq-opacity); }
+
+.brand-logo { width: 36px; height: 36px; flex-shrink: 0; display: block; }
+.hero-logo { width: 132px; height: 118px; display: block; margin: 0 auto 22px; }
+.login-brand .brand-logo { width: 34px; height: 34px; }
+@media (max-height: 760px) { .hero-logo { width: 96px; height: 86px; margin-bottom: 14px; } }
+
+
+/* ---------- MODAL, TOAST, UPLOAD PREVIEW ---------- */
+.modal-backdrop { position: fixed; inset: 0; z-index: 200; background: var(--scrim-heavy); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal { width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; padding: 22px; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.modal-body { font-size: 13px; color: var(--text-secondary); }
+.modal-body .field { margin-bottom: 14px; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.file-input { width: 100%; font-size: 12.5px; color: var(--text-secondary); }
+.btn-compact { padding: 5px 10px; font-size: 12px; }
+.btn-warn { border-color: var(--tier-at-risk); color: var(--tier-at-risk); }
+.btn-warn:hover:not(:disabled) { background: var(--tier-at-risk-bg); }
+
+.preview-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; margin: 14px 0 10px; }
+.stat-pill { border: 1px solid var(--border-subtle); background: var(--bg-input); border-radius: 8px; padding: 9px 10px; display: flex; flex-direction: column; gap: 2px; }
+.stat-pill b { font-family: var(--font-display); font-size: 20px; color: var(--text-primary); font-weight: 700; }
+.stat-pill span { font-size: 11px; color: var(--text-muted); }
+.stat-pill.tone-new b { color: var(--accent-blue); }
+.stat-pill.tone-bad b { color: var(--tier-at-risk); }
+.reject-list { margin: 6px 0 0 16px; padding: 0; font-size: 12px; color: var(--text-muted); line-height: 1.7; }
+.preview-note { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
+.preview-error { font-size: 12.5px; color: var(--tier-at-risk); margin-top: 12px; }
+.preview-actions { display: flex; gap: 8px; margin-top: 14px; }
+
+.toast { position: fixed; right: 20px; bottom: 20px; z-index: 300; max-width: 360px; padding: 11px 16px; font-size: 13px;
+  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-strong); border-left: 3px solid var(--accent-blue);
+  border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.toast-bad { border-left-color: var(--tier-at-risk); }
+
+
+/* ---------- FORMS: profile, record editor ---------- */
+.profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+@media (max-width: 900px) { .profile-grid { grid-template-columns: 1fr; } }
+.form-row { margin-bottom: 14px; }
+.form-label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+.text-input { width: 100%; background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 8px; padding: 10px 12px;
+  color: var(--text-primary); font-family: var(--font-ui); font-size: 13px; }
+.text-input:focus { outline: none; border-color: var(--accent-blue); box-shadow: 0 0 0 3px var(--accent-blue-glow); }
+.text-input:disabled { opacity: 0.65; cursor: not-allowed; }
+.record-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.record-grid .form-row { margin-bottom: 0; }
+.cm-grid-input { width: 78px; text-align: right; }
+.inline-field { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+.inline-field input { width: 64px; }
+
+
+/* ---------- ROLE BADGES: blue and neutral only, so they never read as prediction tiers ---------- */
+.badge-role-admin { background: var(--accent-blue); color: #fff; }
+.badge-role-lecturer { background: var(--accent-blue-glow); color: var(--accent-blue); box-shadow: inset 0 0 0 1px var(--accent-blue); }
+.badge-role-student { background: var(--badge-scheduled-bg); color: var(--text-secondary); }
+
+/* ---------- LECTURER REPORT CARDS + PRINT ---------- */
+.report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.print-only { display: none; }
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  body { background: #fff !important; }
+  .app-shell, .toast, .modal-backdrop { display: none !important; }
+  .print-only { display: block !important; font-family: var(--font-ui); }
+  .print-report, .print-report * { color: #111 !important; }
+  .print-report h1 { font-size: 20px; margin: 0 0 2px; font-family: var(--font-display); }
+  .print-report .meta { font-size: 11px; margin-bottom: 14px; }
+  .print-report .tiers { display: flex; gap: 18px; margin: 0 0 12px; font-size: 12px; }
+  .print-report table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  .print-report th, .print-report td { border: 1px solid #aaa; padding: 4px 6px; text-align: left; }
+  .print-report th { background: #eee; }
+}
+
+
+/* ---------- SEGMENTED TOGGLE (chart style) ---------- */
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
+.seg button { background: transparent; border: 0; color: var(--text-secondary); padding: 6px 13px; font: 600 12px var(--font-ui); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border-strong); }
+.seg button.on { background: var(--accent-blue-glow); color: var(--accent-blue); }
+.seg button:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: -2px; }
+.stat-tier { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 13px; }
+
+/* login: generic failure message replaces the subtitle (keeps the card height fixed) */
+.login-sub-error { color: var(--tier-at-risk); }

@@ -1,0 +1,185 @@
+"""SQLAlchemy ORM mapped onto database/schema.sql.
+
+schema.sql is the source of truth: tables are created by running that file,
+never by db.create_all(). The generated helper columns (modelActiveKey,
+predCurrentKey) are left out on purpose because MySQL computes them.
+"""
+from flask_sqlalchemy import SQLAlchemy
+
+db = SQLAlchemy()
+
+# BIGINT PKs auto-increment on MySQL; the sqlite variant only matters for tests.
+BigIntPK = db.BigInteger().with_variant(db.Integer, "sqlite")
+
+ROLE_LABELS = {"S": "student", "L": "lecturer", "A": "admin"}
+
+
+class User(db.Model):
+    __tablename__ = "user"
+    userID = db.Column(db.Integer, primary_key=True)
+    userEmail = db.Column(db.String(254), nullable=False, unique=True)
+    userFullName = db.Column(db.String(100), nullable=False)
+    userPasswordHash = db.Column(db.String(255), nullable=False)
+    userMustChangePassword = db.Column(db.Boolean, nullable=False, default=True)
+    userRole = db.Column(db.CHAR(1), nullable=False)
+    userIsActive = db.Column(db.Boolean, nullable=False, default=True)
+
+    student = db.relationship("Student", uselist=False, back_populates="user",
+                              foreign_keys="Student.userID")
+    lecturer = db.relationship("Lecturer", uselist=False, back_populates="user",
+                               foreign_keys="Lecturer.userID")
+
+
+class Student(db.Model):
+    __tablename__ = "student"
+    userID = db.Column(db.Integer, db.ForeignKey("user.userID"), primary_key=True)
+    userRole = db.Column(db.CHAR(1), nullable=False, default="S")
+    studNo = db.Column(db.String(20), nullable=False, unique=True)
+    user = db.relationship("User", back_populates="student", foreign_keys=[userID])
+
+
+class Lecturer(db.Model):
+    __tablename__ = "lecturer"
+    userID = db.Column(db.Integer, db.ForeignKey("user.userID"), primary_key=True)
+    userRole = db.Column(db.CHAR(1), nullable=False, default="L")
+    lectNo = db.Column(db.String(20), nullable=False, unique=True)
+    user = db.relationship("User", back_populates="lecturer", foreign_keys=[userID])
+
+
+class AuditLog(db.Model):
+    __tablename__ = "audit_log"
+    logID = db.Column(BigIntPK, primary_key=True)
+    userID = db.Column(db.Integer, db.ForeignKey("user.userID"), nullable=False)
+    logAction = db.Column(db.String(50), nullable=False)
+    logEntityType = db.Column(db.String(30))
+    logEntityID = db.Column(db.String(100))
+    logDetail = db.Column(db.JSON(none_as_null=True))
+    logCreatedAt = db.Column(db.DateTime, server_default=db.func.now())
+
+
+class Subject(db.Model):
+    __tablename__ = "subject"
+    subID = db.Column(db.Integer, primary_key=True)
+    subCode = db.Column(db.String(20), nullable=False, unique=True)
+    subName = db.Column(db.String(150), nullable=False)
+    subNumSlots = db.Column(db.SmallInteger, nullable=False)
+    subAssessType = db.Column(db.CHAR(1), nullable=False, default="E")  # E exam + coursework, C coursework only
+
+
+class SubjectSlot(db.Model):
+    """Max score per carry-mark slot. No row = 20 (see records.slot_maxes)."""
+    __tablename__ = "subject_slot"
+    subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), primary_key=True)
+    cmSlot = db.Column(db.SmallInteger, primary_key=True)
+    slotMax = db.Column(db.Numeric(5, 2), nullable=False, default=20)
+
+
+class Dataset(db.Model):
+    __tablename__ = "dataset"
+    dsID = db.Column(db.Integer, primary_key=True)
+    subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), nullable=False)
+    uploadedBy = db.Column(db.Integer, db.ForeignKey("user.userID"), nullable=False)
+    dsSource = db.Column(db.CHAR(1), nullable=False)
+    dsFileName = db.Column(db.String(255))
+    dsFileHash = db.Column(db.CHAR(64))
+    dsRowCount = db.Column(db.Integer, nullable=False, default=0)
+    dsCreatedAt = db.Column(db.DateTime, server_default=db.func.now())
+
+
+class DatasetRecord(db.Model):
+    __tablename__ = "dataset_record"
+    dsID = db.Column(db.Integer, db.ForeignKey("dataset.dsID"), primary_key=True)
+    recNo = db.Column(db.Integer, primary_key=True)
+    recCm1 = db.Column(db.Numeric(4, 2), nullable=False)
+    recCm2 = db.Column(db.Numeric(4, 2))
+    recCm3 = db.Column(db.Numeric(4, 2))
+    recCm4 = db.Column(db.Numeric(4, 2))
+    recCm5 = db.Column(db.Numeric(4, 2))
+    recAbsences = db.Column(db.SmallInteger)
+    recStudyTime = db.Column(db.SmallInteger)
+    recPastFailures = db.Column(db.SmallInteger)
+    recEngagement = db.Column(db.SmallInteger)
+    recFinalMark = db.Column(db.Numeric(4, 2), nullable=False)
+
+
+class SubjectOffering(db.Model):
+    __tablename__ = "subject_offering"
+    offerID = db.Column(db.Integer, primary_key=True)
+    subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), nullable=False)
+    lectUserID = db.Column(db.Integer, db.ForeignKey("lecturer.userID"))  # NULL = not claimed yet
+    offerSemester = db.Column(db.String(20), nullable=False)
+    offerGroup = db.Column(db.String(20), nullable=False)
+    offerClosedAt = db.Column(db.DateTime)  # NULL = open
+    subject = db.relationship("Subject")
+
+
+class Enrollment(db.Model):
+    __tablename__ = "enrollment"
+    userID = db.Column(db.Integer, db.ForeignKey("student.userID"), primary_key=True)
+    offerID = db.Column(db.Integer, db.ForeignKey("subject_offering.offerID"), primary_key=True)
+    enrAbsences = db.Column(db.SmallInteger)
+    enrStudyTime = db.Column(db.SmallInteger)
+    enrPastFailures = db.Column(db.SmallInteger)
+    enrEngagement = db.Column(db.SmallInteger)
+    enrFinalMark = db.Column(db.Numeric(4, 2))
+    enrStatus = db.Column(db.CHAR(1), nullable=False, default="O")  # O ongoing, W withdrawn, C complete
+    harvestedDsID = db.Column(db.Integer, db.ForeignKey("dataset.dsID"))
+
+    offering = db.relationship("SubjectOffering")
+    student = db.relationship("Student")
+    carry_marks = db.relationship("CarryMark", order_by="CarryMark.cmSlot",
+                                  cascade="all, delete-orphan")
+
+    @property
+    def is_complete(self) -> bool:
+        return self.enrFinalMark is not None
+
+
+class CarryMark(db.Model):
+    __tablename__ = "carry_mark"
+    __table_args__ = (db.ForeignKeyConstraint(
+        ["userID", "offerID"], ["enrollment.userID", "enrollment.offerID"]),)
+    userID = db.Column(db.Integer, primary_key=True)
+    offerID = db.Column(db.Integer, primary_key=True)
+    cmSlot = db.Column(db.SmallInteger, primary_key=True)
+    cmMark = db.Column(db.Numeric(5, 2), nullable=False)  # raw, out of the slot max
+
+
+class MlModel(db.Model):
+    __tablename__ = "ml_model"
+    modelID = db.Column(db.Integer, primary_key=True)
+    subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), nullable=False)
+    dsID = db.Column(db.Integer, db.ForeignKey("dataset.dsID"), nullable=False)
+    modelAlgorithm = db.Column(db.CHAR(1), nullable=False)  # X = XGBoost, R = Random Forest
+    modelVersion = db.Column(db.Integer, nullable=False)
+    modelIsActive = db.Column(db.Boolean, nullable=False, default=False)
+    modelArtifactPath = db.Column(db.String(255), nullable=False)
+    modelArtifactSha256 = db.Column(db.CHAR(64), nullable=False)
+    modelRandomSeed = db.Column(db.Integer)
+    modelTrainedAt = db.Column(db.DateTime, server_default=db.func.now())
+    evaluations = db.relationship("ModelEvaluation", cascade="all, delete-orphan")
+
+
+class ModelEvaluation(db.Model):
+    __tablename__ = "model_evaluation"
+    modelID = db.Column(db.Integer, db.ForeignKey("ml_model.modelID"), primary_key=True)
+    evalCheckpoint = db.Column(db.SmallInteger, primary_key=True)
+    evalMetric = db.Column(db.String(30), primary_key=True)
+    evalValue = db.Column(db.Numeric(8, 6), nullable=False)
+    evalNRows = db.Column(db.Integer, nullable=False)
+
+
+class Prediction(db.Model):
+    __tablename__ = "prediction"
+    __table_args__ = (db.ForeignKeyConstraint(
+        ["userID", "offerID"], ["enrollment.userID", "enrollment.offerID"]),)
+    predID = db.Column(BigIntPK, primary_key=True)
+    userID = db.Column(db.Integer, nullable=False)
+    offerID = db.Column(db.Integer, nullable=False)
+    modelID = db.Column(db.Integer, db.ForeignKey("ml_model.modelID"), nullable=False)
+    predCheckpoint = db.Column(db.SmallInteger, nullable=False)
+    predTier = db.Column(db.SmallInteger, nullable=False)
+    predShap = db.Column(db.JSON, nullable=False)
+    predInputsSnapshot = db.Column(db.JSON, nullable=False)
+    predIsCurrent = db.Column(db.Boolean, nullable=False, default=True)
+    predCreatedAt = db.Column(db.DateTime, server_default=db.func.now())

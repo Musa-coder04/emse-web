@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>I-MPE — Skeleton Loading Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../static/css/styles.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+</head>
+<body>
+
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">IM</div>
+      <div><div class="brand-name">I-MPE</div><div class="brand-sub">Loading Demo</div></div>
+    </div>
+    <div class="nav-item active">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+      Dashboard
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="page-title">Skeleton Loading Pattern</div>
+        <div class="page-sub">Demo — shows the shimmer placeholder → real content transition</div>
+      </div>
+      <button class="btn btn-primary" onclick="replayAll()">↻ Replay</button>
+    </div>
+
+    <!-- ===== STAT CARDS: skeleton -> real ===== -->
+    <div class="loading-container" data-auto-skeleton="900" id="statsContainer">
+      <div class="skeleton-block">
+        <div class="grid-4">
+          <div class="card stat-card">
+            <div class="skeleton skeleton-avatar"></div>
+            <div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div>
+          </div>
+          <div class="card stat-card">
+            <div class="skeleton skeleton-avatar"></div>
+            <div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div>
+          </div>
+          <div class="card stat-card">
+            <div class="skeleton skeleton-avatar"></div>
+            <div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div>
+          </div>
+          <div class="card stat-card">
+            <div class="skeleton skeleton-avatar"></div>
+            <div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="real-content">
+        <div class="grid-4">
+          <div class="card stat-card">
+            <div class="stat-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></div>
+            <div><div class="stat-value">256</div><div class="stat-label">Total Users</div></div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10L12 5 2 10l10 5 10-5z"/></svg></div>
+            <div><div class="stat-value">78</div><div class="stat-label">Lecturers</div></div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/></svg></div>
+            <div><div class="stat-value">178</div><div class="stat-label">Students</div></div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+            <div><div class="stat-value">3</div><div class="stat-label">Roles</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== CHART + LIST: skeleton -> real ===== -->
+    <div class="loading-container" data-auto-skeleton="1500" id="chartContainer">
+      <div class="skeleton-block">
+        <div class="grid-2">
+          <div class="card">
+            <div class="skeleton skeleton-title"></div>
+            <div class="skeleton skeleton-chart"></div>
+          </div>
+          <div class="card">
+            <div class="skeleton skeleton-title"></div>
+            <div class="skeleton skeleton-row" style="height:32px;"></div>
+            <div class="skeleton skeleton-row" style="height:32px;"></div>
+            <div class="skeleton skeleton-row" style="height:32px;"></div>
+            <div class="skeleton skeleton-row" style="height:32px; margin-bottom:0;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="real-content">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Student Performance Overview</div></div>
+            <div class="chart-wrap"><canvas id="demoChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-header"><div class="card-title">Students by Predicted Category</div></div>
+            <div class="category-row"><div class="category-label"><span class="dot dot-excellent"></span>Excellent</div><div class="category-stats"><span class="category-count">18 students</span></div></div>
+            <div class="category-row"><div class="category-label"><span class="dot dot-good"></span>Good</div><div class="category-stats"><span class="category-count">22 students</span></div></div>
+            <div class="category-row"><div class="category-label"><span class="dot dot-moderate"></span>Moderate</div><div class="category-stats"><span class="category-count">14 students</span></div></div>
+            <div class="category-row"><div class="category-label"><span class="dot dot-weak"></span>Weak</div><div class="category-stats"><span class="category-count">8 students</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== TABLE: skeleton -> real ===== -->
+    <div class="loading-container" data-auto-skeleton="2100" id="tableContainer">
+      <div class="skeleton-block card">
+        <div class="skeleton skeleton-title"></div>
+        <div class="skeleton skeleton-row"></div>
+        <div class="skeleton skeleton-row"></div>
+        <div class="skeleton skeleton-row"></div>
+        <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
+      </div>
+      <div class="real-content card">
+        <div class="card-header"><div class="card-title">Assessment Management</div></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Assessment</th><th>Students</th><th>Due Date</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><td class="cell-name">Quiz 1</td><td class="cell-muted">62</td><td class="cell-muted">25 Aug 2026</td><td><span class="badge badge-active">Active</span></td></tr>
+              <tr><td class="cell-name">Assignment 1</td><td class="cell-muted">62</td><td class="cell-muted">05 Sep 2026</td><td><span class="badge badge-active">Active</span></td></tr>
+              <tr><td class="cell-name">Midterm Exam</td><td class="cell-muted">62</td><td class="cell-muted">20 Sep 2026</td><td><span class="badge badge-scheduled">Scheduled</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script src="../static/js/particles.js"></script>
+<script src="../static/js/theme.js"></script>
+<script src="../static/js/skeleton.js"></script>
+<script src="../static/js/app.js"></script>
+<script>
+  let chartInstance = null;
+  function renderDemoChart() {
+    const ctx = document.getElementById('demoChart');
+    if (!ctx || chartInstance) return;
+    chartInstance = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Excellent', 'Good', 'Moderate', 'Weak'],
+        datasets: [{ data: [18, 22, 14, 8], backgroundColor: ['#22C55E', '#3B82F6', '#F59E0B', '#EF4444'], borderRadius: 6, maxBarThickness: 56 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { beginAtZero: true, grid: { color: '#1F2A44' }, ticks: { color: '#8B96AC', font: { size: 11 } } },
+          x: { grid: { display: false }, ticks: { color: '#8B96AC', font: { size: 11.5, weight: '600' } } }
+        }
+      }
+    });
+  }
+  // Chart needs real dimensions to render — build it once the chart's
+  // loading-container actually reveals its real content, not before.
+  setTimeout(renderDemoChart, 1550);
+
+  function replayAll() {
+    if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+    replayLoadingContainer(document.getElementById('statsContainer'), 900);
+    replayLoadingContainer(document.getElementById('chartContainer'), 1500);
+    replayLoadingContainer(document.getElementById('tableContainer'), 2100);
+    setTimeout(renderDemoChart, 1550);
+  }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,253 @@
+"""Train one subject's models: 1 XGBoost (serves) + 1 Random Forest (baseline).
+
+Pipeline (locked decisions, see CLAUDE.md):
+  1. Stratified train/test split on the tier label. Split happens FIRST so no
+     student's masked copies leak into the test set.
+  2. Masking augmentation on TRAIN rows only: each train row is copied once per
+     checkpoint k = 1..K with CM slots after k set to NaN (cumulative cutoff).
+     One XGBoost model therefore learns every checkpoint.
+  3. Test rows are evaluated at every checkpoint k = 1..K (accuracy, macro F1,
+     n rows). K = number of CM slots the data actually populates. Slots after
+     K get NO metrics (nothing is fabricated for them).
+  4. Random Forest is complete-case: trained on train rows with every feature
+     present, evaluated on complete test rows at checkpoint K only.
+
+Usage (UCI proxy):
+  python ml/train_subject.py --subject POR101 --uci path/to/student-por.csv
+Usage (dataset CSV already in CM column format):
+  python ml/train_subject.py --subject POR101 --csv path/to/records.csv
+
+Artifacts go to app/ml_models/artifacts/<SUBJECT>/v<N>/ (new version per run):
+  xgb.json, rf.joblib, meta.json, metrics.json
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, f1_score
+from sklearn.model_selection import train_test_split
+from xgboost import XGBClassifier
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from app.ml_models.features import (  # noqa: E402
+    BEHAVIOURAL_COLS, CM_COLS, N_CLASSES, TARGET_COL, TIER_LABELS,
+    feature_names, mark_to_tier, mask_to_checkpoint,
+)
+
+DEFAULT_ARTIFACT_ROOT = ROOT / "app" / "ml_models" / "artifacts"
+
+XGB_PARAMS = dict(
+    objective="multi:softprob", num_class=N_CLASSES, n_estimators=300,
+    max_depth=4, learning_rate=0.05, subsample=0.9, colsample_bytree=0.9,
+    eval_metric="mlogloss", tree_method="hist",
+    # Single thread: multi-threaded fit hung on this Windows/Python 3.14 setup
+    # (OpenMP), and one thread keeps results bit-for-bit reproducible per seed.
+    # Datasets are small (hundreds to thousands of rows), so it costs seconds.
+    n_jobs=1,
+)
+RF_PARAMS = dict(n_estimators=300, min_samples_leaf=2)
+
+
+# ---------------------------------------------------------------- loading
+def load_uci(path: str | Path) -> pd.DataFrame:
+    """UCI student-por/mat CSV -> EMSE column names.
+    G1 -> CM1, G2 -> CM2, G3 -> final_mark (terminal-outcome proxy).
+    VERIFY: engagement is mapped from UCI 'activities' (extra-curricular yes/no)."""
+    raw = pd.read_csv(path, sep=None, engine="python")
+    return pd.DataFrame({
+        "CM1": raw["G1"].astype(float),
+        "CM2": raw["G2"].astype(float),
+        "absences": raw["absences"].astype(float),
+        "study_time": raw["studytime"].astype(float),
+        "past_failures": raw["failures"].astype(float),
+        "engagement": (raw["activities"].str.strip().str.lower() == "yes").astype(float),
+        TARGET_COL: raw["G3"].astype(float),
+    })
+
+
+def load_records_csv(path: str | Path) -> pd.DataFrame:
+    """CSV already using EMSE names: CM1..CM5, absences, study_time,
+    past_failures, engagement, final_mark (missing CM columns are allowed)."""
+    df = pd.read_csv(path)
+    missing = [c for c in BEHAVIOURAL_COLS + [TARGET_COL, "CM1"] if c not in df.columns]
+    if missing:
+        raise ValueError(f"CSV is missing columns: {missing}")
+    return df
+
+
+def populated_slots(df: pd.DataFrame) -> int:
+    """K = how many CM slots the data populates. Must be a prefix CM1..CMK."""
+    k = 0
+    for col in CM_COLS:
+        if col in df.columns and df[col].notna().any():
+            k += 1
+        else:
+            break
+    for col in CM_COLS[k:]:
+        if col in df.columns and df[col].notna().any():
+            raise ValueError(f"{col} has data but an earlier CM slot is empty")
+    if k == 0:
+        raise ValueError("CM1 has no data")
+    return k
+
+
+# ---------------------------------------------------------------- training
+def _metrics(y_true, y_pred) -> dict:
+    return {
+        "accuracy": float(accuracy_score(y_true, y_pred)),
+        "macro_f1": float(f1_score(y_true, y_pred, average="macro",
+                                   labels=list(TIER_LABELS), zero_division=0)),
+        "n_rows": int(len(y_true)),
+    }
+
+
+def train(df: pd.DataFrame, num_slots: int, seed: int = 42, test_size: float = 0.2,
+          with_baseline: bool = True):
+    """Returns (xgb_model, rf_model, meta, metrics). Nothing is written here.
+    with_baseline=False skips the Random Forest (coursework-only subjects): rf_model
+    is None and metrics["random_forest"] is empty."""
+    k_max = populated_slots(df)
+    if k_max > num_slots:
+        raise ValueError(f"data has {k_max} CM slots but the subject has {num_slots}")
+    cols = feature_names(k_max)
+    X = df[cols].astype(float)
+    y = df[TARGET_COL].map(mark_to_tier).astype(int)
+
+    counts = y.value_counts().reindex(list(TIER_LABELS), fill_value=0)
+    if (counts < 2).any():
+        raise ValueError(f"every tier needs at least 2 rows to stratify: {counts.to_dict()}")
+
+    X_tr, X_te, y_tr, y_te = train_test_split(
+        X, y, test_size=test_size, stratify=y, random_state=seed)
+
+    # Masking augmentation on train rows only.
+    X_aug = pd.concat([mask_to_checkpoint(X_tr, k) for k in range(1, k_max + 1)],
+                      ignore_index=True)
+    y_aug = pd.concat([y_tr] * k_max, ignore_index=True)
+
+    xgb = XGBClassifier(**XGB_PARAMS, random_state=seed)
+    xgb.fit(X_aug, y_aug)
+
+    xgb_metrics = {}
+    for k in range(1, k_max + 1):
+        pred = xgb.predict(mask_to_checkpoint(X_te, k))
+        xgb_metrics[str(k)] = _metrics(y_te, pred)
+
+    # Random Forest: complete-case baseline, checkpoint K only.
+    rf, rf_metrics = None, {}
+    if with_baseline:
+        tr_cc, te_cc = X_tr.notna().all(axis=1), X_te.notna().all(axis=1)
+        if tr_cc.sum() < 2 or te_cc.sum() < 1:
+            raise ValueError(
+                f"the Random Forest baseline needs complete records (CM1-CM{k_max}, absences, study time, "
+                f"past failures and engagement all filled); found {int(tr_cc.sum())} in the training split "
+                f"and {int(te_cc.sum())} in the test split")
+        rf = RandomForestClassifier(**RF_PARAMS, random_state=seed)
+        rf.fit(X_tr[tr_cc], y_tr[tr_cc])
+        rf_metrics = {str(k_max): _metrics(y_te[te_cc], rf.predict(X_te[te_cc]))}
+
+    meta = {
+        "feature_names": cols,
+        "cm_slots_trained": k_max,       # checkpoints the model has evidence for
+        "subject_num_slots": num_slots,  # subNumSlots; slots > cm_slots_trained have no metrics
+        "tier_labels": {str(k): v for k, v in TIER_LABELS.items()},
+        "random_seed": seed,
+        "test_size": test_size,
+        "n_rows_total": int(len(df)),
+        "n_rows_train": int(len(X_tr)),
+        "n_rows_train_augmented": int(len(X_aug)),
+        "n_rows_test": int(len(X_te)),
+        "class_counts": {str(k): int(v) for k, v in counts.items()},
+        "xgb_params": XGB_PARAMS,
+        "rf_params": RF_PARAMS if with_baseline else None,
+        "trained_at": dt.datetime.now().isoformat(timespec="seconds"),
+    }
+    metrics = {"xgboost": xgb_metrics, "random_forest": rf_metrics}
+    return xgb, rf, meta, metrics
+
+
+# ---------------------------------------------------------------- saving
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def next_version(subject_dir: Path) -> int:
+    existing = [int(p.name[1:]) for p in subject_dir.glob("v*") if p.name[1:].isdigit()]
+    return max(existing, default=0) + 1
+
+
+def save(subject: str, xgb, rf, meta: dict, metrics: dict,
+         artifact_root: Path = DEFAULT_ARTIFACT_ROOT, version: int | None = None) -> dict:
+    """Writes a new versioned artifact folder. Returns paths and hashes for
+    the ml_model rows (paths are relative to artifact_root)."""
+    artifact_root = Path(artifact_root)
+    subject_dir = artifact_root / subject
+    subject_dir.mkdir(parents=True, exist_ok=True)
+    version = version or next_version(subject_dir)
+    out = subject_dir / f"v{version}"
+    out.mkdir(exist_ok=False)
+
+    xgb_path, rf_path = out / "xgb.json", out / "rf.joblib"
+    xgb.get_booster().save_model(str(xgb_path))
+    if rf is not None:
+        joblib.dump(rf, rf_path)
+
+    meta = {**meta, "subject": subject, "version": version}
+    (out / "meta.json").write_text(json.dumps(meta, indent=2))
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2))
+
+    rel = lambda p: p.relative_to(artifact_root).as_posix()  # noqa: E731
+    return {
+        "version": version,
+        "xgb": {"path": rel(xgb_path), "sha256": sha256_file(xgb_path)},
+        "rf": None if rf is None else {"path": rel(rf_path), "sha256": sha256_file(rf_path)},
+        "dir": out,
+    }
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--subject", required=True, help="subject code, used as the artifact folder name")
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--uci", help="UCI student-por/mat CSV")
+    src.add_argument("--csv", help="CSV in EMSE column format")
+    ap.add_argument("--num-slots", type=int, default=None,
+                    help="subNumSlots for the subject (default: slots populated by the data)")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--test-size", type=float, default=0.2)
+    ap.add_argument("--artifact-root", type=Path, default=DEFAULT_ARTIFACT_ROOT)
+    args = ap.parse_args(argv)
+
+    df = load_uci(args.uci) if args.uci else load_records_csv(args.csv)
+    num_slots = args.num_slots or populated_slots(df)
+    xgb, rf, meta, metrics = train(df, num_slots, seed=args.seed, test_size=args.test_size)
+    saved = save(args.subject, xgb, rf, meta, metrics, artifact_root=args.artifact_root)
+
+    print(f"Saved {args.subject} v{saved['version']} -> {saved['dir']}")
+    print("XGBoost (masked test rows per checkpoint):")
+    for k, m in metrics["xgboost"].items():
+        print(f"  CM{k}: acc={m['accuracy']:.3f}  macroF1={m['macro_f1']:.3f}  n={m['n_rows']}")
+    for k in range(meta["cm_slots_trained"] + 1, num_slots + 1):
+        print(f"  CM{k}: no data in this dataset, no metrics")
+    for k, m in metrics["random_forest"].items():
+        print(f"Random Forest baseline (complete case, CM{k}): "
+              f"acc={m['accuracy']:.3f}  macroF1={m['macro_f1']:.3f}  n={m['n_rows']}")
+
+
+if __name__ == "__main__":
+    main()

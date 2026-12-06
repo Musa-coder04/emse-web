@@ -1,0 +1,313 @@
+/* Shared view-switcher for single-page-per-role SPA-style navigation.
+   Each role's HTML has multiple <div class="view" id="view-X"> blocks;
+   only one is visible at a time. Sidebar items call switchView(id, this)
+   instead of navigating to a new page. */
+
+function switchView(viewId, navEl) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  const target = document.getElementById('view-' + viewId);
+  if (target) {
+    target.classList.add('active');
+    // Start skeleton timers for anything in this tab that hasn't loaded
+    // yet. Any chart living inside one of these containers should listen
+    // for that container's "skeleton:loaded" event to build itself,
+    // rather than building immediately here — building into a still-
+    // skeleton-covered (though technically visible) container is fine
+    // size-wise, but firing chart creation exactly at reveal time keeps
+    // one single, consistent trigger point instead of two overlapping ones.
+    if (window.triggerSkeletonsIn) window.triggerSkeletonsIn(target);
+  }
+
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  if (navEl) navEl.classList.add('active');
+}
+
+// Basic keyboard support: Enter/Space triggers nav-items same as click
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.nav-item[tabindex]').forEach(el => {
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
+    });
+  });
+});
+
+/* ---------- SIDEBAR TOGGLE ----------
+   One button, two behaviors depending on viewport width:
+   - Desktop (>980px): toggles .collapsed on the sidebar — shrinks to an
+     icon-only rail (see CSS for what that hides).
+   - Mobile (<=980px): toggles .mobile-open — slides the off-canvas
+     sidebar into view, with a dimmed backdrop behind it that closes it
+     again on click (standard mobile drawer pattern). */
+function toggleSidebar() {
+  const sidebar = document.querySelector('.sidebar');
+  const backdrop = document.querySelector('.sidebar-backdrop');
+  if (!sidebar) return;
+
+  const isMobile = window.matchMedia('(max-width: 980px)').matches;
+  if (isMobile) {
+    sidebar.classList.toggle('mobile-open');
+    if (backdrop) backdrop.classList.toggle('visible', sidebar.classList.contains('mobile-open'));
+  } else {
+    sidebar.classList.toggle('collapsed');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const backdrop = document.querySelector('.sidebar-backdrop');
+  if (backdrop) {
+    backdrop.addEventListener('click', () => {
+      document.querySelector('.sidebar').classList.remove('mobile-open');
+      backdrop.classList.remove('visible');
+    });
+  }
+  // If the viewport crosses the mobile breakpoint while the sidebar
+  // happens to be open, reset both states so it doesn't end up stuck
+  // half-open in the wrong mode.
+  window.addEventListener('resize', () => {
+    const isMobile = window.matchMedia('(max-width: 980px)').matches;
+    const sidebar = document.querySelector('.sidebar');
+    if (!sidebar) return;
+    if (isMobile) {
+      sidebar.classList.remove('collapsed');
+    } else {
+      sidebar.classList.remove('mobile-open');
+      if (backdrop) backdrop.classList.remove('visible');
+    }
+  });
+});
+
+/* ---------- SHARED HELPERS: escaping, dates, CSV, hashing, modal, toast ---------- */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmtDate(d) {
+  return (d || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+const normKey = h => String(h).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// Minimal RFC-4180 parser: quotes, escaped quotes, CRLF, BOM. Skips blank lines.
+function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); cell = ''; rows.push(row); row = [];
+    } else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  const clean = rows.filter(r => r.some(c => c.trim() !== ''));
+  if (!clean.length) return { header: [], rows: [] };
+  return { header: clean[0].map(h => h.trim()), rows: clean.slice(1) };
+}
+
+// SHA-256 when the browser allows it; otherwise a non-cryptographic stand-in (mock only).
+async function sha256Hex(text) {
+  try {
+    if (window.crypto && crypto.subtle) {
+      const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) { /* fall through */ }
+  let out = '';
+  for (let s = 0; s < 8; s++) {
+    let h = 2166136261 ^ s;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+    out += (h >>> 0).toString(16).padStart(8, '0');
+  }
+  return out;
+}
+
+function readFileText(file, maxBytes) {
+  return new Promise((resolve, reject) => {
+    if (file.size > maxBytes) return reject(new Error('File is larger than ' + Math.round(maxBytes / 1048576) + ' MB.'));
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Could not read the file.'));
+    r.readAsText(file);
+  });
+}
+
+function statPills(items) {
+  return '<div class="preview-stats">' + items.map(i =>
+    `<div class="stat-pill tone-${i.tone || 'neutral'}"><b>${i.value}</b><span>${esc(i.label)}</span></div>`).join('') + '</div>';
+}
+function rejectList(reasons) {
+  if (!reasons.length) return '';
+  const shown = reasons.slice(0, 6).map(r => `<li>${esc(r)}</li>`).join('');
+  const more = reasons.length > 6 ? `<li>…and ${reasons.length - 6} more</li>` : '';
+  return `<ul class="reject-list">${shown}${more}</ul>`;
+}
+
+// buttons: [{ id, label, cls, disabled, onClick }]
+function openModal({ title, body, buttons }) {
+  closeModal();
+  const el = document.createElement('div');
+  el.className = 'modal-backdrop'; el.id = 'appModal';
+  el.innerHTML = `<div class="modal card" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="modal-head"><div class="card-title">${esc(title)}</div><button class="icon-btn" data-close aria-label="Close">&times;</button></div>
+    <div class="modal-body">${body}</div>
+    <div class="modal-foot">${(buttons || []).map(b => `<button class="btn ${b.cls || ''}" id="${b.id}" ${b.disabled ? 'disabled' : ''}>${esc(b.label)}</button>`).join('')}</div>
+  </div>`;
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-close]')) closeModal(); });
+  (buttons || []).forEach(b => { const n = el.querySelector('#' + b.id); if (n && b.onClick) n.addEventListener('click', b.onClick); });
+  document.body.appendChild(el);
+  return el;
+}
+function closeModal() { const m = document.getElementById('appModal'); if (m) m.remove(); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+function toast(msg, tone) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (tone ? ' toast-' + tone : '');
+  t.setAttribute('role', 'status');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3600);
+}
+
+
+/* ---------- CHART THEME: read colors from CSS variables, restyle on theme toggle ---------- */
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function chartTheme() {
+  return { grid: cssVar('--border-subtle'), tick: cssVar('--text-muted'), label: cssVar('--text-secondary'),
+           atRisk: cssVar('--tier-at-risk'), monitor: cssVar('--tier-monitor'), onTrack: cssVar('--tier-on-track'), accent: cssVar('--accent-blue') };
+}
+const _charts = [];
+// colorsFn (optional): t => backgroundColor array for dataset 0, re-applied on theme change.
+function registerChart(chart, colorsFn, extraFn) { _charts.push({ chart, colorsFn, extraFn }); return chart; }
+document.addEventListener('themechange', () => {
+  const t = chartTheme();
+  _charts.forEach(({ chart, colorsFn, extraFn }) => {
+    if (!chart.canvas || !document.body.contains(chart.canvas)) return;
+    Object.values(chart.options.scales || {}).forEach(ax => {
+      ax.ticks = ax.ticks || {}; ax.grid = ax.grid || {};
+      ax.ticks.color = t.tick; ax.grid.color = t.grid;
+      if (ax.angleLines) ax.angleLines.color = t.grid;
+      if (ax.pointLabels) ax.pointLabels.color = t.label;
+    });
+    if (extraFn) extraFn(chart, t);
+    if (colorsFn) chart.data.datasets[0].backgroundColor = colorsFn(t);
+    chart.update();
+  });
+});
+
+/* ---------- SERVER API ----------
+   api('GET', '/student/api/subjects') -> parsed JSON. Throws an Error with the server's
+   message on a non-2xx reply. A 401 means the session is gone: back to the landing page. */
+async function api(method, url, body) {
+  const opts = { method, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' };
+  if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  let res;
+  try { res = await fetch(url, opts); } catch (e) { throw new Error('Cannot reach the server.'); }
+  if (res.status === 401) { window.location.href = '/'; throw new Error('Signed out.'); }
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* empty or HTML error page */ }
+  if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status}).`);
+  return data;
+}
+
+/* Signed-in user. Fills the name/avatar slots, and if the account still has its
+   default password, blocks the page until a new one is set. Resolves only after that. */
+async function loadSession() {
+  const me = await api('GET', '/api/me');
+  applyName(me.name);
+  if (me.mustChangePassword) await forcePasswordChange();
+  return me;
+}
+function forcePasswordChange() {
+  return new Promise(resolve => {
+    const el = document.createElement('div');
+    el.className = 'modal-backdrop'; el.id = 'forcePwModal';
+    el.innerHTML = `<div class="modal card" role="dialog" aria-modal="true" aria-label="Set a new password">
+      <div class="modal-head"><div class="card-title">Set a new password</div></div>
+      <div class="modal-body">
+        <div class="preview-note" style="margin:0 0 12px;">Your account still uses its temporary password. Choose a new one to continue.</div>
+        <div class="form-row"><label class="form-label" for="fpCur">Temporary password</label><input class="text-input" id="fpCur" type="password" autocomplete="current-password"></div>
+        <div class="form-row"><label class="form-label" for="fpNew">New password (8+ characters)</label><input class="text-input" id="fpNew" type="password" autocomplete="new-password"></div>
+        <div class="form-row"><label class="form-label" for="fpCon">Confirm new password</label><input class="text-input" id="fpCon" type="password" autocomplete="new-password"></div>
+        <div id="fpMsg"></div>
+      </div>
+      <div class="modal-foot"><a class="btn" href="/logout">Log Out</a><button class="btn btn-primary" id="fpSave">Save password</button></div>
+    </div>`;
+    document.body.appendChild(el);
+    const say = m => { el.querySelector('#fpMsg').innerHTML = m ? `<div class="preview-error">${esc(m)}</div>` : ''; };
+    el.querySelector('#fpSave').addEventListener('click', async () => {
+      const cur = el.querySelector('#fpCur').value, nw = el.querySelector('#fpNew').value, con = el.querySelector('#fpCon').value;
+      if (nw.length < 8) return say('New password must be at least 8 characters.');
+      if (nw !== con) return say('The two new passwords do not match.');
+      try { await api('POST', '/api/change-password', { currentPassword: cur, newPassword: nw }); }
+      catch (err) { return say(err.message); }
+      el.remove(); toast('Password updated.'); resolve();
+    });
+  });
+}
+function fmtDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return fmtDate(d) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+// Tier code (predTier 0/1/2) -> CSS key used by the badges and dots.
+const TIER_KEY = ['at-risk', 'monitor', 'on-track'];
+const tierKey = t => (t === null || t === undefined ? 'pending' : TIER_KEY[t]);
+
+/* ---------- PROFILE (shared by all three roles) ---------- */
+function initialsOf(name) {
+  const t = name.trim().split(/\s+/);
+  return (((t[0] || '')[0] || '') + ((t[1] || '')[0] || '')).toUpperCase();
+}
+function applyName(name) {
+  document.querySelectorAll('.user-name').forEach(e => { e.textContent = name; });
+  document.querySelectorAll('.avatar').forEach(e => { e.textContent = initialsOf(name); });
+  const w = document.querySelector('.welcome-text strong');
+  // First name, keeping a leading title with it ("Dr. Aiman", not "Dr.").
+  const parts = name.trim().split(/\s+/);
+  if (w) w.textContent = /\.$/.test(parts[0]) && parts[1] ? parts[0] + ' ' + parts[1] : parts[0];
+}
+// p: { name, email, roleLabel, noLabel, no }. Email and numbers are identity fields: read-only here.
+function initProfile(mountId, p) {
+  const m = document.getElementById(mountId);
+  const ro = (label, val) => `<div class="form-row"><label class="form-label">${esc(label)}</label><input class="text-input" value="${esc(val)}" disabled></div>`;
+  m.innerHTML = `<div class="profile-grid">
+    <div class="card">
+      <div class="card-header"><div class="card-title">Personal information</div></div>
+      <div class="form-row"><label class="form-label" for="pfName">Full name</label><input class="text-input" id="pfName" maxlength="100" value="${esc(p.name)}"></div>
+      ${ro('Email (login)', p.email)}${p.no ? ro(p.noLabel, p.no) : ''}${ro('Role', p.roleLabel)}
+      <div class="preview-note">Email and ID numbers are managed by an administrator.</div>
+      <div id="pfNameMsg"></div>
+      <div class="preview-actions"><button class="btn btn-primary" id="pfSave">Save changes</button></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">Change password</div></div>
+      <div class="form-row"><label class="form-label" for="pfCur">Current password</label><input class="text-input" id="pfCur" type="password" autocomplete="current-password"></div>
+      <div class="form-row"><label class="form-label" for="pfNew">New password</label><input class="text-input" id="pfNew" type="password" autocomplete="new-password"></div>
+      <div class="form-row"><label class="form-label" for="pfCon">Confirm new password</label><input class="text-input" id="pfCon" type="password" autocomplete="new-password"></div>
+      <div id="pfPwMsg"></div>
+      <div class="preview-actions"><button class="btn btn-primary" id="pfPw">Update password</button></div>
+    </div></div>`;
+  const say = (id, msg) => { document.getElementById(id).innerHTML = msg ? `<div class="preview-error">${esc(msg)}</div>` : ''; };
+  document.getElementById('pfSave').addEventListener('click', async () => {
+    const name = document.getElementById('pfName').value.trim();
+    if (!name) return say('pfNameMsg', 'Full name cannot be blank.');
+    if (name.length > 100) return say('pfNameMsg', 'Full name must be 100 characters or fewer.');
+    try { await api('PATCH', '/api/profile', { name }); } catch (err) { return say('pfNameMsg', err.message); }
+    say('pfNameMsg', ''); p.name = name; applyName(name); toast('Profile updated.');
+  });
+  document.getElementById('pfPw').addEventListener('click', async () => {
+    const cur = document.getElementById('pfCur').value, nw = document.getElementById('pfNew').value, con = document.getElementById('pfCon').value;
+    if (!cur) return say('pfPwMsg', 'Enter your current password.');
+    if (nw.length < 8) return say('pfPwMsg', 'New password must be at least 8 characters.');
+    if (nw === cur) return say('pfPwMsg', 'New password must differ from the current one.');
+    if (nw !== con) return say('pfPwMsg', 'The two new passwords do not match.');
+    try { await api('POST', '/api/change-password', { currentPassword: cur, newPassword: nw }); }
+    catch (err) { return say('pfPwMsg', err.message); }
+    say('pfPwMsg', ''); ['pfCur', 'pfNew', 'pfCon'].forEach(i => { document.getElementById(i).value = ''; });
+    toast('Password updated.');
+  });
+}

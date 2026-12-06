@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // Apply saved theme immediately, before first paint, to avoid a flash
+  // of the wrong theme. The toggle button logic itself lives in theme.js,
+  // loaded later -- this inline snippet only sets the initial state.
+  document.documentElement.setAttribute("data-theme", localStorage.getItem("emse-theme") || "dark");
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="../../static/img/favicon.svg">
+<title>EMSE — Lecturer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../static/css/styles.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="emse-logo" viewBox="24 0 624 560">
+<path class="s-ink" stroke-width="22" d="M395 70 C395 38 370 16 338 16 C298 16 268 34 252 60 C232 44 192 46 176 76 C136 72 104 102 106 142 C70 152 54 192 66 230 C40 256 44 312 72 332 C46 362 56 414 92 428 C96 464 132 484 168 474 C184 512 228 530 266 516 C292 536 346 536 372 518 C388 507 395 492 395 470 Z"/>
+<path class="s-ink" stroke-width="22" d="M292 128 L205 205 L205 232 M175 248 L285 248 L345 303 L300 348 L300 415 M238 360 L300 360"/>
+<path class="s-acc" stroke-width="18" d="M405 215 L515 105 L560 105"/>
+<path class="s-ink" stroke-width="18" d="M405 305 L430 305 L448 287 L536 287"/>
+<path class="s-ink" stroke-width="18" d="M405 385 L430 385 L518 473 L536 473"/>
+<rect class="f-acc" x="545" y="56" width="98" height="98" rx="14"/>
+<rect class="f-sq" x="545" y="238" width="98" height="98" rx="14"/>
+<rect class="f-sq" x="545" y="424" width="98" height="98" rx="14"/>
+<circle class="f-acc" cx="305" cy="115" r="31"/><circle class="f-acc" cx="145" cy="248" r="31"/>
+<circle class="f-acc" cx="207" cy="360" r="31"/><circle class="f-acc" cx="302" cy="445" r="31"/>
+  </symbol>
+  <symbol id="emse-mark" viewBox="0 0 64 64">
+<path class="s-ink" stroke-width="5" d="M34 57 L34 12 C34 8 31 6 27 6 C23 6 20 8 19 11 C14 10 9 14 10 20 C5 22 4 29 8 33 C4 37 6 45 12 47 C12 52 17 56 22 54 C25 58 31 59 34 56 Z"/>
+<path class="s-ink" stroke-width="4" d="M18 22 H28 V40 H23"/>
+<path class="s-acc" stroke-width="4" d="M34 14 H49"/>
+<path class="s-ink" stroke-width="4" d="M34 32 H49 M34 50 H49"/>
+<rect class="f-acc" x="46" y="8" width="12" height="12" rx="3"/>
+<rect class="f-sq" x="46" y="26" width="12" height="12" rx="3"/>
+<rect class="f-sq" x="46" y="44" width="12" height="12" rx="3"/>
+<circle class="f-acc" cx="18" cy="22" r="4.2"/><circle class="f-acc" cx="22" cy="40" r="4.2"/>
+  </symbol>
+</svg>
+
+
+<div class="app-shell">
+  <div class="sidebar-backdrop"></div>
+  <aside class="sidebar">
+    <div class="brand">
+      <svg class="brand-logo" role="img" aria-label="EMSE"><use href="#emse-mark"/></svg>
+      <div><div class="brand-name">EMSE</div><div class="brand-sub">Lecturer</div></div>
+    </div>
+
+    <div class="nav-item active" tabindex="0" onclick="switchView('dashboard', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+      <span class="nav-label">Dashboard</span>
+    </div>
+    <div class="nav-item" tabindex="0" onclick="switchView('myclasses', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span class="nav-label">My Classes</span>
+    </div>
+    <div class="nav-item" tabindex="0" onclick="switchView('upload', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15V6M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/><path d="M12 12H3M16 6H3M12 18H3"/></svg>
+      <span class="nav-label">Upload CSV</span>
+    </div>
+    <div class="nav-item" tabindex="0" onclick="switchView('marks', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span class="nav-label">Carry Marks</span>
+    </div>
+    <div class="nav-item" tabindex="0" onclick="switchView('reports', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18.7 8l-5.1 5.1-2.8-2.8L7 14"/></svg>
+      <span class="nav-label">Reports</span>
+    </div>
+
+    <div class="nav-item" tabindex="0" onclick="switchView('profile', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      <span class="nav-label">Profile</span>
+    </div>
+
+    <a href="/logout" class="nav-item" style="margin-top:6px;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+      <span class="nav-label">Log Out</span>
+    </a>
+
+    <div class="sidebar-footer">
+      <div class="avatar">DA</div>
+      <div><div class="user-name">Dr. Aiman</div><div class="user-role">Lecturer</div></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-toolbar">
+      <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Toggle sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+      </button>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+        <a class="btn" href="/logout">Log Out</a>
+      </div>
+    </div>
+
+    <!-- ============ DASHBOARD VIEW ============ -->
+    <div class="view active" id="view-dashboard">
+      <div class="topbar">
+        <div><div class="page-title">Dashboard</div><div class="page-sub">Overview across all your classes</div></div>
+        <div class="topbar-right">
+          <span class="welcome-text">Welcome, <strong>Dr. Aiman</strong></span>
+          <div class="avatar" style="width:32px;height:32px;font-size:12px;">DA</div>
+        </div>
+      </div>
+
+      <div class="loading-container" data-auto-skeleton="900" id="dashboardLoading">
+        <div class="skeleton-block">
+          <div class="grid-2">
+            <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-chart"></div></div>
+            <div class="card">
+              <div class="skeleton skeleton-title"></div>
+              <div class="skeleton skeleton-row" style="height:28px;"></div>
+              <div class="skeleton skeleton-row" style="height:28px;"></div>
+              <div class="skeleton skeleton-row" style="height:28px;"></div>
+              <div class="skeleton skeleton-row" style="height:28px; margin-bottom:0;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="real-content">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div><div class="card-title">Student Performance Overview</div><div class="card-title-sub" id="perfSub"></div></div>
+                <div class="seg" id="perfStyle" role="group" aria-label="Chart style">
+                  <button type="button" data-mode="bars" class="on">Bars</button><button type="button" data-mode="stacked">Stacked Bars</button><button type="button" data-mode="stats">Stats</button>
+                </div>
+              </div>
+              <div class="preview-note" id="perfHint" style="margin:0 0 8px;" hidden></div>
+              <div class="chart-wrap"><canvas id="perfChart"></canvas></div>
+              <div class="preview-note" id="perfNote" style="margin-top:10px;" hidden></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><div class="card-title">Students by Predicted Category</div></div>
+              <div id="catList"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ MY CLASSES VIEW ============ -->
+    <div class="view" id="view-myclasses">
+      <div class="topbar">
+        <div><div class="page-title">My Classes</div><div class="page-sub">Select a class to view and edit student records</div></div>
+      </div>
+
+      <div class="loading-container" data-auto-skeleton="1000" id="myclassesLoading">
+        <div class="skeleton-block">
+          <div class="class-picker">
+            <div class="skeleton skeleton-card" style="height:76px;"></div>
+            <div class="skeleton skeleton-card" style="height:76px;"></div>
+            <div class="skeleton skeleton-card" style="height:76px;"></div>
+          </div>
+          <div class="card">
+            <div class="skeleton skeleton-title"></div>
+            <div class="skeleton skeleton-row"></div>
+            <div class="skeleton skeleton-row"></div>
+            <div class="skeleton skeleton-row"></div>
+            <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
+          </div>
+        </div>
+
+        <div class="real-content">
+          <div class="class-picker" id="classPicker"></div>
+
+          <div class="section-header">
+            <div>
+              <div class="section-title" id="selectedClassTitle">Class Overview</div>
+              <div class="section-title-sub">Use the pencil to edit a student record. Attendance is calculated from absences and total sessions.</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:14px;">
+              <label class="inline-field">Total sessions <input class="text-input" id="totalSessions" type="number" min="1" max="200"></label>
+              <span class="status-pill" id="statusPill"><span class="status-dot"></span>Idle</span>
+              <button class="btn" id="releaseBtn" onclick="releaseClass()" style="display:none;" title="Give this class back so another lecturer can claim it">Release class</button>
+              <button class="btn" id="closeBtn" onclick="closeClass()" style="display:none;">Close class</button>
+              <button class="btn btn-primary" id="predictBtn" onclick="runPrediction()">Run Prediction</button>
+            </div>
+          </div>
+
+          <div class="card class-card" id="classCard">
+            <div class="predict-overlay" id="predictOverlay">
+              <div class="spinner"></div>
+              <div class="predict-overlay-text">Running prediction…</div>
+              <div class="predict-overlay-sub">This cannot be interrupted. SHAP explanations generating next.</div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead id="classHead"></thead>
+                <tbody id="classTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="classNote"></div>
+          <div class="preview-note" style="margin-top:10px;">Predictions use carry marks and behavioural factors to support early intervention; they are not final grades. Group-work marks reflect the group, not only the individual, so treat a tier as a prompt to check in with the student, not a verdict.</div>
+
+          <div class="card" style="margin-top:18px;">
+            <div class="card-header"><div><div class="card-title">Available classes</div><div class="card-title-sub">Classes an admin has opened without a lecturer. Claim the ones you teach. You can release a class again while it has no students; after that, ask an admin.</div></div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Subject</th><th>Group</th><th>Semester</th><th>Carry marks</th><th></th></tr></thead>
+                <tbody id="availableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ UPLOAD CSV VIEW ============ -->
+    <div class="view" id="view-upload">
+      <div class="topbar">
+        <div><div class="page-title">Upload CSV</div><div class="page-sub">Bulk update student records for a class</div></div>
+      </div>
+
+      <div class="loading-container" data-auto-skeleton="1000" id="uploadLoading">
+        <div class="skeleton-block">
+          <div class="grid-2" style="grid-template-columns: 1fr 1.3fr;">
+            <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-card" style="height:150px;"></div></div>
+            <div class="card">
+              <div class="skeleton skeleton-title"></div>
+              <div class="skeleton skeleton-row"></div>
+              <div class="skeleton skeleton-row"></div>
+              <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="real-content">
+          <div class="grid-2" style="grid-template-columns: 1fr 1.3fr;">
+            <div class="card">
+              <div class="card-header"><div class="card-title">Upload File</div></div>
+              <div class="field" style="margin-bottom:14px;">
+                <label for="uploadClass">Target Class</label>
+                <select class="select-input" id="uploadClass" style="width:100%;"></select>
+              </div>
+              <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose a CSV file">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+                <div class="dropzone-text" id="dropText">Drag &amp; drop CSV file here</div>
+                <div class="dropzone-sub">or <span style="color:var(--accent-blue);font-weight:600;">browse files</span></div>
+              </div>
+              <input type="file" id="csvInput" accept=".csv,text/csv" hidden>
+              <div class="dropzone-meta">Required column: studNo · Optional: cm1–cm5 (up to the class's slots, each within its maximum), absences, studyTime (1–4), pastFailures, engagement (0/1), finalMark (0–20) · A blank cell leaves the value unchanged · Max 20 MB</div>
+              <div id="uploadPreview"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header"><div class="card-title">Recent Uploads</div></div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>File</th><th>Class</th><th>Accepted</th><th>Rejected</th><th>Date</th></tr></thead>
+                  <tbody id="uploadHistoryBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ ASSESSMENTS VIEW ============ -->
+    <div class="view" id="view-marks">
+      <div class="topbar">
+        <div><div class="page-title">Carry Marks</div><div class="page-sub">Enter marks for a whole class. Each carry mark has its own maximum, shown in the column heading. CM1 is required before CM2.</div></div>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <select class="select-input" id="marksClass" aria-label="Class"></select>
+          <button class="btn btn-primary" id="saveMarks">Save changes</button>
+        </div>
+      </div>
+      <div class="card"><div class="table-wrap"><table><thead id="marksHead"></thead><tbody id="marksBody"></tbody></table></div></div>
+    </div>
+
+    <!-- ============ REPORTS VIEW ============ -->
+    <div class="view" id="view-reports">
+      <div class="topbar">
+        <div><div class="page-title">Reports</div><div class="page-sub">Export a class's carry marks and behavioural factors as a PDF</div></div>
+      </div>
+
+      <div class="loading-container" data-auto-skeleton="1000" id="reportsLoading">
+        <div class="skeleton-block" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px;">
+          <div class="card skeleton skeleton-card" style="height:100px;"></div>
+          <div class="card skeleton skeleton-card" style="height:100px;"></div>
+          <div class="card skeleton skeleton-card" style="height:100px;"></div>
+        </div>
+        <div class="real-content">
+          <div class="report-cards" id="reportCards"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ PROFILE VIEW ============ -->
+    <div class="view" id="view-profile">
+      <div class="topbar">
+        <div><div class="page-title">Profile</div><div class="page-sub">Your personal information and password</div></div>
+      </div>
+      <div id="profileMount"></div>
+    </div>
+
+  </main>
+</div>
+
+<script src="../../static/js/skeleton.js"></script>
+<script src="../../static/js/app.js"></script>
+<script src="../../static/js/theme.js"></script>
+<script>
+  /* ============ LECTURER: classes, carry marks, upload, predictions (server data) ============
+     Data comes from /lecturer/api/bootstrap. SUBJECTS and classData are keyed by the offering's display
+     key (subject code, plus the semester if the same subject is taught twice).
+     Row = one enrollment: cm[] (one entry per subject slot, null = not entered), absences, study (1-4),
+     fail (past failures), eng (0/1), final (0-20), pred (tier key). Attendance is derived:
+     (totalSessions - absences) / totalSessions. It is display-only and never a model input.
+     Total sessions has no column in schema.sql yet (open question), so it is kept in this browser. */
+  const SUBJECTS = {}, classData = {};
+  const STUDY_LABEL = { 1: '< 2 h', 2: '2–5 h', 3: '5–10 h', 4: '> 10 h' };
+  const badgeLabel = { 'at-risk': 'At Risk', 'monitor': 'Monitor', 'on-track': 'On Track', 'pending': 'Not predicted' };
+  let uploads = [];
+  let currentClass = null;
+  const fmt1 = v => (v == null ? '—' : v.toFixed(1));
+  const attendancePct = (abs, total) => (abs == null || !total ? null : Math.max(0, (total - abs) / total * 100));
+  const maxAbs = code => Math.max(0, ...classData[code].map(r => r.absences || 0));
+  const SESSIONS_KEY = id => 'emse-sessions-' + id;
+  const keyOf = offerID => Object.keys(SUBJECTS).find(k => SUBJECTS[k].offerID === offerID);
+  const openKeys = () => Object.keys(SUBJECTS).filter(k => !SUBJECTS[k].closedAt);
+  const STATUS_LABEL = { O: 'Ongoing', W: 'Withdrawn', C: 'Complete' };
+  const STATUS_BADGE = { O: 'badge-scheduled', W: 'badge-weak', C: 'badge-good' };
+
+  function loadSessions(id) { try { const v = Number(localStorage.getItem(SESSIONS_KEY(id))); return Number.isInteger(v) && v > 0 ? v : 14; } catch (e) { return 14; } }
+  function toRow(r) { return { userID: r.userID, name: r.name, matric: r.matric, cm: r.cm, absences: r.absences, study: r.study, fail: r.fail, eng: r.eng, final: r.final, status: r.status, pred: tierKey(r.predTier), predCheckpoint: r.predCheckpoint }; }
+  function storeOffering(o) {
+    SUBJECTS[o.key] = { offerID: o.offerID, code: o.code, name: o.name, semester: o.semester, group: o.group, slots: o.slots, max: o.max,
+                        sessions: (SUBJECTS[o.key] && SUBJECTS[o.key].sessions) || loadSessions(o.offerID), lastRun: o.lastRun ? fmtDate(new Date(o.lastRun)) : null,
+                        assessType: o.assessType, closedAt: o.closedAt };
+    classData[o.key] = o.students.map(toRow);
+  }
+  async function reloadClass(code) {
+    storeOffering(await api('GET', `/lecturer/api/offerings/${SUBJECTS[code].offerID}`));
+    renderAll();
+  }
+  function renderAll() {
+    if (!currentClass) return;
+    renderRows(); renderMarks(); renderHistory(); renderReportCards(); refreshDashboard();
+  }
+
+  const INT_RULES = { absences: [0, 999], studyTime: [1, 4], pastFailures: [0, 9], engagement: [0, 1] };
+  const cmMax = (code, k) => (SUBJECTS[code].max || [])[k - 1];     // each slot has its own maximum
+  function validValue(key, raw, code) {
+    const v = Number(raw);
+    if (raw === '' || !Number.isFinite(v)) return null;
+    const slot = /^cm([1-5])$/.exec(key), cap = slot ? cmMax(code, Number(slot[1])) : key === 'finalMark' ? 20 : undefined;
+    if (cap !== undefined) return (v >= 0 && v <= cap && Math.round(v * 100) === v * 100) ? v : null;
+    const [lo, hi] = INT_RULES[key];
+    return (Number.isInteger(v) && v >= lo && v <= hi) ? v : null;
+  }
+
+  /* ---- My Classes ---- */
+  function renderPicker() {
+    const keys = Object.keys(SUBJECTS), open = openKeys(), past = keys.filter(k => SUBJECTS[k].closedAt);
+    const card = k => `
+      <div class="class-pick-card ${k === currentClass ? 'selected' : ''}" data-code="${esc(k)}" tabindex="0">
+        <div class="class-pick-code">${esc(k)}${SUBJECTS[k].closedAt ? ' · Closed' : ''}</div>
+        <div class="class-pick-name">${esc(SUBJECTS[k].name)}</div>
+        <div class="class-pick-meta"><span>${classData[k].length} students</span><span>Sem ${esc(SUBJECTS[k].semester)}</span></div>
+      </div>`;
+    document.getElementById('classPicker').innerHTML = (open.length ? open.map(card).join('')
+        : '<div class="preview-note">You have no open classes. Claim one under Available classes below.</div>')
+      + (past.length ? `<div class="section-title-sub" style="grid-column:1/-1; margin-top:6px;">Past classes (closed, read-only)</div>` + past.map(card).join('') : '');
+    const opts = open.map(k => `<option value="${esc(k)}">${esc(k)} — ${esc(SUBJECTS[k].name)}</option>`).join('');
+    ['uploadClass', 'marksClass'].forEach(id => { const el = document.getElementById(id), cur = el.value; el.innerHTML = opts; if (cur && SUBJECTS[cur]) el.value = cur; });
+  }
+  document.getElementById('classPicker').addEventListener('click', e => { const c = e.target.closest('.class-pick-card'); if (c) selectClass(c, c.dataset.code); });
+  document.getElementById('classPicker').addEventListener('keydown', e => { const c = e.target.closest('.class-pick-card'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectClass(c, c.dataset.code); } });
+  function selectClass(el, code) {
+    document.querySelectorAll('.class-pick-card').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    currentClass = code;
+    renderRows();
+  }
+  function renderRows() {
+    const code = currentClass;
+    if (!code) return;
+    const slots = SUBJECTS[code].slots, total = SUBJECTS[code].sessions;
+    document.getElementById('selectedClassTitle').textContent = `Class Overview — ${code}`;
+    const sub = SUBJECTS[code], closed = !!sub.closedAt, rowsAll = classData[code];
+    const allDone = rowsAll.length > 0 && rowsAll.every(r => r.status !== 'O');
+    // .btn sets display, which beats [hidden], so toggle style.display
+    document.getElementById('releaseBtn').style.display = !closed && rowsAll.length === 0 ? '' : 'none';
+    const cb = document.getElementById('closeBtn');
+    cb.style.display = closed ? 'none' : ''; cb.disabled = !allDone;
+    cb.title = allDone ? 'Close this finished class (read-only afterwards)' : 'Every student must be withdrawn or complete (final mark entered) first';
+    document.getElementById('predictBtn').style.display = closed ? 'none' : '';
+    document.getElementById('predictBtn').disabled = closed;
+    const notes = [];
+    if (closed) notes.push(`Closed on ${esc(fmtDate(new Date(sub.closedAt)))}. This class is read-only; an admin can reopen it.`);
+    if (sub.assessType === 'C') notes.push(`Coursework only: no prediction is made once all ${sub.slots} carry marks are in, because they already settle the result.`);
+    document.getElementById('classNote').innerHTML = notes.map(n => `<div class="preview-note" style="margin-top:10px;">${n}</div>`).join('');
+    document.getElementById('totalSessions').value = total;
+    renderPickerCounts();
+    const last = SUBJECTS[code].lastRun;
+    document.getElementById('statusPill').innerHTML = `<span class="status-dot"></span>Idle${last ? ' · Last run ' + esc(last) : ''}`;
+    document.getElementById('classHead').innerHTML = '<tr><th>Student</th><th>Matric No.</th>'
+      + Array.from({ length: slots }, (_, i) => `<th>CM${i + 1} <span class="cell-muted">/${SUBJECTS[code].max[i]}</span></th>`).join('')
+      + '<th>Absences</th><th title="Derived from absences and total sessions">Attendance</th><th>Study time</th><th>Past Fail.</th><th>Status</th><th>Predicted</th><th></th></tr>';
+    document.getElementById('classTableBody').innerHTML = classData[code].length ? classData[code].map((s, i) => {
+      const a = attendancePct(s.absences, total);
+      const entered = s.cm.filter(v => v !== null).length, stale = s.predCheckpoint && entered !== s.predCheckpoint;
+      const title = s.predCheckpoint ? `Predicted at checkpoint CM${s.predCheckpoint}${stale ? ' — marks changed since, re-run to refresh' : ''}` : '';
+      return `<tr><td class="cell-name">${esc(s.name)}</td><td class="cell-matric">${esc(s.matric)}</td>
+        ${s.cm.map(v => `<td class="cell-muted">${fmt1(v)}</td>`).join('')}
+        <td>${s.absences == null ? '—' : s.absences}</td><td class="cell-muted">${a == null ? '—' : a.toFixed(1) + '%'}</td>
+        <td class="cell-muted">${s.study ? STUDY_LABEL[s.study] : '—'}</td><td class="cell-muted">${s.fail == null ? '—' : s.fail}</td>
+        <td><span class="badge ${STATUS_BADGE[s.status]}">${STATUS_LABEL[s.status]}</span></td>
+        <td>${s.status === 'W' ? '<span class="cell-muted">—</span>' : `<span class="badge badge-${s.pred}" title="${esc(title)}">${badgeLabel[s.pred]}${stale ? ' *' : ''}</span>`}</td>
+        <td><div class="row-actions">${closed ? '' : `<button class="icon-btn" title="Edit record" aria-label="Edit record" onclick="openRecord(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>`}</div></td></tr>`;
+    }).join('') : `<tr><td colspan="${slots + 8}" class="cell-muted">No students enrolled yet. Upload a CSV to add existing student accounts to this class.</td></tr>`;
+  }
+
+  document.getElementById('totalSessions').addEventListener('change', e => {
+    if (!currentClass) return;
+    const v = Number(e.target.value), min = maxAbs(currentClass), sub = SUBJECTS[currentClass];
+    if (!Number.isInteger(v) || v < 1 || v > 200) { toast('Total sessions must be a whole number from 1 to 200.', 'bad'); e.target.value = sub.sessions; return; }
+    if (v < min) { toast(`A student already has ${min} absences; total sessions cannot be lower.`, 'bad'); e.target.value = sub.sessions; return; }
+    sub.sessions = v; try { localStorage.setItem(SESSIONS_KEY(sub.offerID), String(v)); } catch (err) { /* ignore */ }
+    renderRows(); toast(`Total sessions for ${currentClass} set to ${v} (saved in this browser).`);
+  });
+
+  /* ---- edit one student's record (modal) ---- */
+  function openRecord(i) {
+    const code = currentClass, s = classData[code][i], slots = SUBJECTS[code].slots;
+    const num = (id, label, val, extra) => `<div class="form-row"><label class="form-label" for="${id}">${label}</label><input class="text-input" id="${id}" inputmode="decimal" value="${val == null ? '' : val}" ${extra || ''}></div>`;
+    const sel = (id, label, opts, cur) => `<div class="form-row"><label class="form-label" for="${id}">${label}</label><select class="select-input" id="${id}" style="width:100%;"><option value="">—</option>${opts.map(([v, t]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
+    const el = openModal({
+      title: `Edit record — ${s.name}`,
+      body: `<div class="preview-note" style="margin:0 0 12px;">${esc(s.matric)} · ${esc(code)}. Leave a field blank to clear it. Re-run the prediction to refresh the tier.</div>
+        <div class="record-grid">
+          ${Array.from({ length: slots }, (_, k) => num('rf_cm' + (k + 1), `CM${k + 1} (0–${cmMax(code, k + 1)})`, s.cm[k])).join('')}
+          ${num('rf_abs', `Absences (max ${SUBJECTS[code].sessions})`, s.absences)}
+          ${sel('rf_study', 'Study time', Object.entries(STUDY_LABEL), s.study)}
+          ${num('rf_fail', 'Past failures (0–9)', s.fail)}
+          ${sel('rf_eng', 'Engagement activities', [[1, 'Yes'], [0, 'No']], s.eng)}
+          ${num('rf_final', 'Final mark (0–20)', s.final)}
+          <div class="form-row"><label class="form-label" for="rf_status">Status</label><select class="select-input" id="rf_status" style="width:100%;">
+            <option value="O" ${s.status !== 'W' ? 'selected' : ''}>Ongoing (Complete once a final mark is entered)</option>
+            <option value="W" ${s.status === 'W' ? 'selected' : ''}>Withdrawn</option></select></div>
+        </div><div id="rfMsg"></div>`,
+      buttons: [{ id: 'rfCancel', label: 'Cancel', onClick: closeModal }, { id: 'rfSave', label: 'Save', cls: 'btn-primary', onClick: save }],
+    });
+    async function save() {
+      const g = id => el.querySelector('#' + id).value.trim();
+      const out = { cm: [], absences: null, study: null, fail: null, eng: null, final: null };
+      const fail = why => { el.querySelector('#rfMsg').innerHTML = `<div class="preview-error">${esc(why)}</div>`; };
+      for (let k = 1; k <= slots; k++) {
+        const raw = g('rf_cm' + k); if (raw === '') { out.cm.push(null); continue; }
+        const v = validValue('cm' + k, raw, code); if (v === null) return fail(`CM${k} must be a number from 0 to ${cmMax(code, k)}.`);
+        out.cm.push(v);
+      }
+      for (let k = 1; k < slots; k++) if (out.cm[k] !== null && out.cm[k - 1] === null) return fail(`CM${k} must be filled before CM${k + 1}.`);
+      const opt = (id, key, field) => { const raw = g(id); if (raw === '') return true; const v = validValue(key, raw, code); if (v === null) return false; out[field] = v; return true; };
+      if (!opt('rf_abs', 'absences', 'absences')) return fail('Absences must be a whole number of 0 or more.');
+      if (out.absences !== null && out.absences > SUBJECTS[code].sessions) return fail(`Absences cannot exceed total sessions (${SUBJECTS[code].sessions}).`);
+      if (!opt('rf_study', 'studyTime', 'study')) return fail('Study time must be 1–4.');
+      if (!opt('rf_fail', 'pastFailures', 'fail')) return fail('Past failures must be a whole number from 0 to 9.');
+      if (!opt('rf_eng', 'engagement', 'eng')) return fail('Engagement must be Yes or No.');
+      if (!opt('rf_final', 'finalMark', 'final')) return fail('Final mark must be a number from 0 to 20.');
+      const withdrawn = g('rf_status') === 'W';
+      if (withdrawn && out.final !== null) return fail('A withdrawn student has no final mark. Clear the final mark or set the status to ongoing.');
+      const btn = el.querySelector('#rfSave'); btn.disabled = true;
+      try {
+        const row = await api('PATCH', `/lecturer/api/offerings/${SUBJECTS[code].offerID}/students/${s.userID}`,
+          { cm: out.cm, absences: out.absences, studyTime: out.study, pastFailures: out.fail, engagement: out.eng, finalMark: out.final, withdrawn });
+        classData[code][i] = toRow(row);
+      } catch (err) { btn.disabled = false; return fail(err.message); }
+      renderRows(); renderMarks(); refreshDashboard(); closeModal(); toast(`Record for ${s.name} saved.`);
+    }
+  }
+
+  /* ---- Carry Marks grid: quick entry for a whole class ---- */
+  function renderMarks() {
+    const code = document.getElementById('marksClass').value;
+    if (!code || !SUBJECTS[code]) { document.getElementById('marksHead').innerHTML = ''; document.getElementById('marksBody').innerHTML = ''; return; }
+    const slots = SUBJECTS[code].slots;
+    document.getElementById('marksHead').innerHTML = '<tr><th>Student</th><th>Matric No.</th>' + Array.from({ length: slots }, (_, i) => `<th>CM${i + 1}${i === 0 ? ' *' : ''} <span class="cell-muted">/${SUBJECTS[code].max[i]}</span></th>`).join('') + '</tr>';
+    document.getElementById('marksBody').innerHTML = classData[code].map((s, i) => `<tr><td class="cell-name">${esc(s.name)}</td><td class="cell-matric">${esc(s.matric)}</td>
+      ${s.cm.map((v, k) => `<td><input class="cm-input cm-grid-input" data-i="${i}" data-k="${k}" inputmode="decimal" aria-label="${esc(s.name)} CM${k + 1}" value="${v == null ? '' : v}"></td>`).join('')}</tr>`).join('');
+  }
+  async function saveMarks() {
+    const code = document.getElementById('marksClass').value;
+    if (!code || !SUBJECTS[code]) return;
+    const rows = classData[code], draft = rows.map(r => r.cm.slice());
+    let bad = 0;
+    document.querySelectorAll('#marksBody input').forEach(inp => {
+      const i = +inp.dataset.i, k = +inp.dataset.k, raw = inp.value.trim();
+      const v = raw === '' ? null : validValue('cm' + (k + 1), raw, code);
+      draft[i][k] = v; inp.closest('td').classList.toggle('cm-invalid', raw !== '' && v === null);
+      inp.style.borderColor = (raw !== '' && v === null) ? 'var(--tier-at-risk)' : '';
+      if (raw !== '' && v === null) bad++;
+    });
+    if (bad) return toast(`${bad} value${bad > 1 ? 's are' : ' is'} outside the slot's allowed range.`, 'bad');
+    for (let i = 0; i < draft.length; i++) for (let k = 1; k < draft[i].length; k++)
+      if (draft[i][k] !== null && draft[i][k - 1] === null) return toast(`${rows[i].name}: CM${k} must be filled before CM${k + 1}.`, 'bad');
+    const changed = rows.map((r, i) => ({ userID: r.userID, cm: draft[i], diff: draft[i].some((v, k) => v !== r.cm[k]) })).filter(x => x.diff);
+    if (!changed.length) return toast('No changes to save.');
+    const btn = document.getElementById('saveMarks'); btn.disabled = true;
+    try {
+      const res = await api('PUT', `/lecturer/api/offerings/${SUBJECTS[code].offerID}/carry-marks`, { rows: changed.map(({ userID, cm }) => ({ userID, cm })) });
+      await reloadClass(code);
+      toast(`Saved marks for ${res.changed} student${res.changed === 1 ? '' : 's'}.`);
+    } catch (err) { toast(err.message, 'bad'); }
+    finally { btn.disabled = false; }
+  }
+  document.getElementById('marksClass').addEventListener('change', renderMarks);
+  document.getElementById('saveMarks').addEventListener('click', saveMarks);
+
+  /* ---- Run prediction: on-demand re-run of the subject's active XGBoost model for the whole class.
+     The server predicts at each student's own checkpoint (highest CM entered) and stores the SHAP explanation.
+     Students it cannot predict are listed with the reason. ---- */
+  async function runPrediction() {
+    if (!currentClass) return;
+    const code = currentClass, overlay = document.getElementById('predictOverlay'), btn = document.getElementById('predictBtn'), pill = document.getElementById('statusPill');
+    const rows = classData[code];
+    overlay.querySelector('.predict-overlay-text').textContent = `Running prediction for ${rows.length} students…`;
+    overlay.classList.add('active'); btn.disabled = true; btn.textContent = 'Running…';
+    pill.innerHTML = '<span class="status-dot" style="background:var(--tier-monitor);"></span>Running';
+    let res = null, error = null;
+    try { res = await api('POST', `/lecturer/api/offerings/${SUBJECTS[code].offerID}/predict`); } catch (err) { error = err; }
+    try { await reloadClass(code); } catch (err) { error = error || err; }
+    overlay.classList.remove('active'); btn.disabled = false; btn.textContent = 'Run Prediction';
+    if (error) return toast(error.message, 'bad');
+    if (!res.skipped.length) return toast(`Predicted ${res.predicted} students.`);
+    openModal({
+      title: 'Prediction run finished',
+      body: statPills([{ label: 'Predicted', value: res.predicted, tone: 'new' }, { label: 'Not predicted', value: res.skipped.length, tone: 'bad' }])
+        + rejectList(res.skipped.map(x => `${x.name}: ${x.reason}`)),
+      buttons: [{ id: 'prOk', label: 'OK', cls: 'btn-primary', onClick: closeModal }],
+    });
+  }
+
+  /* ---- Upload CSV: rows carry studNo, never userID; unknown studNo is rejected; blank cell = leave unchanged.
+     The server builds the preview and re-checks everything on commit. ---- */
+  let pending = null;
+  function renderPreview() {
+    const box = document.getElementById('uploadPreview');
+    if (!pending) { box.innerHTML = ''; return; }
+    if (pending.error) { box.innerHTML = `<div class="preview-error">${esc(pending.error)}</div>`; return; }
+    const c = pending.counts, ok = c.new + c.updated + c.unchanged;
+    box.innerHTML = statPills([{ label: 'New', value: c.new, tone: 'new' }, { label: 'Updated', value: c.updated },
+      { label: 'Unchanged', value: c.unchanged }, { label: 'Rejected', value: c.rejected, tone: c.rejected ? 'bad' : '' }])
+      + rejectList(pending.reasons)
+      + (pending.ignored.length ? `<div class="preview-note">Ignored columns: ${esc(pending.ignored.join(', '))}</div>` : '')
+      + `<div class="preview-actions"><button class="btn btn-primary" id="commitUpload" ${ok ? '' : 'disabled'}>Commit ${ok} row${ok === 1 ? '' : 's'}</button><button class="btn" id="cancelUpload">Cancel</button></div>`;
+    document.getElementById('commitUpload').onclick = commitUpload;
+    document.getElementById('cancelUpload').onclick = resetUpload;
+  }
+  function resetUpload() {
+    pending = null; document.getElementById('csvInput').value = '';
+    document.getElementById('dropText').textContent = 'Drag & drop CSV file here'; renderPreview();
+  }
+  async function handleFile(file) {
+    if (!file) return;
+    const code = document.getElementById('uploadClass').value;
+    if (!code || !SUBJECTS[code]) return;
+    try {
+      const text = await readFileText(file, 5 * 1048576);
+      const body = { fileName: file.name, text, totalSessions: SUBJECTS[code].sessions, commit: false };
+      pending = Object.assign(await api('POST', `/lecturer/api/offerings/${SUBJECTS[code].offerID}/upload`, body), { code, body });
+      document.getElementById('dropText').textContent = file.name;
+    } catch (err) { pending = { error: err.message }; }
+    renderPreview();
+  }
+  async function commitUpload() {
+    const { code, body } = pending;
+    document.getElementById('commitUpload').disabled = true;
+    try {
+      const res = await api('POST', `/lecturer/api/offerings/${SUBJECTS[code].offerID}/upload`, Object.assign({}, body, { commit: true }));
+      if (res.error) { pending = Object.assign(res, { code, body }); return renderPreview(); }
+      uploads.unshift({ offerID: SUBJECTS[code].offerID, detail: { fileName: body.fileName, rowsAccepted: res.committed, rowsRejected: res.counts.rejected }, at: new Date().toISOString() });
+      await reloadClass(code);
+      toast(`${res.committed} row${res.committed === 1 ? '' : 's'} committed to ${code}` + (res.counts.rejected ? `, ${res.counts.rejected} rejected` : ''));
+      resetUpload();
+    } catch (err) { toast(err.message, 'bad'); document.getElementById('commitUpload').disabled = false; }
+  }
+  function renderHistory() {
+    document.getElementById('uploadHistoryBody').innerHTML = uploads.length ? uploads.map(l => `
+      <tr><td class="cell-name">${esc(l.detail.fileName)}</td><td class="cell-muted">${esc(keyOf(l.offerID) || '#' + l.offerID)}</td><td class="cell-muted">${l.detail.rowsAccepted}</td>
+      <td>${l.detail.rowsRejected ? `<span class="badge badge-weak">${l.detail.rowsRejected}</span>` : '<span class="cell-muted">0</span>'}</td><td class="cell-muted">${esc(fmtDate(new Date(l.at)))}</td></tr>`).join('')
+      : '<tr><td colspan="5" class="cell-muted">No uploads yet.</td></tr>';
+  }
+  const dz = document.getElementById('dropzone');
+  if (dz) {
+    const input = document.getElementById('csvInput');
+    ['dragenter', 'dragover'].forEach(evt => dz.addEventListener(evt, e => { e.preventDefault(); dz.classList.add('dragover'); }));
+    ['dragleave', 'drop'].forEach(evt => dz.addEventListener(evt, e => { e.preventDefault(); dz.classList.remove('dragover'); }));
+    dz.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+    dz.addEventListener('click', () => input.click());
+    dz.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+    input.addEventListener('change', () => handleFile(input.files[0]));
+    document.getElementById('uploadClass').addEventListener('change', resetUpload);
+  }
+
+  /* ---- class picker counts and PDF report (browser print dialog -> "Save as PDF") ---- */
+  function renderPickerCounts() {
+    document.querySelectorAll('.class-pick-card').forEach(card => {
+      const code = card.dataset.code; if (!classData[code]) return;
+      const span = card.querySelector('.class-pick-meta span'); if (span) span.textContent = `${classData[code].length} students`;
+    });
+  }
+  function renderReportCards() {
+    document.getElementById('reportCards').innerHTML = Object.keys(SUBJECTS).map(code => {
+      const last = SUBJECTS[code].lastRun;
+      return `<div class="card"><div class="card-title" style="margin-bottom:6px;">${esc(code)} Summary</div>
+        <div class="card-title-sub" style="margin-bottom:16px;">${classData[code].length} students · ${last ? 'Last predicted ' + esc(last) : 'Not yet predicted'}</div>
+        <button class="btn btn-block" data-code="${esc(code)}" ${last ? '' : 'disabled'}>Export PDF</button></div>`;
+    }).join('');
+  }
+  document.getElementById('reportCards').addEventListener('click', e => { const b = e.target.closest('button[data-code]'); if (b) exportReport(b.dataset.code); });
+  function exportReport(code) {
+    const sub = SUBJECTS[code], rows = classData[code], tiers = { 'at-risk': 0, 'monitor': 0, 'on-track': 0, 'pending': 0 };
+    rows.forEach(r => { tiers[r.pred]++; });
+    const lecturer = document.querySelector('.sidebar-footer .user-name').textContent;
+    const body = rows.map(r => {
+      const a = attendancePct(r.absences, sub.sessions);
+      return `<tr><td>${esc(r.name)}</td><td>${esc(r.matric)}</td>${r.cm.map(v => `<td>${fmt1(v)}</td>`).join('')}
+        <td>${r.absences == null ? '—' : r.absences}</td><td>${a == null ? '—' : a.toFixed(1) + '%'}</td><td>${r.study ? STUDY_LABEL[r.study] : '—'}</td>
+        <td>${r.fail == null ? '—' : r.fail}</td><td>${r.eng == null ? '—' : r.eng ? 'Yes' : 'No'}</td><td>${badgeLabel[r.pred]}</td></tr>`;
+    }).join('');
+    document.getElementById('printArea').innerHTML = `<div class="print-report">
+      <h1>${esc(sub.code)} — ${esc(sub.name)} (group ${esc(sub.group)})</h1>
+      <div class="meta">EMSE class report · Sem ${esc(sub.semester)} · ${esc(lecturer)} · Generated ${fmtDate()}</div>
+      <div class="tiers"><span>At Risk: ${tiers['at-risk']}</span><span>Monitor: ${tiers['monitor']}</span><span>On Track: ${tiers['on-track']}</span><span>Not predicted: ${tiers.pending}</span><span>Total sessions: ${sub.sessions}</span></div>
+      <table><thead><tr><th>Student</th><th>Matric No.</th>${Array.from({ length: sub.slots }, (_, i) => `<th>CM${i + 1} (/${sub.max[i]})</th>`).join('')}<th>Absences</th><th>Attendance</th><th>Study time</th><th>Past fail.</th><th>Engagement</th><th>Predicted</th></tr></thead><tbody>${body}</tbody></table>
+      <div class="meta" style="margin-top:12px;">Predictions support early intervention and are not final grades. Attendance is derived from absences and total sessions.</div></div>`;
+    api('POST', `/lecturer/api/offerings/${sub.offerID}/report-exported`).catch(() => { /* audit only */ });
+    toast('Opening the print dialog. Choose "Save as PDF" as the destination.');
+    setTimeout(() => window.print(), 80);
+  }
+
+  /* ---- dashboard: students per predicted category, in three chart styles ----
+     Bars         total students per category across all classes (counts)
+     Stacked Bars one bar per class, split by category (counts)
+     Stats        class comparison radar: one axis per class, one polygon per category; values are the % of that
+                  class's PREDICTED students, so a big class does not dominate. Needs 3 or more classes.
+     Students without a prediction are left out of every chart and noted under it. */
+  const TIERS = [['at-risk', 'At Risk'], ['monitor', 'Monitor'], ['on-track', 'On Track']];
+  const CHART_KEY = 'emse-lecturer-chart-style', MODES = ['bars', 'stacked', 'stats'], MIN_CLASSES_FOR_STATS = 3;
+  let perfMode = 'bars', perfChart = null, perfReady = false;
+  try { const saved = localStorage.getItem(CHART_KEY); if (MODES.includes(saved)) perfMode = saved; } catch (e) { /* storage unavailable */ }
+  const withAlpha = (hex, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); if (!m) return hex; const n = parseInt(m[1], 16); return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`; };
+  const tierColor = (t, k) => ({ 'at-risk': t.atRisk, 'monitor': t.monitor, 'on-track': t.onTrack })[k];
+  const pct1 = (n, d) => (d ? (n / d * 100).toFixed(1) : '0.0');
+  function classStats() {   // open classes only: closed ones are history
+    return openKeys().map(code => {
+      const rows = classData[code], counts = {};
+      TIERS.forEach(([k]) => { counts[k] = rows.filter(r => r.status !== 'W' && r.pred === k).length; });
+      const predicted = TIERS.reduce((a, [k]) => a + counts[k], 0);
+      const active = rows.filter(r => r.status !== 'W').length;   // withdrawn students are left out
+      return { code, counts, predicted, pending: active - predicted, total: active,
+               avgMarks: rows.length ? rows.reduce((a, r) => a + r.cm.filter(v => v !== null).length, 0) / rows.length : 0 };
+    });
+  }
+  function renderCategories() {
+    const st = classStats(), predicted = st.reduce((a, c) => a + c.predicted, 0), pending = st.reduce((a, c) => a + c.pending, 0);
+    document.getElementById('catList').innerHTML = TIERS.map(([k, label]) => {
+      const n = st.reduce((a, c) => a + c.counts[k], 0);
+      return `<div class="category-row"><div class="category-label"><span class="dot dot-${k}"></span>${label}</div><div class="category-stats"><span class="category-count">${n} student${n === 1 ? '' : 's'}</span><span class="category-pct">${pct1(n, predicted)}%</span></div></div>`;
+    }).join('') + (pending ? `<div class="preview-note" style="margin-top:10px;">${pending} student${pending === 1 ? '' : 's'} not predicted yet.</div>` : '');
+  }
+  function drawPerf() {
+    if (!window.Chart) return;   // Chart.js (CDN) not loaded: skip the chart, keep the page working
+    if (perfChart) { _charts.splice(_charts.findIndex(c => c.chart === perfChart), 1); perfChart.destroy(); perfChart = null; }
+    const st = classStats(), nClasses = st.length, statsOk = nClasses >= MIN_CLASSES_FOR_STATS;
+    if (perfMode === 'stats' && !statsOk) { perfMode = 'bars'; try { localStorage.removeItem(CHART_KEY); } catch (e) { /* ignore */ } }
+    document.querySelectorAll('#perfStyle button').forEach(b => { b.classList.toggle('on', b.dataset.mode === perfMode); if (b.dataset.mode === 'stats') b.disabled = !statsOk; });
+    const hint = document.getElementById('perfHint'); hint.hidden = statsOk; hint.textContent = statsOk ? '' : `Class comparison needs ${MIN_CLASSES_FOR_STATS} or more classes.`;
+    const total = st.reduce((a, c) => a + c.total, 0), pending = st.reduce((a, c) => a + c.pending, 0), note = document.getElementById('perfNote');
+    note.hidden = !pending; note.textContent = pending ? `${pending} student${pending === 1 ? '' : 's'} not predicted yet and left out of the chart.` : '';
+    document.getElementById('perfSub').textContent = perfMode === 'bars' ? `All classes combined — ${total} students`
+      : perfMode === 'stacked' ? 'Students per class, split by predicted category' : "Share of each class's predicted students in each category (%)";
+    const t = chartTheme(), canvas = document.getElementById('perfChart');
+    const legend = { display: perfMode !== 'bars', labels: { color: t.label, usePointStyle: true, boxWidth: 8 } };
+    const cls = ctx => st[ctx.dataIndex], avg = ctx => `Average carry marks entered: ${cls(ctx).avgMarks.toFixed(1)}`;
+    const restyle = (c, th) => {
+      c.data.datasets.forEach((d, i) => {
+        if (perfMode === 'bars') { d.backgroundColor = [th.atRisk, th.monitor, th.onTrack]; return; }
+        const col = tierColor(th, TIERS[i][0]);
+        d.backgroundColor = perfMode === 'stats' ? withAlpha(col, 0.15) : col;
+        if (perfMode === 'stats') { d.borderColor = col; d.pointBackgroundColor = col; }
+      });
+      c.options.plugins.legend.labels.color = th.label;
+    };
+    let cfg;
+    if (perfMode === 'bars') {
+      const totals = TIERS.map(([k]) => st.reduce((a, c) => a + c.counts[k], 0));
+      cfg = { type: 'bar', data: { labels: TIERS.map(x => x[1]), datasets: [{ data: totals, backgroundColor: [t.atRisk, t.monitor, t.onTrack], borderRadius: 6, maxBarThickness: 56 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend },
+          scales: { y: { beginAtZero: true, ticks: { stepSize: 1, color: t.tick, font: { size: 11 } }, grid: { color: t.grid } }, x: { grid: { display: false }, ticks: { color: t.tick, font: { size: 11.5, weight: '600' } } } } } };
+    } else if (perfMode === 'stacked') {
+      cfg = { type: 'bar', data: { labels: st.map(c => c.code), datasets: TIERS.map(([k, l]) => ({ label: l, data: st.map(c => c.counts[k]), backgroundColor: tierColor(t, k), borderRadius: 3, maxBarThickness: 56 })) },
+        options: { responsive: true, maintainAspectRatio: false,
+          plugins: { legend, tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.raw} of ${cls(ctx).predicted} predicted (${pct1(ctx.raw, cls(ctx).predicted)}%)`, afterBody: items => avg(items[0]) } } },
+          scales: { x: { stacked: true, grid: { display: false }, ticks: { color: t.tick, font: { size: 11.5, weight: '600' } } }, y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1, color: t.tick, font: { size: 11 } }, grid: { color: t.grid } } } } };
+    } else {
+      cfg = { type: 'radar', data: { labels: st.map(c => c.code), datasets: TIERS.map(([k, l]) => { const col = tierColor(t, k); return { label: l, data: st.map(c => (c.predicted ? c.counts[k] / c.predicted * 100 : null)), spanGaps: true, backgroundColor: withAlpha(col, 0.15), borderColor: col, pointBackgroundColor: col, pointRadius: 3, pointHoverRadius: 6, borderWidth: 2 }; }) },
+        options: { responsive: true, maintainAspectRatio: false,
+          plugins: { legend, tooltip: { callbacks: { label: ctx => { const k = TIERS[ctx.datasetIndex][0], c = cls(ctx); return `${ctx.dataset.label}: ${c.counts[k]} of ${c.predicted} students (${pct1(c.counts[k], c.predicted)}%)`; }, afterBody: items => avg(items[0]) } } },
+          scales: { r: { min: 0, max: 100, ticks: { display: false, stepSize: 25 }, grid: { color: t.grid }, angleLines: { color: t.grid }, pointLabels: { color: t.label, font: { size: 12, weight: '600' } } } } } };
+    }
+    perfChart = registerChart(new Chart(canvas, cfg), null, restyle);
+  }
+  function refreshDashboard() { renderCategories(); if (perfReady) drawPerf(); }
+  document.getElementById('perfStyle').addEventListener('click', e => {
+    const b = e.target.closest('button[data-mode]'); if (!b || b.disabled || b.dataset.mode === perfMode) return;
+    perfMode = b.dataset.mode; try { localStorage.setItem(CHART_KEY, perfMode); } catch (err) { /* ignore */ } drawPerf();
+  });
+  document.getElementById('dashboardLoading').addEventListener('skeleton:loaded', () => { perfReady = true; drawPerf(); }, { once: true });
+
+  /* ---- load (or reload after a claim/release) everything the lecturer sees ---- */
+  async function loadAll(prefer) {
+    const [data, avail] = await Promise.all([api('GET', '/lecturer/api/bootstrap'), api('GET', '/lecturer/api/available')]);
+    Object.keys(SUBJECTS).forEach(k => { delete SUBJECTS[k]; delete classData[k]; });
+    data.offerings.forEach(storeOffering);
+    uploads = data.uploads;
+    const keys = Object.keys(SUBJECTS);
+    currentClass = keys.find(k => SUBJECTS[k].offerID === prefer) || (keys.includes(currentClass) ? currentClass : keys[0]) || null;
+    renderPicker(); renderHistory(); renderReportCards(); renderCategories(); renderAvailable(avail);
+    if (currentClass) renderAll();
+    else {
+      document.getElementById('predictBtn').disabled = true; document.getElementById('releaseBtn').style.display = 'none'; document.getElementById('closeBtn').style.display = 'none'; document.getElementById('classNote').innerHTML = '';
+      document.getElementById('selectedClassTitle').textContent = 'Class Overview';
+      document.getElementById('classHead').innerHTML = ''; document.getElementById('classTableBody').innerHTML = '';
+      renderMarks();
+    }
+    if (perfReady) drawPerf();
+  }
+  function renderAvailable(list) {
+    document.getElementById('availableBody').innerHTML = list.length ? list.map(o => `
+      <tr><td class="cell-name">${esc(o.code)} <span class="cell-muted">— ${esc(o.name)}</span></td><td>${esc(o.group)}</td>
+      <td class="cell-muted">${esc(o.semester)}</td><td class="cell-muted">${o.slots}</td>
+      <td><button class="btn btn-compact btn-primary" data-claim="${o.offerID}" data-label="${esc(o.code + ' ' + o.group)}">Claim</button></td></tr>`).join('')
+      : '<tr><td colspan="5" class="cell-muted">No open classes right now.</td></tr>';
+  }
+  document.getElementById('availableBody').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-claim]'); if (!b) return;
+    b.disabled = true;
+    try { await api('POST', `/lecturer/api/offerings/${b.dataset.claim}/claim`); await loadAll(Number(b.dataset.claim)); toast(`${b.dataset.label} is now one of your classes.`); }
+    catch (err) { toast(err.message, 'bad'); loadAll().catch(() => {}); }
+  });
+  function closeClass() {
+    if (!currentClass) return;
+    const code = currentClass, sub = SUBJECTS[code], rows = classData[code];
+    const w = rows.filter(r => r.status === 'W').length;
+    openModal({ title: 'Close class', body: `<p>Close ${esc(code)} (${esc(sub.semester)})? All ${rows.length} students are complete or withdrawn${w ? ` (${w} withdrawn)` : ''}.</p>
+        <p class="cell-muted">The class becomes read-only and moves to Past classes. Reports still work. Only an admin can reopen it.</p>`,
+      buttons: [{ id: 'ccCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'ccOk', label: 'Close class', cls: 'btn-primary', onClick: async () => {
+                  try { await api('POST', `/lecturer/api/offerings/${sub.offerID}/close`); closeModal(); await loadAll(sub.offerID); toast(`${code} closed.`); }
+                  catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
+  }
+  function releaseClass() {
+    if (!currentClass) return;
+    const code = currentClass, sub = SUBJECTS[code];
+    openModal({ title: 'Release class', body: `<p>Release ${esc(code)} (${esc(sub.semester)})? It has no students yet. It goes back to Available classes, where any lecturer can claim it.</p>`,
+      buttons: [{ id: 'rlCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'rlOk', label: 'Release', cls: 'btn-warn', onClick: async () => {
+                  try { await api('POST', `/lecturer/api/offerings/${sub.offerID}/release`); closeModal(); currentClass = null; await loadAll(); toast(`${code} released.`); }
+                  catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
+  }
+
+  /* ---- boot: session (forces a password change first if needed), then the lecturer's data ---- */
+  (async () => {
+    try {
+      const me = await loadSession();
+      initProfile('profileMount', { name: me.name, email: me.email, roleLabel: me.roleLabel, noLabel: me.noLabel, no: me.no });
+      await loadAll();
+    } catch (err) { toast(err.message, 'bad'); }
+  })();
+</script>
+
+<div id="printArea" class="print-only"></div>
+</body>
+</html>

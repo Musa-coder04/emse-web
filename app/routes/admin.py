@@ -1,0 +1,727 @@
+import hashlib
+import re
+from decimal import Decimal, InvalidOperation
+
+from flask import Blueprint, abort, current_app, jsonify, render_template, request
+from sqlalchemy import func
+from werkzeug.security import generate_password_hash
+
+from ..db_models import (CarryMark, Dataset, DatasetRecord, Enrollment, Lecturer, MlModel, Student,
+                         Subject, SubjectOffering, SubjectSlot, User, db)
+from ..records import (DEFAULT_SLOT_MAX, RecordError, norm_key, parse_csv_text, parse_value, slot_max_map,
+                       to_scale_20)
+from ..services import audit, harvest, models_overview
+from .auth import role_required
+
+bp = Blueprint("admin", __name__, url_prefix="/admin")
+
+
+@bp.get("/dashboard")
+@role_required("A", allow_must_change=True)
+def dashboard(user):
+    return render_template("admin/dashboard.html")
+
+
+# ---------------------------------------------------------------- users
+def default_password(no: str, role: str) -> str:
+    """ID + symbol + role (CLAUDE.md). VERIFY the exact format; it lives in config."""
+    fmt = current_app.config.get("DEFAULT_PASSWORD_FORMAT", "{no}@{role}")
+    return fmt.format(no=no, role={"S": "student", "L": "lecturer"}[role])
+
+
+@bp.get("/api/overview")
+@role_required("A")
+def overview(user):
+    counts = dict(db.session.query(User.userRole, func.count()).group_by(User.userRole).all())
+    return jsonify(total=sum(counts.values()), admins=counts.get("A", 0),
+                   lecturers=counts.get("L", 0), students=counts.get("S", 0))
+
+
+@bp.get("/api/users")
+@role_required("A")
+def users(user):
+    offerings = dict(db.session.query(SubjectOffering.lectUserID, func.count())
+                     .filter(SubjectOffering.offerClosedAt.is_(None))
+                     .group_by(SubjectOffering.lectUserID).all())
+    out = []
+    for u in User.query.order_by(User.userRole, User.userFullName).all():
+        no = u.student.studNo if u.userRole == "S" and u.student else \
+            u.lecturer.lectNo if u.userRole == "L" and u.lecturer else ""
+        out.append({"id": u.userID, "name": u.userFullName, "email": u.userEmail, "role": u.userRole,
+                    "no": no, "active": int(u.userIsActive), "must": int(u.userMustChangePassword),
+                    "offerings": offerings.get(u.userID, 0)})
+    return jsonify(me=user.userID, users=out)
+
+
+@bp.post("/api/users/<int:user_id>/active")
+@role_required("A")
+def set_active(user, user_id):
+    u = db.session.get(User, user_id) or abort(404)
+    value = bool((request.get_json(force=True) or {}).get("active"))
+    if u.userID == user.userID:
+        return jsonify(error="You cannot disable your own account."), 400
+    if not value and u.userRole == "L" and SubjectOffering.query.filter_by(lectUserID=u.userID, offerClosedAt=None).count():
+        return jsonify(error=f"Reassign or close {u.userFullName}'s open classes before disabling."), 400
+    audit(user.userID, "USER_REACTIVATE" if value else "USER_DISABLE", "user", u.userID,
+          {"userIsActive": {"old": int(u.userIsActive), "new": int(value)}})
+    u.userIsActive = value
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+USER_KEYS = {"email": "email", "fullname": "name", "role": "role", "studno": "studNo", "lectno": "lectNo"}
+EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
+def _analyze_accounts(header, rows):
+    out = {"rows": [], "reasons": [], "rejected": 0, "error": None}
+    cols = [USER_KEYS.get(norm_key(h)) for h in header]
+    if any(k not in cols for k in ("email", "name", "role")) or ("studNo" not in cols and "lectNo" not in cols):
+        out["error"] = "Required columns: email, fullName, role, and studNo and/or lectNo."
+        return out
+    emails = {e.lower() for (e,) in db.session.query(User.userEmail)}
+    nos = {n for (n,) in db.session.query(Student.studNo)} | {n for (n,) in db.session.query(Lecturer.lectNo)}
+    for idx, r in enumerate(rows):
+        rec = {c: (r[i].strip() if i < len(r) else "") for i, c in enumerate(cols) if c}
+        email, n = rec.get("email", "").lower(), idx + 2
+
+        def reject(why):
+            out["rejected"] += 1
+            out["reasons"].append(f"Row {n}{' (' + email + ')' if email else ''}: {why}")
+
+        role = rec.get("role", "").upper()
+        no = rec.get("studNo" if role == "S" else "lectNo", "")
+        if not EMAIL_RE.match(email) or len(email) > 254: reject("invalid email"); continue
+        if not rec.get("name"): reject("full name is blank"); continue
+        if len(rec["name"]) > 100: reject("full name is longer than 100 characters"); continue
+        if role not in ("S", "L"): reject("role must be S or L"); continue
+        if not no: reject("studNo is blank" if role == "S" else "lectNo is blank"); continue
+        if len(no) > 20: reject("ID number is longer than 20 characters"); continue
+        if email in emails: reject("email already exists"); continue
+        if no in nos: reject(("studNo " if role == "S" else "lectNo ") + "already exists"); continue
+        emails.add(email); nos.add(no)
+        out["rows"].append({"email": email, "name": rec["name"], "role": role, "no": no})
+    return out
+
+
+@bp.post("/api/users/import")
+@role_required("A")
+def import_users(user):
+    """Body: {"fileName", "text", "commit"}. Preview first, then commit."""
+    data = request.get_json(force=True)
+    res = _analyze_accounts(*parse_csv_text(data.get("text") or ""))
+    preview = {"new": len(res["rows"]), "rejected": res["rejected"],
+               "reasons": res["reasons"][:50], "error": res["error"]}
+    if res["error"] or not data.get("commit"):
+        return jsonify(preview)
+    for r in res["rows"]:
+        u = User(userEmail=r["email"], userFullName=r["name"], userRole=r["role"],
+                 userPasswordHash=generate_password_hash(default_password(r["no"], r["role"])),
+                 userMustChangePassword=True, userIsActive=True)
+        db.session.add(u)
+        db.session.flush()
+        db.session.add(Student(userID=u.userID, studNo=r["no"]) if r["role"] == "S"
+                       else Lecturer(userID=u.userID, lectNo=r["no"]))
+    audit(user.userID, "IMPORT_ACCOUNTS", "user", None,
+          {"fileName": data.get("fileName"), "rowsAccepted": len(res["rows"]), "rowsRejected": res["rejected"]})
+    db.session.commit()
+    return jsonify({**preview, "committed": len(res["rows"])})
+
+
+# ---------------------------------------------------------------- subjects
+SUB_CODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _./-]{0,19}$")
+
+
+def _subject_usage(sub_id: int) -> dict:
+    """What hangs off a subject; decides what may still change or be deleted."""
+    marks = (db.session.query(func.count()).select_from(CarryMark)
+             .join(SubjectOffering, SubjectOffering.offerID == CarryMark.offerID)
+             .filter(SubjectOffering.subID == sub_id).scalar())
+    return {"offerings": SubjectOffering.query.filter_by(subID=sub_id).count(),
+            "datasets": Dataset.query.filter_by(subID=sub_id).count(),
+            "models": MlModel.query.filter_by(subID=sub_id).count(),
+            "marks": marks}
+
+
+def _slots_lock_reason(u: dict) -> str | None:
+    """Same rule as trigger trg_subject_slots_lock in schema.sql."""
+    if u["models"]:
+        return "a model has been trained for this subject"
+    if u["marks"]:
+        return "carry marks have been entered for this subject"
+    return None
+
+
+def _subject_json(s: Subject, ready: int = 0) -> dict:
+    u = _subject_usage(s.subID)
+    lock = _slots_lock_reason(u)
+    return {"subID": s.subID, "code": s.subCode, "name": s.subName, "slots": s.subNumSlots, "assessType": s.subAssessType,
+            "max": [float(v) for v in slot_max_map(s).values()], "readyToHarvest": ready,
+            "usage": u, "slotsLocked": lock is not None, "slotsLockReason": lock,
+            "deletable": not (u["offerings"] or u["datasets"] or u["models"])}
+
+
+@bp.get("/api/subjects")
+@role_required("A")
+def subjects(user):
+    ready = dict(db.session.query(SubjectOffering.subID, func.count())
+                 .join(Enrollment, Enrollment.offerID == SubjectOffering.offerID)
+                 .filter(Enrollment.enrFinalMark.isnot(None), Enrollment.harvestedDsID.is_(None))
+                 .group_by(SubjectOffering.subID).all())
+    return jsonify([_subject_json(s, ready.get(s.subID, 0))
+                    for s in Subject.query.order_by(Subject.subCode).all()])
+
+
+def _clean_subject_fields(data: dict, sub: Subject | None):
+    """Validate code, name, numSlots, assessType from the form.
+    Returns (code, name, slots, assess) or raises RecordError."""
+    code = (data.get("code") or "").strip().upper()
+    name = (data.get("name") or "").strip()
+    if not SUB_CODE_RE.match(code):
+        raise RecordError("Subject code must be 1-20 characters (letters, digits, space, - _ . /).")
+    if not name or len(name) > 150:
+        raise RecordError("Subject name must be 1-150 characters.")
+    clash = Subject.query.filter(func.upper(Subject.subCode) == code).first()
+    if clash and (sub is None or clash.subID != sub.subID):
+        raise RecordError(f"Subject code {code} already exists.")
+    try:
+        slots = int(data.get("numSlots"))
+    except (TypeError, ValueError):
+        raise RecordError("Number of carry marks must be 1 to 5.")
+    if not 1 <= slots <= 5:
+        raise RecordError("Number of carry marks must be 1 to 5.")
+    assess = (data.get("assessType") or (sub.subAssessType if sub else "E")).upper()
+    if assess not in ("E", "C"):
+        raise RecordError("Assessment must be E (final exam + coursework) or C (coursework only).")
+    return code, name, slots, assess
+
+
+def _dataset_max_cm(sub_id: int) -> dict[int, int]:
+    """dsID -> highest CM slot that holds data in that dataset."""
+    out = {}
+    for d in Dataset.query.filter_by(subID=sub_id).all():
+        hi = 0
+        for k, col in enumerate([DatasetRecord.recCm2, DatasetRecord.recCm3, DatasetRecord.recCm4,
+                                 DatasetRecord.recCm5], start=2):
+            if db.session.query(DatasetRecord.recNo).filter(DatasetRecord.dsID == d.dsID, col.isnot(None)).first():
+                hi = k
+        out[d.dsID] = hi or 1
+    return out
+
+
+@bp.post("/api/subjects")
+@role_required("A")
+def create_subject(user):
+    """Body: {"code", "name", "numSlots", "slotMax": [optional, one per slot]}."""
+    data = request.get_json(force=True) or {}
+    try:
+        code, name, slots, assess = _clean_subject_fields(data, None)
+        sub = Subject(subCode=code, subName=name, subNumSlots=slots, subAssessType=assess)
+        db.session.add(sub)
+        db.session.flush()
+        caps = _upload_caps(sub, data.get("slotMax")) if data.get("slotMax") is not None else {}
+    except RecordError as err:
+        db.session.rollback()
+        return jsonify(error=str(err)), 400
+    current = {p["slot"]: p for p in _slots_payload(sub)}
+    _write_slot_maxes(sub, {k: v for k, v in caps.items() if v != DEFAULT_SLOT_MAX}, current, user,
+                      source="subject created")
+    audit(user.userID, "CREATE_SUBJECT", "subject", sub.subID,
+          {"subCode": code, "subName": name, "subNumSlots": slots, "subAssessType": assess})
+    db.session.commit()
+    return jsonify(_subject_json(sub)), 201
+
+
+@bp.patch("/api/subjects/<int:sub_id>")
+@role_required("A")
+def update_subject(user, sub_id):
+    """Body: {"code", "name", "numSlots", "slotMax": [optional]}.
+    The number of slots can change only while the subject has no carry marks
+    and no model (schema rule). Fewer slots also needs every dataset of the
+    subject to fit; otherwise the admin deletes those datasets first. If a slot's
+    meaning changes after marks or a model exist, create a new subject instead."""
+    sub = db.session.get(Subject, sub_id) or abort(404)
+    data = request.get_json(force=True) or {}
+    old = {"subCode": sub.subCode, "subName": sub.subName, "subNumSlots": sub.subNumSlots,
+           "subAssessType": sub.subAssessType}
+    try:
+        code, name, slots, assess = _clean_subject_fields(data, sub)
+    except RecordError as err:
+        return jsonify(error=str(err)), 400
+    if slots != sub.subNumSlots:
+        reason = _slots_lock_reason(_subject_usage(sub_id))
+        if reason:
+            return jsonify(error=f"The number of carry marks is locked because {reason}. "
+                                 "Create a new subject for the new structure."), 409
+        if slots < sub.subNumSlots:
+            too_big = [d for d, hi in _dataset_max_cm(sub_id).items() if hi > slots]
+            if too_big:
+                names = [db.session.get(Dataset, d).dsFileName or f"Harvest #{d}" for d in too_big]
+                return jsonify(error=f"These datasets have carry marks beyond CM{slots}: {', '.join(names)}. "
+                                     "Delete them first, or keep the current number of slots."), 409
+            SubjectSlot.query.filter(SubjectSlot.subID == sub_id, SubjectSlot.cmSlot > slots) \
+                .delete(synchronize_session=False)
+    sub.subCode, sub.subName, sub.subNumSlots, sub.subAssessType = code, name, slots, assess
+    sub._emse_slot_max = None
+    db.session.flush()
+    if data.get("slotMax") is not None:
+        try:
+            caps = _upload_caps(sub, data["slotMax"])
+        except RecordError as err:
+            db.session.rollback()
+            return jsonify(error=str(err)), 400
+        current = {p["slot"]: p for p in _slots_payload(sub)}
+        changes = {}
+        for k, v in caps.items():
+            if v != Decimal(str(current[k]["max"])):
+                if current[k]["locked"]:
+                    db.session.rollback()
+                    return jsonify(error=f"CM{k} already has carry marks, so its maximum is locked."), 409
+                changes[k] = v
+        _write_slot_maxes(sub, changes, current, user, source="subject edited")
+    new = {"subCode": code, "subName": name, "subNumSlots": slots, "subAssessType": assess}
+    if new != old:
+        audit(user.userID, "EDIT_SUBJECT", "subject", sub.subID,
+              {k: {"old": old[k], "new": new[k]} for k in new if new[k] != old[k]})
+    db.session.commit()
+    return jsonify(_subject_json(sub))
+
+
+@bp.delete("/api/subjects/<int:sub_id>")
+@role_required("A")
+def delete_subject(user, sub_id):
+    """Only an unused subject (no offerings, datasets or models) can be deleted,
+    e.g. one created by mistake. Anything with history is kept."""
+    sub = db.session.get(Subject, sub_id) or abort(404)
+    u = _subject_usage(sub_id)
+    if u["offerings"] or u["datasets"] or u["models"]:
+        parts = [f"{n} {k if n != 1 else k[:-1]}" for k, n in u.items() if n and k != "marks"]
+        return jsonify(error=f"{sub.subCode} still has {', '.join(parts)}. Only an unused subject can be deleted."), 409
+    SubjectSlot.query.filter_by(subID=sub_id).delete(synchronize_session=False)
+    audit(user.userID, "DELETE_SUBJECT", "subject", sub_id,
+          {"subCode": sub.subCode, "subName": sub.subName, "subNumSlots": sub.subNumSlots})
+    db.session.delete(sub)
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- offerings
+def _offering_json(o: SubjectOffering, students: int | None = None) -> dict:
+    lect = db.session.get(User, o.lectUserID) if o.lectUserID is not None else None
+    if students is None:
+        students = Enrollment.query.filter_by(offerID=o.offerID).count()
+    return {"offerID": o.offerID, "subID": o.subID, "code": o.subject.subCode, "name": o.subject.subName,
+            "semester": o.offerSemester, "group": o.offerGroup, "lectUserID": o.lectUserID,
+            "lecturer": lect.userFullName if lect else None,
+            "lectNo": lect.lecturer.lectNo if lect and lect.lecturer else None,
+            "lecturerActive": bool(lect and lect.userIsActive), "students": students,
+            "closedAt": o.offerClosedAt.isoformat() if o.offerClosedAt else None}
+
+
+def _clean_offering(data: dict, off: SubjectOffering | None):
+    """-> (subID, lectUserID or None, semester, group) or raises RecordError.
+    lectUserID empty/null = leave the class open for a lecturer to claim."""
+    semester = (data.get("semester") or "").strip()
+    group = (data.get("group") or "").strip().upper()
+    if not semester or len(semester) > 20:
+        raise RecordError("Semester must be 1-20 characters, e.g. 2026/2027-1.")
+    if not group or len(group) > 20:
+        raise RecordError("Class group must be 1-20 characters, e.g. CS2405A.")
+    sub_id = off.subID if off else data.get("subID")
+    sub = db.session.get(Subject, int(sub_id or 0))
+    if sub is None:
+        raise RecordError("Choose a subject.")
+    lect_id = data.get("lectUserID") or None
+    if lect_id is not None:
+        lect = db.session.get(User, int(lect_id))
+        if lect is None or lect.userRole != "L" or lect.lecturer is None:
+            raise RecordError("Choose a lecturer.")
+        if not lect.userIsActive:
+            raise RecordError(f"{lect.userFullName}'s account is disabled.")
+        lect_id = lect.userID
+    clash = SubjectOffering.query.filter_by(subID=sub.subID, offerSemester=semester, offerGroup=group).first()
+    if clash and (off is None or clash.offerID != off.offerID):
+        raise RecordError(f"{sub.subCode} group {group} already exists in {semester}.")
+    return sub.subID, lect_id, semester, group
+
+
+@bp.get("/api/offerings")
+@role_required("A")
+def offerings(user):
+    counts = dict(db.session.query(Enrollment.offerID, func.count()).group_by(Enrollment.offerID).all())
+    offs = (SubjectOffering.query.join(Subject)
+            .order_by(SubjectOffering.offerSemester.desc(), Subject.subCode, SubjectOffering.offerGroup).all())
+    lecturers = [{"userID": u.userID, "name": u.userFullName, "lectNo": u.lecturer.lectNo}
+                 for u in User.query.filter_by(userRole="L", userIsActive=True).order_by(User.userFullName)
+                 if u.lecturer]
+    return jsonify(offerings=[_offering_json(o, counts.get(o.offerID, 0)) for o in offs], lecturers=lecturers)
+
+
+@bp.post("/api/offerings")
+@role_required("A")
+def create_offering(user):
+    """Body: {"subID", "semester", "group", "lectUserID" (optional: null = open to claim)}."""
+    try:
+        sub_id, lect_id, semester, group = _clean_offering(request.get_json(force=True) or {}, None)
+    except RecordError as err:
+        return jsonify(error=str(err)), 400
+    o = SubjectOffering(subID=sub_id, lectUserID=lect_id, offerSemester=semester, offerGroup=group)
+    db.session.add(o)
+    db.session.flush()
+    audit(user.userID, "CREATE_OFFERING", "subject_offering", o.offerID,
+          {"subID": sub_id, "lectUserID": lect_id, "offerSemester": semester, "offerGroup": group})
+    db.session.commit()
+    return jsonify(_offering_json(o, 0)), 201
+
+
+@bp.patch("/api/offerings/<int:offer_id>")
+@role_required("A")
+def update_offering(user, offer_id):
+    """Body: {"semester", "group", "lectUserID"}. Reassigning to another lecturer is
+    always allowed (the class keeps its marks and predictions). Making a class
+    unassigned again is allowed only while it has no students. The subject cannot
+    change: enrolled students' carry marks belong to that subject's slots."""
+    o = db.session.get(SubjectOffering, offer_id) or abort(404)
+    try:
+        _, lect_id, semester, group = _clean_offering(request.get_json(force=True) or {}, o)
+    except RecordError as err:
+        return jsonify(error=str(err)), 400
+    if lect_id is None and o.lectUserID is not None and Enrollment.query.filter_by(offerID=offer_id).count():
+        return jsonify(error="This class has students, so it needs a lecturer. Reassign it to another lecturer instead."), 409
+    old = {"lectUserID": o.lectUserID, "offerSemester": o.offerSemester, "offerGroup": o.offerGroup}
+    new = {"lectUserID": lect_id, "offerSemester": semester, "offerGroup": group}
+    if new != old:
+        o.lectUserID, o.offerSemester, o.offerGroup = lect_id, semester, group
+        audit(user.userID, "EDIT_OFFERING", "subject_offering", o.offerID,
+              {k: {"old": old[k], "new": new[k]} for k in new if new[k] != old[k]})
+    db.session.commit()
+    return jsonify(_offering_json(o))
+
+
+@bp.post("/api/offerings/<int:offer_id>/close")
+@role_required("A")
+def close_offering_admin(user, offer_id):
+    from ..services import close_offering
+    o = db.session.get(SubjectOffering, offer_id) or abort(404)
+    err = close_offering(o, user.userID)
+    if err:
+        return jsonify(error=err), 409
+    db.session.commit()
+    return jsonify(_offering_json(o))
+
+
+@bp.post("/api/offerings/<int:offer_id>/reopen")
+@role_required("A")
+def reopen_offering(user, offer_id):
+    """Admin only: make a closed class editable again (e.g. a final mark was wrong)."""
+    o = db.session.get(SubjectOffering, offer_id) or abort(404)
+    if o.offerClosedAt is None:
+        return jsonify(error="This class is already open."), 409
+    audit(user.userID, "REOPEN_OFFERING", "subject_offering", o.offerID,
+          {"closedAt": o.offerClosedAt.isoformat()})
+    o.offerClosedAt = None
+    db.session.commit()
+    return jsonify(_offering_json(o))
+
+
+@bp.delete("/api/offerings/<int:offer_id>")
+@role_required("A")
+def delete_offering(user, offer_id):
+    """Only an offering with no enrolled students (enrollments hold marks and predictions)."""
+    o = db.session.get(SubjectOffering, offer_id) or abort(404)
+    n = Enrollment.query.filter_by(offerID=offer_id).count()
+    if n:
+        return jsonify(error=f"{o.subject.subCode} {o.offerGroup} ({o.offerSemester}) has {n} enrolled student{'s' if n != 1 else ''}. "
+                             "Only an empty class can be deleted; reassign the lecturer instead."), 409
+    audit(user.userID, "DELETE_OFFERING", "subject_offering", offer_id,
+          {"subID": o.subID, "lectUserID": o.lectUserID, "offerSemester": o.offerSemester, "offerGroup": o.offerGroup})
+    db.session.delete(o)
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- datasets
+def _datasets_used_by_models() -> set[int]:
+    """Every dataset any model was trained on. ml_model.dsID records one dataset
+    (the newest), but training uses all of a subject's datasets, so the full list
+    comes from each model's meta.json (dataset_ids), with dsID as a fallback."""
+    used = set()
+    for m in MlModel.query.all():
+        used.add(m.dsID)
+        used.update(_meta_for(m).get("dataset_ids") or [])
+    return used
+
+
+@bp.get("/api/datasets")
+@role_required("A")
+def datasets(user):
+    used = _datasets_used_by_models()
+    return jsonify([{"id": d.dsID, "subID": d.subID, "sub": db.session.get(Subject, d.subID).subCode,
+                     "source": d.dsSource, "file": d.dsFileName, "rows": d.dsRowCount,
+                     "at": d.dsCreatedAt.isoformat() if d.dsCreatedAt else None,
+                     "usedByModel": d.dsID in used}
+                    for d in Dataset.query.order_by(Dataset.dsID.desc()).all()])
+
+
+@bp.delete("/api/datasets/<int:ds_id>")
+@role_required("A")
+def delete_dataset(user, ds_id):
+    """A dataset can be deleted until a model is trained on it (then it is frozen
+    and ml_model.dsID points at it). Deleting a harvest frees its enrollments
+    for a later harvest (harvestedDsID back to NULL)."""
+    d = db.session.get(Dataset, ds_id) or abort(404)
+    if ds_id in _datasets_used_by_models():
+        return jsonify(error="A model was trained on this dataset, so it is frozen and kept as the model's evidence."), 409
+    freed = Enrollment.query.filter_by(harvestedDsID=ds_id).update({"harvestedDsID": None})
+    DatasetRecord.query.filter_by(dsID=ds_id).delete(synchronize_session=False)
+    audit(user.userID, "DELETE_DATASET", "dataset", ds_id,
+          {"subID": d.subID, "source": d.dsSource, "fileName": d.dsFileName, "rows": d.dsRowCount,
+           "enrollmentsFreed": freed})
+    db.session.delete(d)
+    db.session.commit()
+    return jsonify(ok=True, enrollmentsFreed=freed)
+
+
+DS_KEYS = {"cm1": "cm1", "cm2": "cm2", "cm3": "cm3", "cm4": "cm4", "cm5": "cm5", "absences": "absences",
+           "studytime": "studyTime", "pastfailures": "pastFailures", "engagement": "engagement",
+           "finalmark": "finalMark"}
+DS_IDENTIFYING = {"studno", "name", "fullname", "email", "matric", "matricno", "lectno"}
+
+
+def _upload_caps(sub, raw):
+    """Per-slot maximum the admin states for this CSV, e.g. [20, 20, 50, 100].
+    Missing -> the subject's own slot maxima. Returns {slot: Decimal} or raises RecordError."""
+    if raw is None:
+        return dict(slot_max_map(sub))
+    if not isinstance(raw, list) or len(raw) != sub.subNumSlots:
+        raise RecordError(f"Give one maximum per carry-mark slot ({sub.subNumSlots}).")
+    caps = {}
+    for k, v in enumerate(raw, start=1):
+        try:
+            d = Decimal(str(v).strip())
+        except InvalidOperation:
+            raise RecordError(f"CM{k} maximum must be a number.")
+        if not d.is_finite() or d <= 0 or d > 100 or d != d.quantize(Decimal("0.01")):
+            raise RecordError(f"CM{k} maximum must be above 0 and at most 100 (max 2 decimals).")
+        caps[k] = d
+    return caps
+
+
+def _analyze_dataset(sub, header, rows, caps):
+    out = {"records": [], "good": 0, "bad": 0, "reasons": [], "error": None}
+    keys = [norm_key(h) for h in header]
+    ident = [h for h, k in zip(header, keys) if k in DS_IDENTIFYING]
+    if ident:
+        out["error"] = f"Remove identifying columns before uploading: {', '.join(ident)}. Datasets must be de-identified."
+        return out
+    cols = [DS_KEYS.get(k) for k in keys]
+    if "cm1" not in cols or "finalMark" not in cols:
+        out["error"] = "Required columns: cm1 and finalMark."
+        return out
+    too_many = [c for c in cols if c and c.startswith("cm") and int(c[2]) > sub.subNumSlots]
+    if too_many:
+        out["error"] = f"{sub.subCode} has {sub.subNumSlots} carry-mark slots; remove {', '.join(too_many)}."
+        return out
+    for idx, r in enumerate(rows):
+        rec = {c: (r[i].strip() if i < len(r) else "") for i, c in enumerate(cols) if c}
+        try:
+            vals = {k: parse_value(k, v, cm_caps=caps) for k, v in rec.items()}
+            if vals.get("cm1") is None:
+                raise RecordError("cm1 is required")
+            if vals.get("finalMark") is None:
+                raise RecordError("finalMark is required")
+            for k in range(2, 6):  # dataset rows may have later slots missing, but no gaps
+                if vals.get(f"cm{k}") is not None and vals.get(f"cm{k - 1}") is None:
+                    raise RecordError(f"cm{k - 1} is blank but cm{k} is filled")
+        except RecordError as err:
+            out["bad"] += 1
+            out["reasons"].append(f"Row {idx + 2}: {err}")
+            continue
+        # dataset_record is always on the 0-20 scale the model trains on.
+        for k in range(1, 6):
+            if vals.get(f"cm{k}") is not None:
+                vals[f"cm{k}"] = to_scale_20(vals[f"cm{k}"], caps[k])
+        out["good"] += 1
+        out["records"].append(vals)
+    return out
+
+
+@bp.post("/api/datasets")
+@role_required("A")
+def upload_dataset(user):
+    """Body: {"subID", "fileName", "text", "slotMax": [..one per slot..],
+    "saveAsSubjectMax": false|true, "commit"}.
+    saveAsSubjectMax also writes slotMax to the subject's carry-mark slots
+    (subject_slot), in the same transaction, for every slot that is not locked;
+    locked slots that differ are skipped and reported.
+    slotMax is what each CM column in THIS file is out of (defaults to the
+    subject's slot maxima). Marks are checked against it and rescaled to 0-20;
+    finalMark must already be 0-20."""
+    data = request.get_json(force=True)
+    sub = db.session.get(Subject, int(data.get("subID") or 0)) or abort(404)
+    text = data.get("text") or ""
+    try:
+        caps = _upload_caps(sub, data.get("slotMax"))
+    except RecordError as err:
+        return jsonify(good=0, bad=0, reasons=[], error=str(err))
+    res = _analyze_dataset(sub, *parse_csv_text(text), caps)
+    preview = {"good": res["good"], "bad": res["bad"], "reasons": res["reasons"][:50], "error": res["error"]}
+    if res["error"] or not data.get("commit"):
+        return jsonify(preview)
+    if not res["good"]:
+        return jsonify(error="No valid records to add."), 400
+    file_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    if Dataset.query.filter_by(subID=sub.subID, dsFileHash=file_hash).first():
+        return jsonify(error="This file was already uploaded for this subject."), 409
+    name = (data.get("fileName") or "dataset.csv").replace("\\", "/").rsplit("/", 1)[-1][:255]
+    ds = Dataset(subID=sub.subID, uploadedBy=user.userID, dsSource="C", dsFileName=name,
+                 dsFileHash=file_hash, dsRowCount=res["good"])
+    db.session.add(ds)
+    db.session.flush()
+    for rec_no, v in enumerate(res["records"], start=1):
+        db.session.add(DatasetRecord(
+            dsID=ds.dsID, recNo=rec_no, recCm1=v["cm1"], recCm2=v.get("cm2"), recCm3=v.get("cm3"),
+            recCm4=v.get("cm4"), recCm5=v.get("cm5"), recAbsences=v.get("absences"),
+            recStudyTime=v.get("studyTime"), recPastFailures=v.get("pastFailures"),
+            recEngagement=v.get("engagement"), recFinalMark=v["finalMark"]))
+    saved, skipped = {}, []
+    if data.get("saveAsSubjectMax"):
+        current = {p["slot"]: p for p in _slots_payload(sub)}
+        for k, v in caps.items():
+            if v != Decimal(str(current[k]["max"])):
+                if current[k]["locked"]:
+                    skipped.append(f"CM{k} (locked: {current[k]['max']:g} kept)")
+                else:
+                    saved[k] = v
+        _write_slot_maxes(sub, saved, current, user, source=f"dataset upload {name}")
+    audit(user.userID, "UPLOAD_DATASET", "dataset", ds.dsID,
+          {"fileName": name, "rowsAccepted": res["good"], "rowsRejected": res["bad"],
+           "slotMax": {f"CM{k}": float(v) for k, v in caps.items()}})
+    db.session.commit()
+    return jsonify({**preview, "dsID": ds.dsID, "slotsSaved": [f"CM{k}" for k in saved], "slotsSkipped": skipped})
+
+
+@bp.post("/api/subjects/<int:sub_id>/harvest")
+@role_required("A")
+def run_harvest(user, sub_id):
+    db.session.get(Subject, sub_id) or abort(404)
+    ds = harvest(sub_id, user.userID)
+    if ds is None:
+        return jsonify(harvested=0, message="No complete, unharvested records with CM1 for this subject.")
+    return jsonify(harvested=ds.dsRowCount, dsID=ds.dsID)
+
+
+# ---------------------------------------------------------------- carry-mark slot maxima
+def _slots_payload(sub: Subject) -> list[dict]:
+    """One entry per slot: its max and whether it is locked (marks already exist in it)."""
+    counts = dict(db.session.query(CarryMark.cmSlot, func.count())
+                  .join(SubjectOffering, SubjectOffering.offerID == CarryMark.offerID)
+                  .filter(SubjectOffering.subID == sub.subID)
+                  .group_by(CarryMark.cmSlot).all())
+    return [{"slot": k, "max": float(v), "marks": counts.get(k, 0), "locked": counts.get(k, 0) > 0}
+            for k, v in slot_max_map(sub).items()]
+
+
+@bp.get("/api/subjects/<int:sub_id>/slots")
+@role_required("A")
+def get_slots(user, sub_id):
+    sub = db.session.get(Subject, sub_id) or abort(404)
+    return jsonify(subject=sub.subCode, slots=_slots_payload(sub))
+
+
+def _write_slot_maxes(sub, changes: dict, current: dict, user, source: str) -> None:
+    """Write {slot: Decimal} to subject_slot (20 = no row) and audit it. No commit.
+    Callers must already have refused changes to locked slots."""
+    for k, v in changes.items():
+        row = db.session.get(SubjectSlot, (sub.subID, k))
+        if v == DEFAULT_SLOT_MAX:
+            if row is not None:
+                db.session.delete(row)   # back to the default: no row
+        elif row is None:
+            db.session.add(SubjectSlot(subID=sub.subID, cmSlot=k, slotMax=v))
+        else:
+            row.slotMax = v
+    if changes:
+        audit(user.userID, "EDIT_SLOT_MAX", "subject", sub.subID,
+              {"source": source, **{f"CM{k}": {"old": current[k]["max"], "new": float(v)} for k, v in changes.items()}})
+    sub._emse_slot_max = None
+
+
+@bp.put("/api/subjects/<int:sub_id>/slots")
+@role_required("A")
+def put_slots(user, sub_id):
+    """Body: {"max": [20, 20, 50, 100]} (one per slot). A slot that already has
+    carry marks is locked: its max cannot change, since that would reinterpret
+    the marks already entered. Max must be above 0 and at most 100, 2 decimals."""
+    sub = db.session.get(Subject, sub_id) or abort(404)
+    wanted = (request.get_json(force=True) or {}).get("max")
+    if not isinstance(wanted, list) or len(wanted) != sub.subNumSlots:
+        return jsonify(error=f"Send one maximum per slot ({sub.subNumSlots})."), 400
+    current = {p["slot"]: p for p in _slots_payload(sub)}
+    changes = {}
+    for k, raw in enumerate(wanted, start=1):
+        try:
+            v = Decimal(str(raw).strip())
+        except InvalidOperation:
+            return jsonify(error=f"CM{k} maximum must be a number."), 400
+        if not v.is_finite() or v <= 0 or v > 100 or v != v.quantize(Decimal("0.01")):
+            return jsonify(error=f"CM{k} maximum must be above 0 and at most 100 (max 2 decimals)."), 400
+        if v != Decimal(str(current[k]["max"])):
+            if current[k]["locked"]:
+                return jsonify(error=f"CM{k} already has {current[k]['marks']} carry mark{'s' if current[k]['marks'] != 1 else ''}, so its maximum is locked."), 409
+            changes[k] = v
+    _write_slot_maxes(sub, changes, current, user, source="slots page")
+    db.session.commit()
+    sub._emse_slot_max = None
+    return jsonify(changed=len(changes), slots=_slots_payload(sub))
+
+
+# ---------------------------------------------------------------- models
+@bp.get("/api/subjects/<int:sub_id>/models")
+@role_required("A")
+def models(user, sub_id):
+    sub = db.session.get(Subject, sub_id) or abort(404)
+    ov = models_overview(sub_id)
+    active = next((m for m in ov["xgboost"] if m["active"]), None)
+    datasets_used = []
+    if active:
+        m = db.session.get(MlModel, active["modelID"])
+        meta = _meta_for(m)
+        ids = meta.get("dataset_ids") or [m.dsID]
+        datasets_used = [d.dsFileName or f"Harvest #{d.dsID}" for d in Dataset.query.filter(Dataset.dsID.in_(ids))]
+    rf = next((r for r in ov["random_forest"] if active and r["version"] == active["version"]), None)
+    return jsonify(subject=sub.subCode, numSlots=sub.subNumSlots, active=active, baseline=rf,
+                   datasets=datasets_used, history=ov,
+                   hasDatasets=Dataset.query.filter_by(subID=sub_id).count() > 0)
+
+
+def _meta_for(m: MlModel) -> dict:
+    import json
+    from pathlib import Path
+    p = Path(current_app.config["ARTIFACT_ROOT"]) / m.modelArtifactPath
+    try:
+        return json.loads((p.parent / "meta.json").read_text())
+    except OSError:
+        return {}
+
+
+@bp.post("/api/subjects/<int:sub_id>/train")
+@role_required("A")
+def train(user, sub_id):
+    """Retrain on every dataset of the subject and activate the new XGBoost
+    (plus the RF baseline, except for coursework-only subjects)."""
+    from ..services import train_subject_model
+
+    sub = db.session.get(Subject, sub_id) or abort(404)
+    ds_ids = [d.dsID for d in Dataset.query.filter_by(subID=sub_id).all()]
+    if not ds_ids:
+        return jsonify(error="Upload or harvest a dataset for this subject first."), 400
+    try:
+        saved, meta, metrics, x, r = train_subject_model(sub, ds_ids, current_app.config["ARTIFACT_ROOT"])
+    except ValueError as err:
+        return jsonify(error=f"Training failed: {err}"), 422
+    audit(user.userID, "TRAIN_MODEL", "subject", sub_id,
+          {"version": saved["version"], "xgbModelID": x.modelID,
+           "rfModelID": r.modelID if r else None, "datasets": ds_ids})
+    db.session.commit()
+    return jsonify(version=saved["version"], cmSlotsTrained=meta["cm_slots_trained"])

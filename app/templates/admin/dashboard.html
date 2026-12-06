@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // Apply saved theme immediately, before first paint, to avoid a flash
+  // of the wrong theme. The toggle button logic itself lives in theme.js,
+  // loaded later -- this inline snippet only sets the initial state.
+  document.documentElement.setAttribute("data-theme", localStorage.getItem("emse-theme") || "dark");
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="../../static/img/favicon.svg">
+<title>EMSE — Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../static/css/styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="emse-logo" viewBox="24 0 624 560">
+<path class="s-ink" stroke-width="22" d="M395 70 C395 38 370 16 338 16 C298 16 268 34 252 60 C232 44 192 46 176 76 C136 72 104 102 106 142 C70 152 54 192 66 230 C40 256 44 312 72 332 C46 362 56 414 92 428 C96 464 132 484 168 474 C184 512 228 530 266 516 C292 536 346 536 372 518 C388 507 395 492 395 470 Z"/>
+<path class="s-ink" stroke-width="22" d="M292 128 L205 205 L205 232 M175 248 L285 248 L345 303 L300 348 L300 415 M238 360 L300 360"/>
+<path class="s-acc" stroke-width="18" d="M405 215 L515 105 L560 105"/>
+<path class="s-ink" stroke-width="18" d="M405 305 L430 305 L448 287 L536 287"/>
+<path class="s-ink" stroke-width="18" d="M405 385 L430 385 L518 473 L536 473"/>
+<rect class="f-acc" x="545" y="56" width="98" height="98" rx="14"/>
+<rect class="f-sq" x="545" y="238" width="98" height="98" rx="14"/>
+<rect class="f-sq" x="545" y="424" width="98" height="98" rx="14"/>
+<circle class="f-acc" cx="305" cy="115" r="31"/><circle class="f-acc" cx="145" cy="248" r="31"/>
+<circle class="f-acc" cx="207" cy="360" r="31"/><circle class="f-acc" cx="302" cy="445" r="31"/>
+  </symbol>
+  <symbol id="emse-mark" viewBox="0 0 64 64">
+<path class="s-ink" stroke-width="5" d="M34 57 L34 12 C34 8 31 6 27 6 C23 6 20 8 19 11 C14 10 9 14 10 20 C5 22 4 29 8 33 C4 37 6 45 12 47 C12 52 17 56 22 54 C25 58 31 59 34 56 Z"/>
+<path class="s-ink" stroke-width="4" d="M18 22 H28 V40 H23"/>
+<path class="s-acc" stroke-width="4" d="M34 14 H49"/>
+<path class="s-ink" stroke-width="4" d="M34 32 H49 M34 50 H49"/>
+<rect class="f-acc" x="46" y="8" width="12" height="12" rx="3"/>
+<rect class="f-sq" x="46" y="26" width="12" height="12" rx="3"/>
+<rect class="f-sq" x="46" y="44" width="12" height="12" rx="3"/>
+<circle class="f-acc" cx="18" cy="22" r="4.2"/><circle class="f-acc" cx="22" cy="40" r="4.2"/>
+  </symbol>
+</svg>
+
+
+<div class="app-shell">
+  <div class="sidebar-backdrop"></div>
+  <aside class="sidebar">
+    <div class="brand">
+      <svg class="brand-logo" role="img" aria-label="EMSE"><use href="#emse-mark"/></svg>
+      <div><div class="brand-name">EMSE</div><div class="brand-sub">Admin</div></div>
+    </div>
+
+    <div class="nav-item active" tabindex="0" onclick="switchView('dashboard', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+      <span class="nav-label">Dashboard</span>
+    </div>
+    <div class="nav-item" tabindex="0" onclick="switchView('users', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span class="nav-label">Users &amp; Roles</span>
+    </div>
+    <div class="nav-item" tabindex="0" onclick="switchView('subjects', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span class="nav-label">Subjects</span>
+    </div>
+    <div class="nav-item" tabindex="0" onclick="switchView('model', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span class="nav-label">Model Configuration</span>
+    </div>
+    <div class="nav-item" tabindex="0" onclick="switchView('datasets', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+      <span class="nav-label">Dataset Management</span>
+    </div>
+    <div class="nav-item" tabindex="0" onclick="switchView('settings', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+      <span class="nav-label">System Settings</span>
+    </div>
+
+    <div class="nav-item" tabindex="0" onclick="switchView('profile', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      <span class="nav-label">Profile</span>
+    </div>
+
+    <a href="/logout" class="nav-item" style="margin-top:6px;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+      <span class="nav-label">Log Out</span>
+    </a>
+
+    <div class="sidebar-footer">
+      <div class="avatar">AD</div>
+      <div><div class="user-name">System Admin</div><div class="user-role">Administrator</div></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page-toolbar">
+      <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Toggle sidebar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+      </button>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+        <a class="btn" href="/logout">Log Out</a>
+      </div>
+    </div>
+
+    <!-- ============ DASHBOARD VIEW ============ -->
+    <div class="view active" id="view-dashboard">
+      <div class="topbar">
+        <div><div class="page-title">Dashboard</div><div class="page-sub">System-wide overview</div></div>
+        <div class="topbar-right">
+          <span class="welcome-text">Welcome, <strong>Admin</strong></span>
+          <div class="avatar" style="width:32px;height:32px;font-size:12px;">AD</div>
+        </div>
+      </div>
+
+      <div class="loading-container" data-auto-skeleton="900" id="dashboardLoading">
+        <div class="skeleton-block">
+          <div class="grid-4">
+            <div class="card stat-card"><div class="skeleton skeleton-avatar"></div><div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div></div>
+            <div class="card stat-card"><div class="skeleton skeleton-avatar"></div><div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div></div>
+            <div class="card stat-card"><div class="skeleton skeleton-avatar"></div><div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div></div>
+            <div class="card stat-card"><div class="skeleton skeleton-avatar"></div><div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div></div>
+          </div>
+          <div class="card">
+            <div class="skeleton skeleton-title"></div>
+            <div class="skeleton skeleton-row"></div>
+            <div class="skeleton skeleton-row"></div>
+            <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
+          </div>
+        </div>
+
+        <div class="real-content">
+          <div class="grid-4">
+            <div class="card stat-card">
+              <div class="stat-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+              <div><div class="stat-value" id="stTotal">—</div><div class="stat-label">Total Users</div></div>
+            </div>
+            <div class="card stat-card">
+              <div class="stat-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"/></svg></div>
+              <div><div class="stat-value" id="stLect">—</div><div class="stat-label">Lecturers</div></div>
+            </div>
+            <div class="card stat-card">
+              <div class="stat-icon purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/></svg></div>
+              <div><div class="stat-value" id="stStud">—</div><div class="stat-label">Students</div></div>
+            </div>
+            <div class="card stat-card">
+              <div class="stat-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+              <div><div class="stat-value">3</div><div class="stat-label">Roles</div></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Role Assignment</div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Role</th><th>Description</th><th>Users</th><th></th></tr></thead>
+                <tbody>
+                  <tr><td class="cell-name">Administrator</td><td style="color:var(--text-secondary);">Full system access</td><td class="cell-muted" id="rcA">—</td><td><button class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button></td></tr>
+                  <tr><td class="cell-name">Lecturer</td><td style="color:var(--text-secondary);">Manage classes and students</td><td class="cell-muted" id="rcL">—</td><td><button class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button></td></tr>
+                  <tr><td class="cell-name">Student</td><td style="color:var(--text-secondary);">View own results</td><td class="cell-muted" id="rcS">—</td><td><button class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ USERS & ROLES VIEW ============ -->
+    <div class="view" id="view-users">
+      <div class="topbar">
+        <div><div class="page-title">Users &amp; Roles</div><div class="page-sub">Manage all accounts across the system</div></div>
+        <button class="btn btn-primary" onclick="openImport()">Import Accounts (CSV)</button>
+      </div>
+
+      <div class="loading-container" data-auto-skeleton="1000" id="usersLoading">
+        <div class="skeleton-block card">
+          <div class="skeleton skeleton-row"></div>
+          <div class="skeleton skeleton-row"></div>
+          <div class="skeleton skeleton-row"></div>
+          <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
+        </div>
+        <div class="real-content card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>ID No.</th><th></th></tr></thead>
+              <tbody id="usersBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ SUBJECTS VIEW ============ -->
+    <div class="view" id="view-subjects">
+      <div class="topbar">
+        <div><div class="page-title">Subjects</div><div class="page-sub">Subjects, their carry-mark slots and each slot's maximum score</div></div>
+        <button class="btn btn-primary" onclick="openSubject(null)">+ New Subject</button>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Code</th><th>Name</th><th>Carry marks (maximum)</th><th>Offerings</th><th>Datasets</th><th>Models</th><th></th></tr></thead>
+            <tbody id="subjectsBody"></tbody>
+          </table>
+        </div>
+        <div class="preview-note">The number of carry marks is locked once marks are entered or a model is trained. To change the structure after that, create a new subject. Only a subject with no offerings, datasets or models can be deleted.</div>
+      </div>
+
+      <div class="card" style="margin-top:18px;">
+        <div class="card-header"><div><div class="card-title">Offerings</div><div class="card-title-sub">One class (group) of a subject in a semester, taught by one lecturer. Leave the lecturer empty to let lecturers claim the class themselves. Students join through the lecturer's CSV upload.</div></div>
+          <button class="btn btn-primary" onclick="openOffering(null)">+ New Offering</button></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Subject</th><th>Group</th><th>Semester</th><th>Lecturer</th><th>Students</th><th>Status</th><th></th></tr></thead>
+            <tbody id="offeringsBody"></tbody>
+          </table>
+        </div>
+        <div class="preview-note">Reassign the lecturer at any time; the class keeps its marks and predictions. A lecturer can release a class only while it has no students. Only a class with no students can be deleted.</div>
+      </div>
+    </div>
+
+    <!-- ============ MODEL CONFIGURATION VIEW ============ -->
+    <div class="view" id="view-model">
+      <div class="topbar">
+        <div><div class="page-title">Model Configuration</div><div class="page-sub">One XGBoost model per subject, evaluated per carry-mark checkpoint</div></div>
+        <select class="select-input" id="modelSubject" aria-label="Subject"></select>
+      </div>
+
+      <div class="loading-container" data-auto-skeleton="1000" id="modelLoading">
+        <div class="skeleton-block">
+          <div class="grid-2" style="grid-template-columns: 1fr 1fr;">
+            <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-row" style="height:60px;"></div></div>
+            <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-row" style="height:80px;"></div></div>
+          </div>
+          <div class="card">
+            <div class="skeleton skeleton-title"></div>
+            <div class="skeleton skeleton-row"></div>
+            <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
+          </div>
+        </div>
+
+        <div class="real-content">
+          <div class="card">
+            <div class="card-header"><div><div class="card-title">Active Model</div><div class="card-title-sub" id="modelMeta"></div></div>
+              <button class="btn btn-primary" id="retrainBtn">Retrain Model</button></div>
+            <div class="cell-name" style="font-size:14px;" id="activeModelLine">XGBoost <span class="badge badge-excellent" style="margin-left:6px;">Active</span></div>
+          </div>
+          <div class="card" style="margin-top:18px;">
+            <div class="card-header"><div><div class="card-title">Carry-mark slots</div><div class="card-title-sub">Maximum score of each carry mark. Lecturers enter marks out of this maximum; the model sees every mark rescaled to 0–20. A slot is locked once any mark has been entered in it.</div></div>
+              <button class="btn btn-primary" id="saveSlots">Save maximums</button></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Slot</th><th>Maximum score</th><th>Marks entered</th></tr></thead>
+                <tbody id="slotsBody"></tbody>
+              </table>
+            </div>
+            <div id="slotsMsg"></div>
+          </div>
+          <div class="card" style="margin-top:18px;">
+            <div class="card-header"><div><div class="card-title">XGBoost — performance per checkpoint</div><div class="card-title-sub">A checkpoint is the point where a given number of carry marks is available. The model still predicts when later marks are missing.</div></div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Checkpoint</th><th>Carry marks available</th><th>Accuracy</th><th>Macro F1</th></tr></thead>
+                <tbody id="xgbBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card" style="margin-top:18px;">
+            <div class="card-header"><div><div class="card-title">Random Forest — baseline</div><div class="card-title-sub">Trained on complete records only. Used for evaluation; never serves predictions.</div></div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Model</th><th>Accuracy</th><th>Macro F1</th><th>Status</th></tr></thead>
+                <tbody id="rfBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ DATASET MANAGEMENT VIEW ============ -->
+    <div class="view" id="view-datasets">
+      <div class="topbar">
+        <div><div class="page-title">Dataset Management</div><div class="page-sub">Datasets used for model training</div></div>
+        <div style="display:flex;gap:8px;"><button class="btn" onclick="openHarvest()">Harvest Completed</button><button class="btn btn-primary" onclick="openDatasetUpload()">+ Upload Dataset</button></div>
+      </div>
+
+      <div class="loading-container" data-auto-skeleton="1000" id="datasetsLoading">
+        <div class="skeleton-block card">
+          <div class="skeleton skeleton-row"></div>
+          <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
+        </div>
+        <div class="real-content card">
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Subject</th><th>Source</th><th>Records</th><th>Uploaded</th><th></th></tr></thead>
+              <tbody id="datasetsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ SYSTEM SETTINGS VIEW ============ -->
+    <div class="view" id="view-settings">
+      <div class="topbar">
+        <div><div class="page-title">System Settings</div><div class="page-sub">Configure system preferences and thresholds</div></div>
+      </div>
+
+      <div class="loading-container" data-auto-skeleton="1000" id="settingsLoading">
+        <div class="skeleton-block card">
+          <div class="skeleton skeleton-row" style="height:36px;"></div>
+          <div class="skeleton skeleton-row" style="height:36px;"></div>
+          <div class="skeleton skeleton-row" style="height:36px;"></div>
+          <div class="skeleton skeleton-row" style="height:36px; margin-bottom:0;"></div>
+        </div>
+        <div class="real-content card">
+          <div class="setting-row">
+            <div><div class="setting-label">Email notifications</div><div class="setting-desc">Notify lecturers when a prediction run completes</div></div>
+            <div class="toggle on" data-key="emailNotifications" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-label">Auto-retrain on new dataset</div><div class="setting-desc">Automatically retrain the active model when a new dataset is uploaded</div></div>
+            <div class="toggle" data-key="autoRetrain" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-label">Session timeout</div><div class="setting-desc">Automatically log out inactive users</div></div>
+            <select class="select-input" data-key="sessionTimeout"><option>15 minutes</option><option selected>30 minutes</option><option>1 hour</option></select>
+          </div>
+          <div class="setting-row">
+            <div><div class="setting-label">At Risk alert threshold</div><div class="setting-desc">Flag a class for review if its predicted "At Risk" rate exceeds this</div></div>
+            <select class="select-input" data-key="atRiskAlert"><option>10%</option><option selected>15%</option><option>20%</option></select>
+          </div>
+          <div class="preview-actions"><button class="btn btn-primary" id="saveSettings">Save settings</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ PROFILE VIEW ============ -->
+    <div class="view" id="view-profile">
+      <div class="topbar">
+        <div><div class="page-title">Profile</div><div class="page-sub">Your personal information and password</div></div>
+      </div>
+      <div id="profileMount"></div>
+    </div>
+
+  </main>
+</div>
+
+<script src="../../static/js/skeleton.js"></script>
+<script src="../../static/js/app.js"></script>
+<script src="../../static/js/theme.js"></script>
+<script>
+  /* ============ ADMIN: accounts, datasets, models (server data) ============
+     user: id, name, email, role S/L/A, no, active, must, offerings.
+     Disable instead of delete. Every change is logged server-side with old and new values.
+     CSV files are read in the browser and sent as text; the server builds every preview and re-checks on commit. */
+  const ROLE_LABEL = { S: 'Student', L: 'Lecturer', A: 'Admin' };
+  const ROLE_BADGE = { S: 'badge-role-student', L: 'badge-role-lecturer', A: 'badge-role-admin' };
+  let ME = null, users = [], datasets = [], subjects = [];
+
+  function statusOf(u) { return !u.active ? ['Disabled', 'badge-weak'] : u.must ? ['Must Reset PW', 'badge-scheduled'] : ['Active', 'badge-excellent']; }
+
+  async function loadOverview() {
+    const o = await api('GET', '/admin/api/overview');
+    document.getElementById('stTotal').textContent = o.total;
+    document.getElementById('stLect').textContent = o.lecturers;
+    document.getElementById('stStud').textContent = o.students;
+    document.getElementById('rcA').textContent = o.admins;
+    document.getElementById('rcL').textContent = o.lecturers;
+    document.getElementById('rcS').textContent = o.students;
+  }
+  async function loadUsers() { const r = await api('GET', '/admin/api/users'); ME = r.me; users = r.users; renderUsers(); }
+  async function loadDatasets() { datasets = await api('GET', '/admin/api/datasets'); renderDatasets(); }
+  async function loadSubjects() { subjects = await api('GET', '/admin/api/subjects'); }
+
+  function renderUsers() {
+    document.getElementById('usersBody').innerHTML = users.map(u => {
+      const [label, cls] = statusOf(u);
+      const act = u.id === ME ? '<span class="cell-muted">You</span>'
+        : `<button class="btn btn-compact ${u.active ? 'btn-warn' : ''}" data-id="${u.id}">${u.active ? 'Disable' : 'Reactivate'}</button>`;
+      return `<tr><td class="cell-name">${esc(u.name)}</td><td class="cell-muted">${esc(u.email)}</td>
+        <td><span class="badge ${ROLE_BADGE[u.role]}">${ROLE_LABEL[u.role]}</span></td>
+        <td><span class="badge ${cls}">${label}</span></td><td class="cell-muted">${esc(u.no || '—')}</td><td>${act}</td></tr>`;
+    }).join('');
+  }
+
+  async function setActive(u, value) {
+    try { await api('POST', `/admin/api/users/${u.id}/active`, { active: value }); }
+    catch (err) { closeModal(); return toast(err.message, 'bad'); }
+    u.active = value; renderUsers(); closeModal();
+    toast(`${u.name} ${value ? 'reactivated' : 'disabled'}.`);
+  }
+
+  function toggleActive(id) {
+    const u = users.find(x => x.id === id);
+    if (u.active && u.role === 'L' && u.offerings > 0) return toast(`Reassign ${u.name}'s ${u.offerings} subject offering${u.offerings > 1 ? 's' : ''} before disabling.`, 'bad');
+    openModal({
+      title: u.active ? 'Disable account' : 'Reactivate account',
+      body: u.active ? `<p>${esc(u.name)} will no longer be able to log in. Their records and history are kept, and you can reactivate the account later.</p>`
+                     : `<p>${esc(u.name)} will be able to log in again.</p>`,
+      buttons: [{ id: 'mCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'mOk', label: u.active ? 'Disable' : 'Reactivate', cls: u.active ? 'btn-warn' : 'btn-primary', onClick: () => setActive(u, u.active ? 0 : 1) }],
+    });
+  }
+
+  /* ---- bulk account import: email, fullName, role (S/L), studNo or lectNo ---- */
+  function openImport() {
+    let body = null;
+    const el = openModal({
+      title: 'Import accounts (CSV)',
+      body: `<div class="field"><label>CSV file</label><input type="file" id="impFile" class="file-input" accept=".csv,text/csv"></div>
+             <div class="preview-note">Columns: email, fullName, role (S or L), studNo (students) or lectNo (lecturers). Rows whose email, studNo or lectNo already exist are rejected. New users must change their password at first login.</div>
+             <div id="impPreview"></div>`,
+      buttons: [{ id: 'impCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'impCommit', label: 'Create accounts', cls: 'btn-primary', disabled: true, onClick: commit }],
+    });
+    const prev = el.querySelector('#impPreview'), btn = el.querySelector('#impCommit');
+    async function commit() {
+      btn.disabled = true;
+      try {
+        const r = await api('POST', '/admin/api/users/import', Object.assign({}, body, { commit: true }));
+        if (r.error) { prev.innerHTML = `<div class="preview-error">${esc(r.error)}</div>`; return; }
+        closeModal(); await Promise.all([loadUsers(), loadOverview()]);
+        toast(`${r.committed} account${r.committed === 1 ? '' : 's'} created` + (r.rejected ? `, ${r.rejected} rejected` : ''));
+      } catch (err) { prev.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; btn.disabled = false; }
+    }
+    el.querySelector('#impFile').addEventListener('change', async e => {
+      const f = e.target.files[0]; if (!f) return;
+      let r;
+      try {
+        body = { fileName: f.name, text: await readFileText(f, 5 * 1048576) };
+        r = await api('POST', '/admin/api/users/import', Object.assign({}, body, { commit: false }));
+      } catch (err) { r = { error: err.message, new: 0 }; }
+      btn.disabled = !!r.error || !r.new;
+      btn.textContent = r.new ? `Create ${r.new} account${r.new === 1 ? '' : 's'}` : 'Create accounts';
+      prev.innerHTML = r.error ? `<div class="preview-error">${esc(r.error)}</div>`
+        : statPills([{ label: 'New', value: r.new, tone: 'new' }, { label: 'Rejected', value: r.rejected, tone: r.rejected ? 'bad' : '' }]) + rejectList(r.reasons);
+    });
+  }
+
+  /* ---- datasets: admin-only CSV upload (de-identified) and manual harvest ---- */
+  function renderDatasets() {
+    document.getElementById('datasetsBody').innerHTML = datasets.length ? datasets.map(d => `
+      <tr><td class="cell-name">${d.file ? esc(d.file) : '<span style="color:var(--text-muted);font-style:italic;">Harvest of completed enrollments</span>'}</td>
+      <td class="cell-muted">${esc(d.sub)}</td>
+      <td><span class="badge ${d.source === 'C' ? 'badge-good' : 'badge-scheduled'}">${d.source === 'C' ? 'CSV upload' : 'Harvest'}</span></td>
+      <td class="cell-muted">${d.rows}</td><td class="cell-muted">${esc(fmtDate(new Date(d.at)))}</td>
+      <td>${d.usedByModel ? '<span class="cell-muted" title="A model was trained on this dataset, so it is kept as that model\'s evidence.">In use by a model</span>'
+                          : `<button class="btn btn-compact btn-warn" data-del-ds="${d.id}">Delete</button>`}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="cell-muted">No datasets yet.</td></tr>';
+  }
+  document.getElementById('datasetsBody').addEventListener('click', e => {
+    const b = e.target.closest('button[data-del-ds]'); if (!b) return;
+    const d = datasets.find(x => x.id === Number(b.dataset.delDs));
+    const label = d.file ? `"${d.file}"` : `the ${d.sub} harvest`;
+    openModal({
+      title: 'Delete dataset',
+      body: `<p>Permanently delete ${esc(label)} (${esc(d.sub)}, ${d.rows} records)? This cannot be undone.</p>`
+        + (d.source === 'H' ? '<p class="cell-muted">Its enrollments become available to harvest again.</p>' : ''),
+      buttons: [{ id: 'ddCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'ddOk', label: 'Delete', cls: 'btn-warn', onClick: async () => {
+                  document.getElementById('ddOk').disabled = true;
+                  try { await api('DELETE', `/admin/api/datasets/${d.id}`); closeModal(); await Promise.all([loadDatasets(), loadSubjects()]); renderSubjects(); renderModel(); toast(`Dataset ${label} deleted.`); }
+                  catch (err) { closeModal(); toast(err.message, 'bad'); } } }],
+    });
+  });
+
+  /* ---- subjects: create / edit / delete. Slot count follows the schema lock (no marks, no model). ---- */
+  function renderSubjects() {
+    document.getElementById('subjectsBody').innerHTML = subjects.length ? subjects.map(s => `
+      <tr><td class="cell-name">${esc(s.code)}</td><td>${esc(s.name)}<div class="cell-muted" style="font-size:11.5px;">${s.assessType === 'C' ? 'Coursework only' : 'Final exam + coursework'}</div></td>
+      <td class="cell-muted">${s.max.map((m, i) => `CM${i + 1}/${m}`).join(' · ')}${s.slotsLocked ? ' <span class="cell-muted" title="' + esc('Locked: ' + s.slotsLockReason) + '">(locked)</span>' : ''}</td>
+      <td class="cell-muted">${s.usage.offerings}</td><td class="cell-muted">${s.usage.datasets}</td><td class="cell-muted">${s.usage.models}</td>
+      <td><div class="row-actions"><button class="btn btn-compact" data-edit-sub="${s.subID}">Edit</button>
+        ${s.deletable ? `<button class="btn btn-compact btn-warn" data-del-sub="${s.subID}">Delete</button>` : ''}</div></td></tr>`).join('')
+      : '<tr><td colspan="7" class="cell-muted">No subjects yet. Create one to start.</td></tr>';
+  }
+  document.getElementById('subjectsBody').addEventListener('click', e => {
+    const ed = e.target.closest('button[data-edit-sub]'), del = e.target.closest('button[data-del-sub]');
+    if (ed) openSubject(subjectById(ed.dataset.editSub));
+    if (del) {
+      const s = subjectById(del.dataset.delSub);
+      openModal({ title: 'Delete subject', body: `<p>Delete ${esc(s.code)} — ${esc(s.name)}? It has no offerings, datasets or models. This cannot be undone.</p>`,
+        buttons: [{ id: 'dsbCancel', label: 'Cancel', onClick: closeModal },
+                  { id: 'dsbOk', label: 'Delete', cls: 'btn-warn', onClick: async () => {
+                    try { await api('DELETE', `/admin/api/subjects/${s.subID}`); closeModal(); await refreshSubjects(); toast(`${s.code} deleted.`); }
+                    catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
+    }
+  });
+  /* ---- offerings: subject x semester x one lecturer ---- */
+  let offerings = [], lecturers = [];
+  async function loadOfferings() { const r = await api('GET', '/admin/api/offerings'); offerings = r.offerings; lecturers = r.lecturers; renderOfferings(); }
+  function renderOfferings() {
+    document.getElementById('offeringsBody').innerHTML = offerings.length ? offerings.map(o => `
+      <tr><td class="cell-name">${esc(o.code)} <span class="cell-muted">— ${esc(o.name)}</span></td><td>${esc(o.group)}</td><td class="cell-muted">${esc(o.semester)}</td>
+      <td>${o.lectUserID === null ? '<span class="badge badge-scheduled">Open to claim</span>'
+            : `${esc(o.lecturer || '—')} <span class="cell-muted">${esc(o.lectNo || '')}</span>${o.lecturerActive ? '' : ' <span class="badge badge-weak">Disabled</span>'}`}</td>
+      <td class="cell-muted">${o.students}</td>
+      <td>${o.closedAt ? `<span class="badge badge-weak" title="Closed ${esc(fmtDate(new Date(o.closedAt)))}">Closed</span>` : '<span class="badge badge-good">Open</span>'}</td>
+      <td><div class="row-actions"><button class="btn btn-compact" data-edit-off="${o.offerID}">Edit</button>
+        ${o.closedAt ? `<button class="btn btn-compact" data-reopen-off="${o.offerID}">Reopen</button>` : (o.students ? `<button class="btn btn-compact" data-close-off="${o.offerID}">Close</button>` : '')}
+        ${o.students ? '' : `<button class="btn btn-compact btn-warn" data-del-off="${o.offerID}">Delete</button>`}</div></td></tr>`).join('')
+      : '<tr><td colspan="7" class="cell-muted">No offerings yet.</td></tr>';
+  }
+  document.getElementById('offeringsBody').addEventListener('click', e => {
+    const ed = e.target.closest('button[data-edit-off]'), del = e.target.closest('button[data-del-off]');
+    const cl = e.target.closest('button[data-close-off]'), ro = e.target.closest('button[data-reopen-off]');
+    if (cl || ro) {
+      const o = offerings.find(x => x.offerID === Number((cl || ro).dataset[cl ? 'closeOff' : 'reopenOff']));
+      const name = `${o.code} ${o.group} (${o.semester})`;
+      openModal({ title: cl ? 'Close class' : 'Reopen class',
+        body: cl ? `<p>Close ${esc(name)}? It becomes read-only for its lecturer. Every student must be withdrawn or complete.</p>`
+                 : `<p>Reopen ${esc(name)}? Its lecturer can edit marks and run predictions again.</p>`,
+        buttons: [{ id: 'crCancel', label: 'Cancel', onClick: closeModal },
+                  { id: 'crOk', label: cl ? 'Close class' : 'Reopen', cls: 'btn-primary', onClick: async () => {
+                    try { await api('POST', `/admin/api/offerings/${o.offerID}/${cl ? 'close' : 'reopen'}`); closeModal(); await Promise.all([loadOfferings(), loadUsers()]); toast(`${name} ${cl ? 'closed' : 'reopened'}.`); }
+                    catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
+    }
+    if (ed) openOffering(offerings.find(o => o.offerID === Number(ed.dataset.editOff)));
+    if (del) {
+      const o = offerings.find(x => x.offerID === Number(del.dataset.delOff));
+      openModal({ title: 'Delete offering', body: `<p>Delete ${esc(o.code)} group ${esc(o.group)} (${esc(o.semester)})? It has no students. This cannot be undone.</p>`,
+        buttons: [{ id: 'doCancel', label: 'Cancel', onClick: closeModal },
+                  { id: 'doOk', label: 'Delete', cls: 'btn-warn', onClick: async () => {
+                    try { await api('DELETE', `/admin/api/offerings/${o.offerID}`); closeModal(); await Promise.all([loadOfferings(), refreshSubjects(), loadUsers()]); toast(`${o.code} ${o.group} (${o.semester}) deleted.`); }
+                    catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
+    }
+  });
+  function openOffering(o) {
+    if (!subjects.length) return toast('Create a subject first.', 'bad');
+    const lectOpts = `<option value="" ${!o || o.lectUserID === null ? 'selected' : ''}>— None: open for lecturers to claim —</option>`
+      + lecturers.map(l => `<option value="${l.userID}" ${o && o.lectUserID === l.userID ? 'selected' : ''}>${esc(l.name)} (${esc(l.lectNo)})</option>`).join('')
+      + (o && o.lectUserID !== null && !o.lecturerActive ? `<option value="-1" selected disabled>${esc(o.lecturer)} (disabled — choose another)</option>` : '');
+    const el = openModal({
+      title: o ? `Edit offering — ${o.code} ${o.group} (${o.semester})` : 'New offering',
+      body: `<div class="field"><label for="ofSub">Subject</label><select class="select-input" id="ofSub" style="width:100%;" ${o ? 'disabled' : ''}>${subjects.map(s => `<option value="${s.subID}" ${o && o.subID === s.subID ? 'selected' : ''}>${esc(s.code)} — ${esc(s.name)}</option>`).join('')}</select>
+               ${o ? '<div class="preview-note">The subject of an offering cannot change. Create a new offering instead.</div>' : ''}</div>
+             <div class="field"><label for="ofSem">Semester</label><input class="text-input" id="ofSem" maxlength="20" placeholder="2026/2027-1" value="${o ? esc(o.semester) : ''}"></div>
+             <div class="field"><label for="ofGroup">Class group</label><input class="text-input" id="ofGroup" maxlength="20" placeholder="CS2405A" value="${o ? esc(o.group) : ''}"></div>
+             <div class="field"><label for="ofLect">Lecturer</label><select class="select-input" id="ofLect" style="width:100%;">${lectOpts}</select></div>
+             <div id="ofMsg"></div>`,
+      buttons: [{ id: 'ofCancel', label: 'Cancel', onClick: closeModal }, { id: 'ofSave', label: o ? 'Save' : 'Create offering', cls: 'btn-primary', onClick: save }],
+    });
+    async function save() {
+      const say = m => { el.querySelector('#ofMsg').innerHTML = `<div class="preview-error">${esc(m)}</div>`; };
+      const lv = el.querySelector('#ofLect').value;
+      const body = { subID: Number(el.querySelector('#ofSub').value), semester: el.querySelector('#ofSem').value.trim(),
+                     group: el.querySelector('#ofGroup').value.trim(), lectUserID: lv === '' ? null : Number(lv) };
+      if (!body.semester) return say('Enter the semester.');
+      if (!body.group) return say('Enter the class group.');
+      if (body.lectUserID === -1) return say('That lecturer is disabled. Choose another lecturer or none.');
+      el.querySelector('#ofSave').disabled = true;
+      try {
+        await api(o ? 'PATCH' : 'POST', o ? `/admin/api/offerings/${o.offerID}` : '/admin/api/offerings', body);
+        closeModal(); await Promise.all([loadOfferings(), refreshSubjects(), loadUsers()]);
+        toast(o ? 'Offering saved.' : 'Offering created.');
+      } catch (err) { el.querySelector('#ofSave').disabled = false; say(err.message); }
+    }
+  }
+
+  async function refreshSubjects() {
+    await loadSubjects();
+    const keep = modelSel.value;
+    modelSel.innerHTML = subjectOptions();
+    if (subjectById(keep)) modelSel.value = keep;
+    renderSubjects(); renderModel(); renderSlots();
+  }
+  async function openSubject(s) {
+    let slotLocks = {};
+    if (s) { try { (await api('GET', `/admin/api/subjects/${s.subID}/slots`)).slots.forEach(x => { slotLocks[x.slot] = x; }); } catch (err) { return toast(err.message, 'bad'); } }
+    const el = openModal({
+      title: s ? `Edit subject — ${s.code}` : 'New subject',
+      body: `<div class="field"><label for="sbCode">Subject code</label><input class="text-input" id="sbCode" maxlength="20" value="${s ? esc(s.code) : ''}"></div>
+             <div class="field"><label for="sbName">Subject name</label><input class="text-input" id="sbName" maxlength="150" value="${s ? esc(s.name) : ''}"></div>
+             <div class="field"><label for="sbSlots">Number of carry marks</label>
+               <select class="select-input" id="sbSlots" style="width:100%;" ${s && s.slotsLocked ? 'disabled' : ''}>${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${(s ? s.slots : 2) === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
+               ${s && s.slotsLocked ? `<div class="preview-note">Locked because ${esc(s.slotsLockReason)}. For a different structure, create a new subject.</div>` : ''}</div>
+             <div class="field"><label for="sbAssess">Assessment</label>
+               <select class="select-input" id="sbAssess" style="width:100%;">
+                 <option value="E" ${!s || s.assessType !== 'C' ? 'selected' : ''}>Final exam + coursework</option>
+                 <option value="C" ${s && s.assessType === 'C' ? 'selected' : ''}>Coursework only (no final exam)</option></select>
+               <div class="preview-note">Coursework only: predictions stop once every carry mark is in, because the marks already settle the result.</div></div>
+             <div class="field"><label>Maximum score of each carry mark</label><div id="sbMax" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
+               <div class="preview-note">Lecturers enter marks out of these. A slot that already has marks keeps its maximum.</div></div>
+             <div id="sbMsg"></div>`,
+      buttons: [{ id: 'sbCancel', label: 'Cancel', onClick: closeModal }, { id: 'sbSave', label: s ? 'Save' : 'Create subject', cls: 'btn-primary', onClick: save }],
+    });
+    const drawMax = () => {
+      const n = Number(el.querySelector('#sbSlots').value), cur = [...el.querySelectorAll('#sbMax input')].map(i => i.value);
+      el.querySelector('#sbMax').innerHTML = Array.from({ length: n }, (_, i) => {
+        const lock = slotLocks[i + 1], v = cur[i] !== undefined ? cur[i] : (s && s.max[i] !== undefined ? s.max[i] : 20);
+        return `<label class="inline-field">CM${i + 1} <input class="cm-input" data-slot="${i + 1}" inputmode="decimal" value="${esc(v)}" ${lock && lock.locked ? 'disabled title="Locked: marks already entered"' : ''}></label>`;
+      }).join('');
+    };
+    el.querySelector('#sbSlots').addEventListener('change', drawMax); drawMax();
+    async function save() {
+      const say = m => { el.querySelector('#sbMsg').innerHTML = `<div class="preview-error">${esc(m)}</div>`; };
+      const body = { code: el.querySelector('#sbCode').value.trim(), name: el.querySelector('#sbName').value.trim(),
+                     numSlots: Number(el.querySelector('#sbSlots').value), assessType: el.querySelector('#sbAssess').value,
+                     slotMax: [...el.querySelectorAll('#sbMax input')].map(i => Number(i.value.trim())) };
+      if (!body.code) return say('Enter a subject code.');
+      if (!body.name) return say('Enter a subject name.');
+      const bad = body.slotMax.findIndex(v => !Number.isFinite(v) || v <= 0 || v > 100);
+      if (bad >= 0) return say(`CM${bad + 1} maximum must be above 0 and at most 100.`);
+      el.querySelector('#sbSave').disabled = true;
+      try {
+        await api(s ? 'PATCH' : 'POST', s ? `/admin/api/subjects/${s.subID}` : '/admin/api/subjects', body);
+        closeModal(); await refreshSubjects(); toast(s ? `${body.code.toUpperCase()} saved.` : `${body.code.toUpperCase()} created.`);
+      } catch (err) { el.querySelector('#sbSave').disabled = false; say(err.message); }
+    }
+  }
+  const subjectOptions = () => subjects.map(s => `<option value="${s.subID}">${esc(s.code)} — ${esc(s.name)}</option>`).join('');
+  const subjectById = id => subjects.find(s => String(s.subID) === String(id));
+
+  function openDatasetUpload() {
+    if (!subjects.length) return toast('Create a subject first.', 'bad');
+    let file = null, text = '';
+    const el = openModal({
+      title: 'Upload training dataset',
+      body: `<div class="field"><label>Subject</label><select class="select-input" id="dsSub" style="width:100%;">${subjectOptions()}</select></div>
+             <div class="field"><label>Each carry mark in this file is out of</label><div id="dsMax" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
+               <label class="inline-field" style="margin-top:8px;"><input type="checkbox" id="dsSaveMax"> Also save these as this subject's carry-mark slot maximums (slots that already have marks keep theirs)</label></div>
+             <div class="field"><label>CSV file</label><input type="file" id="dsFile" class="file-input" accept=".csv,text/csv"></div>
+             <div class="preview-note">Columns: cm1 and finalMark required; cm2–cm5, absences, studyTime, pastFailures, engagement optional. Carry marks are checked against the maximums above and stored rescaled to 0–20; finalMark must be 0–20. No names or student numbers.</div>
+             <div id="dsPreview"></div>`,
+      buttons: [{ id: 'dsCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'dsCommit', label: 'Add dataset', cls: 'btn-primary', disabled: true, onClick: commit }],
+    });
+    const sub = () => el.querySelector('#dsSub').value, prev = el.querySelector('#dsPreview'), btn = el.querySelector('#dsCommit');
+    // Per-slot maximum for THIS file, prefilled with the subject's own slot maximums.
+    const maxes = () => [...el.querySelectorAll('#dsMax input')].map(i => i.value.trim());
+    async function loadMaxes() {
+      const box = el.querySelector('#dsMax'); box.innerHTML = '';
+      try {
+        const r = await api('GET', `/admin/api/subjects/${sub()}/slots`);
+        box.innerHTML = r.slots.map(x => `<label class="inline-field">CM${x.slot} <input class="cm-input" data-slot="${x.slot}" inputmode="decimal" value="${x.max}" aria-label="CM${x.slot} out of"></label>`).join('');
+      } catch (err) { box.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; }
+    }
+    el.querySelector('#dsMax').addEventListener('change', refresh);
+    const show = r => {
+      btn.disabled = !!r.error || !r.good;
+      prev.innerHTML = r.error ? `<div class="preview-error">${esc(r.error)}</div>`
+        : statPills([{ label: 'Records', value: r.good, tone: 'new' }, { label: 'Rejected', value: r.bad, tone: r.bad ? 'bad' : '' }]) + rejectList(r.reasons);
+    };
+    async function refresh() {
+      if (!file) return;
+      try { show(await api('POST', '/admin/api/datasets', { subID: sub(), fileName: file.name, text, slotMax: maxes(), commit: false })); }
+      catch (err) { show({ error: err.message }); }
+    }
+    async function commit() {
+      btn.disabled = true;
+      try {
+        const r = await api('POST', '/admin/api/datasets', { subID: sub(), fileName: file.name, text, slotMax: maxes(), saveAsSubjectMax: el.querySelector('#dsSaveMax').checked, commit: true });
+        if (r.error) return show(r);
+        closeModal(); await loadDatasets(); renderModel(); renderSlots();
+        const extra = (r.slotsSaved.length ? ` Slot maximums saved for ${r.slotsSaved.join(', ')}.` : '')
+          + (r.slotsSkipped.length ? ` Not changed: ${r.slotsSkipped.join(', ')}.` : '');
+        toast(`Dataset added to ${subjectById(sub()).code} with ${r.good} records.${extra}`, r.slotsSkipped.length ? 'bad' : undefined);
+      } catch (err) { toast(err.message, 'bad'); btn.disabled = false; }
+    }
+    el.querySelector('#dsFile').addEventListener('change', async e => {
+      file = e.target.files[0]; if (!file) return;
+      try { text = await readFileText(file, 5 * 1048576); } catch (err) { file = null; prev.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; return; }
+      refresh();
+    });
+    el.querySelector('#dsSub').addEventListener('change', async () => { await loadMaxes(); refresh(); });
+    loadMaxes();
+  }
+
+  async function openHarvest() {
+    try { await loadSubjects(); } catch (err) { return toast(err.message, 'bad'); }
+    if (!subjects.length) return toast('Create a subject first.', 'bad');
+    const el = openModal({
+      title: 'Harvest completed enrollments',
+      body: `<div class="field"><label>Subject</label><select class="select-input" id="hvSub" style="width:100%;">${subjectOptions()}</select></div>
+             <div id="hvInfo"></div>
+             <div class="preview-note">Copies only enrollments that have a final mark and have not been harvested yet, as de-identified records.</div>`,
+      buttons: [{ id: 'hvCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'hvOk', label: 'Harvest', cls: 'btn-primary', onClick: commit }],
+    });
+    const sub = () => subjectById(el.querySelector('#hvSub').value);
+    function refresh() {
+      const n = sub().readyToHarvest;
+      el.querySelector('#hvInfo').innerHTML = statPills([{ label: 'Ready to harvest', value: n, tone: n ? 'new' : '' }]);
+      el.querySelector('#hvOk').disabled = !n;
+    }
+    async function commit() {
+      const s = sub(); el.querySelector('#hvOk').disabled = true;
+      try {
+        const r = await api('POST', `/admin/api/subjects/${s.subID}/harvest`);
+        closeModal(); await Promise.all([loadDatasets(), loadSubjects()]); renderModel();
+        toast(r.harvested ? `Harvested ${r.harvested} records into a new ${s.code} dataset.` : r.message, r.harvested ? undefined : 'bad');
+      } catch (err) { toast(err.message, 'bad'); el.querySelector('#hvOk').disabled = false; }
+    }
+    el.querySelector('#hvSub').addEventListener('change', refresh); refresh();
+  }
+
+  document.getElementById('usersBody').addEventListener('click', e => {
+    const b = e.target.closest('button[data-id]'); if (b) toggleActive(Number(b.dataset.id));
+  });
+
+  /* ---- models: per subject, per checkpoint, from model_evaluation. Checkpoints the training data
+     never populated show "No data" instead of a number. ---- */
+  const modelSel = document.getElementById('modelSubject');
+  const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
+  async function renderModel() {
+    const s = subjectById(modelSel.value), xgbBody = document.getElementById('xgbBody'), rfBody = document.getElementById('rfBody');
+    const meta = document.getElementById('modelMeta'), line = document.getElementById('activeModelLine'), btn = document.getElementById('retrainBtn');
+    if (!s) { meta.textContent = 'No subjects yet.'; xgbBody.innerHTML = rfBody.innerHTML = ''; btn.disabled = true; return; }
+    let m;
+    try { m = await api('GET', `/admin/api/subjects/${s.subID}/models`); } catch (err) { return toast(err.message, 'bad'); }
+    btn.disabled = !m.hasDatasets;
+    btn.textContent = m.active ? 'Retrain Model' : 'Train Model';
+    if (!m.active) {
+      meta.textContent = `${s.code} · ${m.hasDatasets ? 'No model trained yet' : 'Upload or harvest a dataset, then train'}`;
+      line.innerHTML = 'XGBoost <span class="badge badge-scheduled" style="margin-left:6px;">Not trained</span>';
+      xgbBody.innerHTML = '<tr><td colspan="4" class="cell-muted">No model yet. Predictions are unavailable for this subject.</td></tr>';
+      rfBody.innerHTML = '<tr><td colspan="4" class="cell-muted">No baseline yet.</td></tr>';
+      return;
+    }
+    const a = m.active;
+    meta.textContent = `${s.code} · Version ${a.version} · Last trained ${fmtDateTime(a.trainedAt)} · Dataset: ${m.datasets.join(', ') || '—'}`;
+    line.innerHTML = 'XGBoost <span class="badge badge-excellent" style="margin-left:6px;">Active</span>';
+    xgbBody.innerHTML = Array.from({ length: m.numSlots }, (_, i) => {
+      const k = i + 1, r = a.checkpoints['CM' + k], last = k === m.numSlots;
+      const marks = k === 1 ? 'CM1' : 'CM1–CM' + k;
+      return `<tr><td class="cell-name">Checkpoint ${k}${last ? ' <span class="badge badge-good" style="margin-left:6px;">All slots</span>' : ''}</td>
+        <td class="cell-muted">${marks}</td>
+        ${r ? `<td class="cell-muted">${pct(r.accuracy)}</td><td class="cell-muted">${pct(r.macro_f1)}</td>`
+            : last && s.assessType === 'C'
+              ? '<td class="cell-muted" colspan="2">Not evaluated — coursework only: once every carry mark is in, the result is known, so predictions stop here</td>'
+              : '<td class="cell-muted" colspan="2">No data — the training data has no CM' + k + '; predictions at this checkpoint are refused</td>'}</tr>`;
+    }).join('');
+    const b = m.baseline, bk = b && Object.keys(b.checkpoints)[0], br = bk && b.checkpoints[bk];
+    rfBody.innerHTML = br ? `<tr><td class="cell-name">Random Forest <span class="cell-muted">(complete records, ${bk}, n=${br.n_rows})</span></td><td class="cell-muted">${pct(br.accuracy)}</td><td class="cell-muted">${pct(br.macro_f1)}</td><td><span class="badge badge-scheduled">Baseline</span></td></tr>`
+      : s.assessType === 'C'
+        ? '<tr><td colspan="4" class="cell-muted">No baseline: coursework-only subjects skip the Random Forest, because with every carry mark in the result is already known.</td></tr>'
+        : '<tr><td colspan="4" class="cell-muted">No baseline for this version.</td></tr>';
+  }
+  /* ---- carry-mark slot maxima (subject_slot; no row = 20). Locked slots cannot change. ---- */
+  async function renderSlots() {
+    const s = subjectById(modelSel.value), body = document.getElementById('slotsBody'), btn = document.getElementById('saveSlots');
+    document.getElementById('slotsMsg').innerHTML = '';
+    if (!s) { body.innerHTML = ''; btn.disabled = true; return; }
+    let r;
+    try { r = await api('GET', `/admin/api/subjects/${s.subID}/slots`); } catch (err) { return toast(err.message, 'bad'); }
+    body.innerHTML = r.slots.map(x => `<tr><td class="cell-name">CM${x.slot}</td>
+      <td><input class="cm-input" data-slot="${x.slot}" inputmode="decimal" value="${x.max}" aria-label="CM${x.slot} maximum" ${x.locked ? 'disabled title="Locked: carry marks already entered"' : ''}></td>
+      <td class="cell-muted">${x.marks}${x.locked ? ' · locked' : ''}</td></tr>`).join('');
+    btn.disabled = r.slots.every(x => x.locked);
+  }
+  document.getElementById('saveSlots').addEventListener('click', async () => {
+    const s = subjectById(modelSel.value); if (!s) return;
+    const msg = document.getElementById('slotsMsg'), vals = [...document.querySelectorAll('#slotsBody input')].map(i => i.value.trim());
+    const bad = vals.findIndex(v => { const n = Number(v); return v === '' || !Number.isFinite(n) || n <= 0 || n > 100 || Math.round(n * 100) !== n * 100; });
+    if (bad >= 0) { msg.innerHTML = `<div class="preview-error">CM${bad + 1} maximum must be above 0 and at most 100.</div>`; return; }
+    try {
+      const r = await api('PUT', `/admin/api/subjects/${s.subID}/slots`, { max: vals.map(Number) });
+      toast(r.changed ? `Saved ${r.changed} slot maximum${r.changed === 1 ? '' : 's'} for ${s.code}.` : 'No changes to save.');
+      renderSlots();
+    } catch (err) { msg.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; }
+  });
+  modelSel.addEventListener('change', () => { renderModel(); renderSlots(); });
+  document.getElementById('retrainBtn').addEventListener('click', () => {
+    const s = subjectById(modelSel.value); if (!s) return;
+    openModal({ title: 'Retrain model', body: `<p>Train a new ${esc(s.code)} XGBoost model${s.assessType === 'C' ? ' (coursework only, so no Random Forest baseline)' : ' (and its Random Forest baseline)'} on all of this subject's datasets? Existing predictions are kept; new predictions use the new model.</p>`,
+      buttons: [{ id: 'rtCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'rtOk', label: 'Retrain', cls: 'btn-primary', onClick: async () => {
+                  const ok = document.getElementById('rtOk'); ok.disabled = true; ok.textContent = 'Training…';
+                  try { const r = await api('POST', `/admin/api/subjects/${s.subID}/train`); closeModal(); toast(`${s.code} model version ${r.version} trained and active.`); renderModel(); }
+                  catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
+  });
+
+  /* ---- system settings: configuration only, kept in the browser for now (no backing entity) ---- */
+  const CFG_KEY = 'emse-config';
+  const cfgEls = [...document.querySelectorAll('#view-settings [data-key]')];
+  let cfg = {};
+  try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) { cfg = {}; }
+  cfgEls.forEach(el => {
+    const v = cfg[el.dataset.key]; if (v === undefined) return;
+    if (el.classList.contains('toggle')) el.classList.toggle('on', !!v); else el.value = v;
+  });
+  document.getElementById('saveSettings').addEventListener('click', () => {
+    const next = {};
+    cfgEls.forEach(el => { next[el.dataset.key] = el.classList.contains('toggle') ? el.classList.contains('on') : el.value; });
+    try { localStorage.setItem(CFG_KEY, JSON.stringify(next)); } catch (e) { return toast('Could not save settings in this browser.', 'bad'); }
+    toast('Settings saved in this browser.');
+  });
+
+  (async () => {
+    try {
+      const me = await loadSession();
+      initProfile('profileMount', { name: me.name, email: me.email, roleLabel: me.roleLabel, noLabel: '', no: '' });
+      await Promise.all([loadOverview(), loadUsers(), loadDatasets(), loadSubjects()]);
+      modelSel.innerHTML = subjectOptions(); renderSubjects(); loadOfferings().catch(err => toast(err.message, 'bad'));
+      renderModel(); renderSlots();
+    } catch (err) { toast(err.message, 'bad'); }
+  })();
+</script>
+
+</body>
+</html>
