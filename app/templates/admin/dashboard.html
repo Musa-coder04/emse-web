@@ -620,10 +620,10 @@
     if (!subjects.length) return toast('Create a subject first.', 'bad');
     let file = null, text = '';
     const el = openModal({
-      title: 'Upload training dataset',
+      title: 'Upload training dataset', wide: true,
       body: `<div class="field"><label>Subject</label><select class="select-input" id="dsSub" style="width:100%;">${subjectOptions()}</select></div>
              <div class="field"><label>Each carry mark in this file is out of</label><div id="dsMax" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
-               <label class="inline-field" style="margin-top:8px;"><input type="checkbox" id="dsSaveMax"> Also save these as this subject's carry-mark slot maximums (slots that already have marks keep theirs)</label></div>
+               <label class="inline-field check-line" style="margin-top:10px;"><input type="checkbox" id="dsSaveMax">Also save these as this subject's carry-mark slot maximums (slots that already have marks keep theirs)</label></div>
              <div class="field"><label>CSV file</label><input type="file" id="dsFile" class="file-input" accept=".csv,text/csv"></div>
              <div class="preview-note">Columns: cm1 and finalMark required; cm2–cm5, absences, studyTime, pastFailures, engagement optional. Carry marks are checked against the maximums above and stored rescaled to 0–20; finalMark must be 0–20. No names or student numbers.</div>
              <div id="dsPreview"></div>`,

@@ -146,11 +146,12 @@ function rejectList(reasons) {
 }
 
 // buttons: [{ id, label, cls, disabled, onClick }]
-function openModal({ title, body, buttons }) {
+// wide: true gives a 680px popup instead of 520px, for forms with long lines.
+function openModal({ title, body, buttons, wide }) {
   closeModal();
   const el = document.createElement('div');
   el.className = 'modal-backdrop'; el.id = 'appModal';
-  el.innerHTML = `<div class="modal card" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+  el.innerHTML = `<div class="modal card${wide ? ' modal-wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <div class="modal-head"><div class="card-title">${esc(title)}</div><button class="icon-btn" data-close aria-label="Close">&times;</button></div>
     <div class="modal-body">${body}</div>
     <div class="modal-foot">${(buttons || []).map(b => `<button class="btn ${b.cls || ''}" id="${b.id}" ${b.disabled ? 'disabled' : ''}>${esc(b.label)}</button>`).join('')}</div>

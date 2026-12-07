@@ -978,12 +978,32 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 
 /* ---------- MODAL, TOAST, UPLOAD PREVIEW ---------- */
 .modal-backdrop { position: fixed; inset: 0; z-index: 200; background: var(--scrim-heavy); display: flex; align-items: center; justify-content: center; padding: 20px; }
-.modal { width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; padding: 22px; }
-.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-.modal-body { font-size: 13px; color: var(--text-secondary); }
+/* Only the body scrolls, and only when its content is taller than the space left: the title and the
+   buttons stay put, and the card's corner brackets (1px outside the card) never cause a scrollbar.
+   The body's 4px padding (cancelled by the negative margin) keeps input focus rings from being clipped. */
+.modal { width: 100%; max-width: 520px; max-height: 90vh; display: flex; flex-direction: column; padding: 22px; }
+.modal-wide { max-width: 680px; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex: none; }
+.modal-body { font-size: 13px; color: var(--text-secondary); overflow-y: auto; overflow-x: hidden; min-height: 0; margin: -4px; padding: 4px; }
 .modal-body .field { margin-bottom: 14px; }
-.modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
-.file-input { width: 100%; font-size: 12.5px; color: var(--text-secondary); }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex: none; }
+.file-input { width: 100%; font-size: 12.5px; color: var(--text-secondary); cursor: pointer; }
+.field input.file-input { padding: 6px; }
+/* "Choose File" button in the theme's colours (both themes come from the CSS variables). */
+.file-input::file-selector-button {
+  font-family: var(--font-ui); font-size: 12.5px; font-weight: 600;
+  padding: 7px 14px; margin-right: 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--accent-blue); background: var(--accent-blue-glow); color: var(--accent-blue);
+  transition: background 0.15s, color 0.15s;
+}
+.file-input:hover::file-selector-button { background: var(--accent-blue); color: white; }
+.file-input:focus-visible { outline: none; border-color: var(--accent-blue); box-shadow: 0 0 0 3px var(--accent-blue-glow); }
+/* A checkbox in a form row: its own size, not the text-box padding and width that .field input sets. */
+.field input[type="checkbox"], .inline-field input[type="checkbox"] {
+  width: 15px; height: 15px; padding: 0; margin: 0; flex: none; accent-color: var(--accent-blue); cursor: pointer;
+}
+/* Checkbox + text on one line (.field label would otherwise make it a block). */
+.field label.check-line { display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 0; }
 .btn-compact { padding: 5px 10px; font-size: 12px; }
 .btn-warn { border-color: var(--tier-at-risk); color: var(--tier-at-risk); }
 .btn-warn:hover:not(:disabled) { background: var(--tier-at-risk-bg); }
