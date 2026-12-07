@@ -32,6 +32,16 @@ One login page; the server sends each user to their dashboard by role.
 - **Lecturer:** claims or releases classes, enters carry marks, final marks and withdrawals (by hand or by CSV upload), runs predictions, exports reports, closes classes.
 - **Student:** sees their own subjects, marks and predicted or actual tier.
 
+## Data use & ethics
+
+EMSE handles personal data about students (names, student numbers, marks, absences and study habits), so:
+
+- **Predictions are an early-warning aid, not grades.** They prompt a lecturer to check in with a student; they never decide a result.
+- **Each role sees only what it needs.** Students see only their own records; lecturers see only the classes they teach; training datasets are de-identified (no names, numbers or emails).
+- **Every prediction is explained** (SHAP), so a student or lecturer can see why a tier was given.
+- **Actions are audited** (logins, uploads, predictions, report exports).
+- **Consent is not recorded yet.** In this prototype, the forms that take personal data (lecturer CSV upload, admin account import, admin dataset upload) show a notice, but the system does not store who agreed to what. A full version would add a consent step for students at first login, an authorisation confirmation on uploads, and a "pending consent" state for imported accounts, each saved with who agreed and when.
+
 ## Project layout
 
 ```

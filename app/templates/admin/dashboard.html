@@ -414,6 +414,7 @@
       title: 'Import accounts (CSV)',
       body: `<div class="field"><label>CSV file</label><input type="file" id="impFile" class="file-input" accept=".csv,text/csv"></div>
              <div class="preview-note">Columns: email, fullName, role (S or L), studNo (students) or lectNo (lecturers). Rows whose email, studNo or lectNo <strong>already exist are rejected</strong>. New users <strong>must change their password at first login</strong>.</div>
+             <div class="data-notice" role="note"><strong>Only import people who have agreed to have an EMSE account</strong> and know what it holds (name, email, student or staff number, marks). Prototype note: consent is not recorded in the system yet.</div>
              <div id="impPreview"></div>`,
       buttons: [{ id: 'impCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'impCommit', label: 'Create accounts', cls: 'btn-primary', disabled: true, onClick: commit }],
@@ -626,6 +627,7 @@
                <label class="inline-field check-line" style="margin-top:10px;"><input type="checkbox" id="dsSaveMax">Also save these as this subject's carry-mark slot maximums (slots that already have marks keep theirs)</label></div>
              <div class="field"><label>CSV file</label><input type="file" id="dsFile" class="file-input" accept=".csv,text/csv"></div>
              <div class="preview-note">Columns: <strong>cm1 and finalMark required</strong>; cm2–cm5, absences, studyTime, pastFailures, engagement optional. Carry marks are checked against the maximums above and stored rescaled to 0–20; <strong>finalMark must be 0–20. No names or student numbers.</strong></div>
+             <div class="data-notice" role="note"><strong>Training data must be de-identified</strong> and used only to train EMSE's models. Check the file has no names, numbers or emails before uploading.</div>
              <div id="dsPreview"></div>`,
       buttons: [{ id: 'dsCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'dsCommit', label: 'Add dataset', cls: 'btn-primary', disabled: true, onClick: commit }],

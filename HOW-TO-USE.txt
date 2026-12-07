@@ -75,6 +75,10 @@ Do these once, in order. Skip any step you have already done.
      them, or rebuild without demo data and create a real admin.
    - If Windows ever pops up "Allow Python through the firewall", tick
      Private only, never Public.
+   - The prototype holds personal data about students. Only add people
+     who have agreed to take part, and only upload student records you
+     are allowed to handle. The prototype does not record consent yet
+     (see "Data use & ethics" in README.md).
 
 
 ---------------------------------------------------------------------------
