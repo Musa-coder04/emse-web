@@ -206,7 +206,7 @@
             <tbody id="subjectsBody"></tbody>
           </table>
         </div>
-        <div class="preview-note">The number of carry marks is locked once marks are entered or a model is trained. To change the structure after that, create a new subject. Only a subject with no offerings, datasets or models can be deleted.</div>
+        <div class="preview-note">The number of carry marks is <strong>locked once marks are entered or a model is trained</strong>. To change the structure after that, create a new subject. <strong>Only a subject with no offerings, datasets or models can be deleted.</strong></div>
       </div>
 
       <div class="card" style="margin-top:18px;">
@@ -218,7 +218,7 @@
             <tbody id="offeringsBody"></tbody>
           </table>
         </div>
-        <div class="preview-note">Reassign the lecturer at any time; the class keeps its marks and predictions. A lecturer can release a class only while it has no students. Only a class with no students can be deleted.</div>
+        <div class="preview-note">Reassign the lecturer at any time; the class keeps its marks and predictions. A lecturer can release a class <strong>only while it has no students</strong>. <strong>Only a class with no students can be deleted.</strong></div>
       </div>
     </div>
 
@@ -413,7 +413,7 @@
     const el = openModal({
       title: 'Import accounts (CSV)',
       body: `<div class="field"><label>CSV file</label><input type="file" id="impFile" class="file-input" accept=".csv,text/csv"></div>
-             <div class="preview-note">Columns: email, fullName, role (S or L), studNo (students) or lectNo (lecturers). Rows whose email, studNo or lectNo already exist are rejected. New users must change their password at first login.</div>
+             <div class="preview-note">Columns: email, fullName, role (S or L), studNo (students) or lectNo (lecturers). Rows whose email, studNo or lectNo <strong>already exist are rejected</strong>. New users <strong>must change their password at first login</strong>.</div>
              <div id="impPreview"></div>`,
       buttons: [{ id: 'impCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'impCommit', label: 'Create accounts', cls: 'btn-primary', disabled: true, onClick: commit }],
@@ -538,7 +538,7 @@
     const el = openModal({
       title: o ? `Edit offering — ${o.code} ${o.group} (${o.semester})` : 'New offering',
       body: `<div class="field"><label for="ofSub">Subject</label><select class="select-input" id="ofSub" style="width:100%;" ${o ? 'disabled' : ''}>${subjects.map(s => `<option value="${s.subID}" ${o && o.subID === s.subID ? 'selected' : ''}>${esc(s.code)} — ${esc(s.name)}</option>`).join('')}</select>
-               ${o ? '<div class="preview-note">The subject of an offering cannot change. Create a new offering instead.</div>' : ''}</div>
+               ${o ? '<div class="preview-note"><strong>The subject of an offering cannot change.</strong> Create a new offering instead.</div>' : ''}</div>
              <div class="field"><label for="ofSem">Semester</label><input class="text-input" id="ofSem" maxlength="20" placeholder="2026/2027-1" value="${o ? esc(o.semester) : ''}"></div>
              <div class="field"><label for="ofGroup">Class group</label><input class="text-input" id="ofGroup" maxlength="20" placeholder="CS2405A" value="${o ? esc(o.group) : ''}"></div>
              <div class="field"><label for="ofLect">Lecturer</label><select class="select-input" id="ofLect" style="width:100%;">${lectOpts}</select></div>
@@ -583,9 +583,9 @@
                <select class="select-input" id="sbAssess" style="width:100%;">
                  <option value="E" ${!s || s.assessType !== 'C' ? 'selected' : ''}>Final exam + coursework</option>
                  <option value="C" ${s && s.assessType === 'C' ? 'selected' : ''}>Coursework only (no final exam)</option></select>
-               <div class="preview-note">Coursework only: predictions stop once every carry mark is in, because the marks already settle the result.</div></div>
+               <div class="preview-note">Coursework only: <strong>predictions stop once every carry mark is in</strong>, because the marks already settle the result.</div></div>
              <div class="field"><label>Maximum score of each carry mark</label><div id="sbMax" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
-               <div class="preview-note">Lecturers enter marks out of these. A slot that already has marks keeps its maximum.</div></div>
+               <div class="preview-note">Lecturers enter marks out of these. <strong>A slot that already has marks keeps its maximum.</strong></div></div>
              <div id="sbMsg"></div>`,
       buttons: [{ id: 'sbCancel', label: 'Cancel', onClick: closeModal }, { id: 'sbSave', label: s ? 'Save' : 'Create subject', cls: 'btn-primary', onClick: save }],
     });
@@ -625,7 +625,7 @@
              <div class="field"><label>Each carry mark in this file is out of</label><div id="dsMax" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
                <label class="inline-field check-line" style="margin-top:10px;"><input type="checkbox" id="dsSaveMax">Also save these as this subject's carry-mark slot maximums (slots that already have marks keep theirs)</label></div>
              <div class="field"><label>CSV file</label><input type="file" id="dsFile" class="file-input" accept=".csv,text/csv"></div>
-             <div class="preview-note">Columns: cm1 and finalMark required; cm2–cm5, absences, studyTime, pastFailures, engagement optional. Carry marks are checked against the maximums above and stored rescaled to 0–20; finalMark must be 0–20. No names or student numbers.</div>
+             <div class="preview-note">Columns: <strong>cm1 and finalMark required</strong>; cm2–cm5, absences, studyTime, pastFailures, engagement optional. Carry marks are checked against the maximums above and stored rescaled to 0–20; <strong>finalMark must be 0–20. No names or student numbers.</strong></div>
              <div id="dsPreview"></div>`,
       buttons: [{ id: 'dsCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'dsCommit', label: 'Add dataset', cls: 'btn-primary', disabled: true, onClick: commit }],
@@ -678,7 +678,7 @@
       title: 'Harvest completed enrollments',
       body: `<div class="field"><label>Subject</label><select class="select-input" id="hvSub" style="width:100%;">${subjectOptions()}</select></div>
              <div id="hvInfo"></div>
-             <div class="preview-note">Copies only enrollments that have a final mark and have not been harvested yet, as de-identified records.</div>`,
+             <div class="preview-note">Copies only enrollments that <strong>have a final mark and have not been harvested yet</strong>, as de-identified records.</div>`,
       buttons: [{ id: 'hvCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'hvOk', label: 'Harvest', cls: 'btn-primary', onClick: commit }],
     });
@@ -732,13 +732,13 @@
         <td class="cell-muted">${marks}</td>
         ${r ? `<td class="cell-muted">${pct(r.accuracy)}</td><td class="cell-muted">${pct(r.macro_f1)}</td>`
             : last && s.assessType === 'C'
-              ? '<td class="cell-muted" colspan="2">Not evaluated — coursework only: once every carry mark is in, the result is known, so predictions stop here</td>'
-              : '<td class="cell-muted" colspan="2">No data — the training data has no CM' + k + '; predictions at this checkpoint are refused</td>'}</tr>`;
+              ? '<td class="cell-muted" colspan="2"><strong>Not evaluated</strong> — coursework only: once every carry mark is in, the result is known, so predictions stop here</td>'
+              : '<td class="cell-muted" colspan="2"><strong>No data</strong> — the training data has no CM' + k + '; <strong>predictions at this checkpoint are refused</strong></td>'}</tr>`;
     }).join('');
     const b = m.baseline, bk = b && Object.keys(b.checkpoints)[0], br = bk && b.checkpoints[bk];
     rfBody.innerHTML = br ? `<tr><td class="cell-name">Random Forest <span class="cell-muted">(complete records, ${bk}, n=${br.n_rows})</span></td><td class="cell-muted">${pct(br.accuracy)}</td><td class="cell-muted">${pct(br.macro_f1)}</td><td><span class="badge badge-scheduled">Baseline</span></td></tr>`
       : s.assessType === 'C'
-        ? '<tr><td colspan="4" class="cell-muted">No baseline: coursework-only subjects skip the Random Forest, because with every carry mark in the result is already known.</td></tr>'
+        ? '<tr><td colspan="4" class="cell-muted"><strong>No baseline:</strong> coursework-only subjects skip the Random Forest, because with every carry mark in the result is already known.</td></tr>'
         : '<tr><td colspan="4" class="cell-muted">No baseline for this version.</td></tr>';
   }
   /* ---- carry-mark slot maxima (subject_slot; no row = 20). Locked slots cannot change. ---- */

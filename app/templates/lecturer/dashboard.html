@@ -201,7 +201,7 @@
             </div>
           </div>
           <div id="classNote"></div>
-          <div class="preview-note" style="margin-top:10px;">Predictions use carry marks and behavioural factors to support early intervention; they are not final grades. Group-work marks reflect the group, not only the individual, so treat a tier as a prompt to check in with the student, not a verdict.</div>
+          <div class="preview-note" style="margin-top:10px;">Predictions use carry marks and behavioural factors to support early intervention; they are <strong>not final grades</strong>. Group-work marks reflect the group, not only the individual, so treat a tier as <strong>a prompt to check in with the student, not a verdict</strong>.</div>
 
           <div class="card" style="margin-top:18px;">
             <div class="card-header"><div><div class="card-title">Available classes</div><div class="card-title-sub">Classes an admin has opened without a lecturer. Claim the ones you teach. You can release a class again while it has no students; after that, ask an admin.</div></div></div>
@@ -808,7 +808,7 @@
     const code = currentClass, sub = SUBJECTS[code], rows = classData[code];
     const w = rows.filter(r => r.status === 'W').length;
     openModal({ title: 'Close class', body: `<p>Close ${esc(code)} (${esc(sub.semester)})? All ${rows.length} students are complete or withdrawn${w ? ` (${w} withdrawn)` : ''}.</p>
-        <p class="cell-muted">The class becomes read-only and moves to Past classes. Reports still work. Only an admin can reopen it.</p>`,
+        <p class="cell-muted">The class becomes <strong>read-only</strong> and moves to Past classes. Reports still work. <strong>Only an admin can reopen it.</strong></p>`,
       buttons: [{ id: 'ccCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'ccOk', label: 'Close class', cls: 'btn-primary', onClick: async () => {
                   try { await api('POST', `/lecturer/api/offerings/${sub.offerID}/close`); closeModal(); await loadAll(sub.offerID); toast(`${code} closed.`); }
