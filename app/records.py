@@ -113,9 +113,17 @@ def num(v):
     return None if v is None else float(v)
 
 
+def detect_delimiter(text: str) -> str:
+    """',' or ';', whichever appears more in the header line. Excel saves CSV with
+    ';' when Windows' list separator is ';'. Same rule as parseCSV in app.js."""
+    header = next((line for line in text.splitlines() if line.strip()), "")
+    return ";" if header.count(";") > header.count(",") else ","
+
+
 def parse_csv_text(text: str) -> tuple[list[str], list[list[str]]]:
     text = text.lstrip("﻿")
-    rows = [r for r in csv.reader(io.StringIO(text)) if any(c.strip() for c in r)]
+    rows = [r for r in csv.reader(io.StringIO(text), delimiter=detect_delimiter(text))
+            if any(c.strip() for c in r)]
     if not rows:
         return [], []
     return [h.strip() for h in rows[0]], rows[1:]

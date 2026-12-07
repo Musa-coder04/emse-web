@@ -86,8 +86,12 @@ function fmtDate(d) {
 const normKey = h => String(h).toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Minimal RFC-4180 parser: quotes, escaped quotes, CRLF, BOM. Skips blank lines.
+// Separator is ',' or ';', whichever appears more in the header line (Excel uses
+// ';' when Windows' list separator is ';'). Same rule as detect_delimiter in records.py.
 function parseCSV(text) {
   text = text.replace(/^\uFEFF/, '');
+  const head = text.split(/\r?\n/).find(l => l.trim() !== '') || '';
+  const sep = (head.split(';').length > head.split(',').length) ? ';' : ',';
   const rows = []; let row = [], cell = '', q = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -95,7 +99,7 @@ function parseCSV(text) {
       if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
       else cell += c;
     } else if (c === '"') q = true;
-    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === sep) { row.push(cell); cell = ''; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i++;
       row.push(cell); cell = ''; rows.push(row); row = [];
