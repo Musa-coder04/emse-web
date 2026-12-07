@@ -2,12 +2,33 @@ import os
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = APP_DIR.parent
+DEV_SECRET_KEY = "dev-only-change-me"
+
+
+def load_env_file(path: Path = PROJECT_DIR / ".env") -> None:
+    """Read KEY=VALUE lines from .env into os.environ. Variables already set in the
+    environment win, so rebuild.ps1 and one-off $env: overrides still work."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        os.environ.setdefault(key, value)
+
+
+load_env_file()
 
 
 class Config:
-    # Local only. Override with environment variables, e.g.
-    #   $env:EMSE_DATABASE_URL = "mysql+pymysql://emse:secret@localhost/emse"
-    SECRET_KEY = os.environ.get("EMSE_SECRET_KEY", "dev-only-change-me")
+    # Settings come from environment variables, or from .env in the project folder
+    # (see .env.example). The defaults below are for local development only.
+    SECRET_KEY = os.environ.get("EMSE_SECRET_KEY", DEV_SECRET_KEY)
     SQLALCHEMY_DATABASE_URI = os.environ.get(
         "EMSE_DATABASE_URL", "mysql+pymysql://root@localhost/emse?charset=utf8mb4")
     SQLALCHEMY_TRACK_MODIFICATIONS = False

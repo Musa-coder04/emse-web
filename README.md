@@ -70,7 +70,7 @@ wsgi.py              entry point
    pip install -r requirements.txt
    ```
 
-2. Start MySQL. The app connects to `mysql+pymysql://root@localhost/emse` by default (root, empty password).
+2. Start MySQL. Without a `.env` the app connects to `mysql+pymysql://root@localhost/emse` (root, empty password); `database\create-app-user.ps1` sets up a dedicated account and `.env` instead.
 
 3. Build the database and load the demo data. This **drops** the `emse` database and the saved model files, then trains the demo models:
 
@@ -86,7 +86,8 @@ wsgi.py              entry point
    python wsgi.py
    ```
 
-   Then open http://127.0.0.1:5000.
+   Then open http://127.0.0.1:5000. This is the development server; to host the prototype for
+   others (waitress, `.env`, autostart, firewall, backups) see [deploy/HOSTING.md](deploy/HOSTING.md).
 
 ## Demo accounts
 

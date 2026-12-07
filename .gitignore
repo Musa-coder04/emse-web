@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Trained model files (rebuilt by training / seed-demo; backed up separately)
+app/ml_models/artifacts/
+
+# Local databases and secrets
+*.db
+.env
+
+# Logs and backups written by the hosting scripts
+logs/
+backups/
