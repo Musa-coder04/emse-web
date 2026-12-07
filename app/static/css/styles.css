@@ -717,7 +717,9 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 
 .loading-container .skeleton-block { display: block; }
 .loading-container .real-content { display: none; }
-.loading-container.is-loaded .skeleton-block { display: none; }
+.loading-container .skeleton-block.report-cards { display: grid; }
+/* !important so a skeleton laid out as grid/flex still hides once loaded */
+.loading-container.is-loaded .skeleton-block { display: none !important; }
 .loading-container.is-loaded .real-content { display: block; }
 
 .skeleton {
@@ -1048,6 +1050,27 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 
 /* ---------- LECTURER REPORT CARDS + PRINT ---------- */
 .report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.report-card { display: flex; flex-direction: column; }
+.rp-bar { display: flex; height: 10px; border-radius: 100px; overflow: hidden; background: var(--border-subtle); margin: 16px 0 10px; gap: 2px; }
+.rp-seg { min-width: 4px; }
+.rp-at-risk { background: var(--tier-at-risk); }
+.rp-monitor { background: var(--tier-monitor); }
+.rp-on-track { background: var(--tier-on-track); }
+.rp-pending { background: var(--text-muted); opacity: 0.5; }
+.rp-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.rp-counts .badge b { margin-left: 5px; font-size: 12px; }
+.rp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+.rp-actions .btn { justify-content: center; }
+/* on-screen report preview: the same body as the PDF, shown as a white sheet */
+.modal:has(.report-preview) { max-width: min(1100px, 96vw); }
+.report-preview { overflow: auto; background: #fff; border-radius: var(--radius-md); padding: 18px; }
+.report-preview .print-report, .report-preview .print-report * { color: #111; }
+.report-preview h1 { font-size: 18px; margin: 0 0 2px; font-family: var(--font-display); }
+.report-preview .meta { font-size: 11px; margin-bottom: 12px; }
+.report-preview .tiers { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: 12px; font-weight: 600; }
+.report-preview table { width: 100%; border-collapse: collapse; font-size: 11px; white-space: nowrap; }
+.report-preview th, .report-preview td { border: 1px solid #bbb; padding: 4px 6px; text-align: left; }
+.report-preview th { background: #eee; }
 .print-only { display: none; }
 @media print {
   @page { size: A4 landscape; margin: 12mm; }

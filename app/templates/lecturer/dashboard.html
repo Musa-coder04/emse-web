@@ -286,10 +286,11 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="reportsLoading">
-        <div class="skeleton-block" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px;">
-          <div class="card skeleton skeleton-card" style="height:100px;"></div>
-          <div class="card skeleton skeleton-card" style="height:100px;"></div>
-          <div class="card skeleton skeleton-card" style="height:100px;"></div>
+        <div class="skeleton-block report-cards">
+          <div class="card skeleton skeleton-card" style="height:190px;"></div>
+          <div class="card skeleton skeleton-card" style="height:190px;"></div>
+          <div class="card skeleton skeleton-card" style="height:190px;"></div>
+          <div class="card skeleton skeleton-card" style="height:190px;"></div>
         </div>
         <div class="real-content">
           <div class="report-cards" id="reportCards"></div>
@@ -612,18 +613,50 @@
       const span = card.querySelector('.class-pick-meta span'); if (span) span.textContent = `${classData[code].length} students`;
     });
   }
+  function tierCounts(code) {
+    const tiers = { 'at-risk': 0, 'monitor': 0, 'on-track': 0, 'pending': 0 };
+    classData[code].forEach(r => { tiers[r.pred]++; });
+    return tiers;
+  }
   function renderReportCards() {
     document.getElementById('reportCards').innerHTML = Object.keys(SUBJECTS).map(code => {
-      const last = SUBJECTS[code].lastRun;
-      return `<div class="card"><div class="card-title" style="margin-bottom:6px;">${esc(code)} Summary</div>
-        <div class="card-title-sub" style="margin-bottom:16px;">${classData[code].length} students · ${last ? 'Last predicted ' + esc(last) : 'Not yet predicted'}</div>
-        <button class="btn btn-block" data-code="${esc(code)}" ${last ? '' : 'disabled'}>Export PDF</button></div>`;
+      const last = SUBJECTS[code].lastRun, n = classData[code].length, t = tierCounts(code);
+      /* inline preview: the tier split the report will show, as a bar and counts */
+      const bar = n ? ['at-risk', 'monitor', 'on-track', 'pending'].filter(k => t[k])
+        .map(k => `<span class="rp-seg rp-${k}" style="flex:${t[k]};" title="${badgeLabel[k]}: ${t[k]}"></span>`).join('') : '';
+      const counts = ['at-risk', 'monitor', 'on-track'].map(k => `<span class="badge badge-${k}">${badgeLabel[k]} <b>${t[k]}</b></span>`).join('')
+        + (t.pending ? `<span class="badge badge-scheduled">Not predicted <b>${t.pending}</b></span>` : '');
+      return `<div class="card report-card"><div class="card-title" style="margin-bottom:6px;">${esc(code)} Summary</div>
+        <div class="card-title-sub">${n} students · ${last ? 'Last predicted ' + esc(last) : 'Not yet predicted'}</div>
+        <div class="rp-bar" aria-hidden="true">${bar}</div>
+        <div class="rp-counts">${counts}</div>
+        <div class="rp-actions"><button class="btn" data-preview="${esc(code)}">Preview</button>
+        <button class="btn btn-primary" data-code="${esc(code)}" ${last ? '' : 'disabled'}>Export PDF</button></div></div>`;
     }).join('');
   }
-  document.getElementById('reportCards').addEventListener('click', e => { const b = e.target.closest('button[data-code]'); if (b) exportReport(b.dataset.code); });
+  document.getElementById('reportCards').addEventListener('click', e => {
+    const p = e.target.closest('button[data-preview]'); if (p) return previewReport(p.dataset.preview);
+    const b = e.target.closest('button[data-code]'); if (b) exportReport(b.dataset.code);
+  });
+  function previewReport(code) {
+    const last = SUBJECTS[code].lastRun;
+    openModal({
+      title: `${code} report preview`, wide: true,
+      body: `<div class="report-preview"><div class="print-report">${reportHTML(code)}</div></div>`,
+      buttons: [{ id: 'rpClose', label: 'Close', onClick: closeModal },
+                { id: 'rpExport', label: 'Export PDF', cls: 'btn-primary', disabled: !last, onClick: () => { closeModal(); exportReport(code); } }]
+    });
+  }
   function exportReport(code) {
-    const sub = SUBJECTS[code], rows = classData[code], tiers = { 'at-risk': 0, 'monitor': 0, 'on-track': 0, 'pending': 0 };
-    rows.forEach(r => { tiers[r.pred]++; });
+    const sub = SUBJECTS[code];
+    document.getElementById('printArea').innerHTML = `<div class="print-report">${reportHTML(code)}</div>`;
+    api('POST', `/lecturer/api/offerings/${sub.offerID}/report-exported`).catch(() => { /* audit only */ });
+    toast('Opening the print dialog. Choose "Save as PDF" as the destination.');
+    setTimeout(() => window.print(), 80);
+  }
+  /* the report body, shared by the on-screen preview and the printed PDF */
+  function reportHTML(code) {
+    const sub = SUBJECTS[code], rows = classData[code], tiers = tierCounts(code);
     const lecturer = document.querySelector('.sidebar-footer .user-name').textContent;
     const body = rows.map(r => {
       const a = attendancePct(r.absences, sub.sessions);
@@ -631,15 +664,11 @@
         <td>${r.absences == null ? '—' : r.absences}</td><td>${a == null ? '—' : a.toFixed(1) + '%'}</td><td>${r.study ? STUDY_LABEL[r.study] : '—'}</td>
         <td>${r.fail == null ? '—' : r.fail}</td><td>${r.eng == null ? '—' : r.eng ? 'Yes' : 'No'}</td><td>${badgeLabel[r.pred]}</td></tr>`;
     }).join('');
-    document.getElementById('printArea').innerHTML = `<div class="print-report">
-      <h1>${esc(sub.code)} — ${esc(sub.name)} (group ${esc(sub.group)})</h1>
+    return `<h1>${esc(sub.code)} — ${esc(sub.name)} (group ${esc(sub.group)})</h1>
       <div class="meta">EMSE class report · Sem ${esc(sub.semester)} · ${esc(lecturer)} · Generated ${fmtDate()}</div>
       <div class="tiers"><span>At Risk: ${tiers['at-risk']}</span><span>Monitor: ${tiers['monitor']}</span><span>On Track: ${tiers['on-track']}</span><span>Not predicted: ${tiers.pending}</span><span>Total sessions: ${sub.sessions}</span></div>
       <table><thead><tr><th>Student</th><th>Matric No.</th>${Array.from({ length: sub.slots }, (_, i) => `<th>CM${i + 1} (/${sub.max[i]})</th>`).join('')}<th>Absences</th><th>Attendance</th><th>Study time</th><th>Past fail.</th><th>Engagement</th><th>Predicted</th></tr></thead><tbody>${body}</tbody></table>
-      <div class="meta" style="margin-top:12px;">Predictions support early intervention and are not final grades. Attendance is derived from absences and total sessions.</div></div>`;
-    api('POST', `/lecturer/api/offerings/${sub.offerID}/report-exported`).catch(() => { /* audit only */ });
-    toast('Opening the print dialog. Choose "Save as PDF" as the destination.');
-    setTimeout(() => window.print(), 80);
+      <div class="meta" style="margin-top:12px;">Predictions support early intervention and are not final grades. Attendance is derived from absences and total sessions.</div>`;
   }
 
   /* ---- dashboard: students per predicted category, in three chart styles ----
