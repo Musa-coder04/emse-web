@@ -23,6 +23,17 @@ def create_app(config_class=Config) -> Flask:
             return jsonify(error=err.description), err.code
         return err
 
+    @app.after_request
+    def no_store_signed_in_pages(resp):
+        """Pages and API replies may hold personal data: tell the browser not to keep them,
+        so Back after logout asks the server again (and gets sent to the landing page)
+        instead of showing a saved copy of the dashboard. Static files stay cacheable."""
+        from flask import request
+        if request.endpoint != "static":
+            resp.headers["Cache-Control"] = "no-store, max-age=0"
+            resp.headers["Pragma"] = "no-cache"
+        return resp
+
     register_cli(app)
     return app
 

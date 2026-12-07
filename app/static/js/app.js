@@ -220,6 +220,23 @@ document.addEventListener('themechange', () => {
   });
 });
 
+/* ---------- LOGOUT + BACK BUTTON ----------
+   Log out with replace(), so the dashboard is not left in the history for Back to return to.
+   And if the browser still restores this page from its back/forward cache, check the
+   session once and leave for the landing page when it is gone. */
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href="/logout"]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  window.location.replace('/logout');
+});
+window.addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' })
+    .then(r => { if (r.status === 401) window.location.replace('/'); })
+    .catch(() => { /* offline: leave the page as it is */ });
+});
+
 /* ---------- SERVER API ----------
    api('GET', '/student/api/subjects') -> parsed JSON. Throws an Error with the server's
    message on a non-2xx reply. A 401 means the session is gone: back to the landing page. */
@@ -228,7 +245,7 @@ async function api(method, url, body) {
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   let res;
   try { res = await fetch(url, opts); } catch (e) { throw new Error('Cannot reach the server.'); }
-  if (res.status === 401) { window.location.href = '/'; throw new Error('Signed out.'); }
+  if (res.status === 401) { window.location.replace('/'); throw new Error('Signed out.'); }
   let data = null;
   try { data = await res.json(); } catch (e) { /* empty or HTML error page */ }
   if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status}).`);
