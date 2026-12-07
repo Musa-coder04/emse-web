@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../static/css/styles.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="../../static/js/vendor/chart.umd.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -287,7 +287,7 @@
     return { labels, values, raw };
   }
   function drawPerf() {
-    if (!window.Chart) return;   // Chart.js (CDN) not loaded: skip the chart, keep the page working
+    if (!window.Chart) return;   // Chart.js not loaded: skip the chart, keep the page working
     if (perfChart) { _charts.splice(_charts.findIndex(c => c.chart === perfChart), 1); perfChart.destroy(); perfChart = null; }
     const t = chartTheme(), canvas = document.getElementById('myPerfChart');
     document.querySelectorAll('#perfStyle button').forEach(b => b.classList.toggle('on', b.dataset.mode === perfMode));
@@ -303,7 +303,7 @@
       perfChart = registerChart(new Chart(canvas, {
         type: 'radar',
         data: { labels: prof.labels, datasets: [{ label: s.code, data: prof.values, spanGaps: true, backgroundColor: withAlpha(t.accent, 0.2), borderColor: t.accent, pointBackgroundColor: t.accent, pointRadius: 4, pointHoverRadius: 7, borderWidth: 2 }] },
-        options: { responsive: true, maintainAspectRatio: false,
+        options: { responsive: true, maintainAspectRatio: false, animation: chartMotion('radar'),
           plugins: { legend: { display: false }, tooltip: { callbacks: { title: c => c[0].label, label: c => prof.raw[c.dataIndex] } } },
           scales: { r: { min: 0, max: 100, ticks: { display: false, stepSize: 25 }, grid: { color: t.grid }, angleLines: { color: t.grid }, pointLabels: { color: t.label, font: { size: 12, weight: '600' } } } } }
       }), null, (c, th) => { const d = c.data.datasets[0]; d.backgroundColor = withAlpha(th.accent, 0.2); d.borderColor = th.accent; d.pointBackgroundColor = th.accent; });
@@ -313,7 +313,7 @@
     perfChart = registerChart(new Chart(canvas, {
       type: 'bar',
       data: { labels: ['At Risk', 'Monitor', 'On Track'], datasets: [{ data: [count('at-risk'), count('monitor'), count('on-track')], backgroundColor: colors(t), borderRadius: 6, maxBarThickness: 56 }] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      options: { responsive: true, maintainAspectRatio: false, animation: chartMotion('bar'), plugins: { legend: { display: false } },
         scales: { y: { beginAtZero: true, ticks: { stepSize: 1, color: t.tick, font: { size: 11 } }, grid: { color: t.grid } },
                   x: { grid: { display: false }, ticks: { color: t.tick, font: { size: 11.5, weight: '600' } } } } }
     }), colors);
@@ -351,12 +351,12 @@
     const tier = TIER_LABEL[s.pred];
     document.getElementById('shapSub').textContent = `Why you're currently predicted "${tier}" (checkpoint CM${s.prediction.checkpoint}, ${fmtDate(new Date(s.prediction.createdAt))})`;
     axis.textContent = `Impact on the "${tier}" prediction (positive → pushes toward ${tier})`;
-    if (!window.Chart) return;   // Chart.js (CDN) not loaded: skip the chart, keep the page working
+    if (!window.Chart) return;   // Chart.js not loaded: skip the chart, keep the page working
     const t = chartTheme(), colors = th => items.map(([, v]) => (v >= 0 ? th.accent : th.atRisk));
     shapChart = registerChart(new Chart(document.getElementById('shapChart'), {
       type: 'bar',
       data: { labels: items.map(i => i[0]), datasets: [{ data: items.map(i => i[1]), backgroundColor: colors(t), borderRadius: 4, maxBarThickness: 18 }] },
-      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: chartMotion('bar'), plugins: { legend: { display: false } },
         scales: { x: { grid: { color: t.grid }, ticks: { color: t.tick, font: { size: 10.5 } } }, y: { grid: { display: false }, ticks: { color: t.tick, font: { size: 11.5 } } } } }
     }), colors);
   }

@@ -179,6 +179,24 @@ function chartTheme() {
   return { grid: cssVar('--border-subtle'), tick: cssVar('--text-muted'), label: cssVar('--text-secondary'),
            atRisk: cssVar('--tier-at-risk'), monitor: cssVar('--tier-monitor'), onTrack: cssVar('--tier-on-track'), accent: cssVar('--accent-blue') };
 }
+/* Entry animation for a new chart, used as options.animation.
+   'bar'   bars rise from the axis one after another (left to right; stacked segments bottom-up)
+   'radar' each polygon grows out from the centre, one dataset after another
+   Chart.js starts bars at the axis and radar points at the centre; this sets the pace and the
+   stagger. The stagger applies to the first draw only, so a theme change restyles without
+   replaying it. Off when the device asks for reduced motion. */
+function chartMotion(kind) {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  const step = kind === 'radar' ? 180 : 110;
+  return {
+    duration: kind === 'radar' ? 1100 : 900,
+    easing: 'easeOutQuart',
+    delay: ctx => (ctx.type === 'data' && ctx.mode === 'default' && !ctx.chart.$introDone)
+      ? (kind === 'radar' ? ctx.datasetIndex * step : ctx.dataIndex * step + ctx.datasetIndex * 60) : 0,
+    onComplete: ({ chart }) => { chart.$introDone = true; }
+  };
+}
+
 const _charts = [];
 // colorsFn (optional): t => backgroundColor array for dataset 0, re-applied on theme change.
 function registerChart(chart, colorsFn, extraFn) { _charts.push({ chart, colorsFn, extraFn }); return chart; }
@@ -186,9 +204,11 @@ document.addEventListener('themechange', () => {
   const t = chartTheme();
   _charts.forEach(({ chart, colorsFn, extraFn }) => {
     if (!chart.canvas || !document.body.contains(chart.canvas)) return;
+    // Set the colours in place: Chart.js options are proxies, and assigning one back into itself
+    // (e.g. ax.ticks = ax.ticks) recurses until the stack overflows.
     Object.values(chart.options.scales || {}).forEach(ax => {
-      ax.ticks = ax.ticks || {}; ax.grid = ax.grid || {};
-      ax.ticks.color = t.tick; ax.grid.color = t.grid;
+      if (ax.ticks) ax.ticks.color = t.tick;
+      if (ax.grid) ax.grid.color = t.grid;
       if (ax.angleLines) ax.angleLines.color = t.grid;
       if (ax.pointLabels) ax.pointLabels.color = t.label;
     });

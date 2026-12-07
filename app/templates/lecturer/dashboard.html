@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../static/css/styles.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="../../static/js/vendor/chart.umd.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -672,7 +672,7 @@
     }).join('') + (pending ? `<div class="preview-note" style="margin-top:10px;">${pending} student${pending === 1 ? '' : 's'} not predicted yet.</div>` : '');
   }
   function drawPerf() {
-    if (!window.Chart) return;   // Chart.js (CDN) not loaded: skip the chart, keep the page working
+    if (!window.Chart) return;   // Chart.js not loaded: skip the chart, keep the page working
     if (perfChart) { _charts.splice(_charts.findIndex(c => c.chart === perfChart), 1); perfChart.destroy(); perfChart = null; }
     const st = classStats(), nClasses = st.length, statsOk = nClasses >= MIN_CLASSES_FOR_STATS;
     if (perfMode === 'stats' && !statsOk) { perfMode = 'bars'; try { localStorage.removeItem(CHART_KEY); } catch (e) { /* ignore */ } }
@@ -698,16 +698,16 @@
     if (perfMode === 'bars') {
       const totals = TIERS.map(([k]) => st.reduce((a, c) => a + c.counts[k], 0));
       cfg = { type: 'bar', data: { labels: TIERS.map(x => x[1]), datasets: [{ data: totals, backgroundColor: [t.atRisk, t.monitor, t.onTrack], borderRadius: 6, maxBarThickness: 56 }] },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend },
+        options: { responsive: true, maintainAspectRatio: false, animation: chartMotion('bar'), plugins: { legend },
           scales: { y: { beginAtZero: true, ticks: { stepSize: 1, color: t.tick, font: { size: 11 } }, grid: { color: t.grid } }, x: { grid: { display: false }, ticks: { color: t.tick, font: { size: 11.5, weight: '600' } } } } } };
     } else if (perfMode === 'stacked') {
       cfg = { type: 'bar', data: { labels: st.map(c => c.code), datasets: TIERS.map(([k, l]) => ({ label: l, data: st.map(c => c.counts[k]), backgroundColor: tierColor(t, k), borderRadius: 3, maxBarThickness: 56 })) },
-        options: { responsive: true, maintainAspectRatio: false,
+        options: { responsive: true, maintainAspectRatio: false, animation: chartMotion('bar'),
           plugins: { legend, tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.raw} of ${cls(ctx).predicted} predicted (${pct1(ctx.raw, cls(ctx).predicted)}%)`, afterBody: items => avg(items[0]) } } },
           scales: { x: { stacked: true, grid: { display: false }, ticks: { color: t.tick, font: { size: 11.5, weight: '600' } } }, y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1, color: t.tick, font: { size: 11 } }, grid: { color: t.grid } } } } };
     } else {
       cfg = { type: 'radar', data: { labels: st.map(c => c.code), datasets: TIERS.map(([k, l]) => { const col = tierColor(t, k); return { label: l, data: st.map(c => (c.predicted ? c.counts[k] / c.predicted * 100 : null)), spanGaps: true, backgroundColor: withAlpha(col, 0.15), borderColor: col, pointBackgroundColor: col, pointRadius: 3, pointHoverRadius: 6, borderWidth: 2 }; }) },
-        options: { responsive: true, maintainAspectRatio: false,
+        options: { responsive: true, maintainAspectRatio: false, animation: chartMotion('radar'),
           plugins: { legend, tooltip: { callbacks: { label: ctx => { const k = TIERS[ctx.datasetIndex][0], c = cls(ctx); return `${ctx.dataset.label}: ${c.counts[k]} of ${c.predicted} students (${pct1(c.counts[k], c.predicted)}%)`; }, afterBody: items => avg(items[0]) } } },
           scales: { r: { min: 0, max: 100, ticks: { display: false, stepSize: 25 }, grid: { color: t.grid }, angleLines: { color: t.grid }, pointLabels: { color: t.label, font: { size: 12, weight: '600' } } } } } };
     }

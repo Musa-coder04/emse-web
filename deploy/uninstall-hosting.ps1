@@ -14,9 +14,9 @@ foreach ($t in "EMSE prototype", "EMSE backup") {
         Write-Host "removed task '$t'"
     }
 }
-# Stopping the task does not always end python.exe started under cmd.exe.
-Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
-    Where-Object CommandLine -like "*serve.py*" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+# Also end anything still serving the port (e.g. an app started by an older version of the task).
+Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+    ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
 
 Get-NetFirewallRule -DisplayName "EMSE prototype (TCP $Port)" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 

@@ -5,7 +5,7 @@
 #
 # It does four things (each can be skipped with its switch):
 #   1. MySQL84 Windows service from the portable MySQL, automatic start   (-SkipMySql)
-#   2. "EMSE prototype" scheduled task: deploy\run-emse.cmd at boot,
+#   2. "EMSE prototype" scheduled task: serve.py at boot (log: logs\emse.log),
 #      as your own account, whether or not anyone is logged in            (-SkipApp)
 #   3. "EMSE backup" scheduled task: deploy\backup-emse.ps1 daily at 02:00 (-SkipBackup)
 #   4. Windows Firewall rule: inbound TCP <Port> from the local subnet,
@@ -53,8 +53,15 @@ if (-not $SkipMySql) {
 $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType S4U -RunLevel Limited
 
 if (-not $SkipApp) {
-    $action = New-ScheduledTaskAction -Execute "cmd.exe" `
-        -Argument "/c `"$(Join-Path $project 'deploy\run-emse.cmd')`"" -WorkingDirectory $project
+    # Stop a running copy first (an older task version could leave Python running after a stop).
+    if (Get-ScheduledTask -TaskName "EMSE prototype" -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName "EMSE prototype"
+    }
+    Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+        ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+    # Python itself is the task's process, so Stop-ScheduledTask ends the app.
+    $action = New-ScheduledTaskAction -Execute (Join-Path $project ".venv\Scripts\python.exe") `
+        -Argument "serve.py --log logs\emse.log" -WorkingDirectory $project
     $trigger = New-ScheduledTaskTrigger -AtStartup
     $trigger.Delay = "PT30S"   # give MySQL a head start
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) `

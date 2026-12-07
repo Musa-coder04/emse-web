@@ -30,7 +30,7 @@ The prototype runs on the laptop with waitress (`serve.py`) and the portable MyS
    ```
 
    This installs MySQL as the `MySQL84` Windows service (automatic start), registers the
-   `EMSE prototype` scheduled task (runs `deploy\run-emse.cmd` 30 s after boot as your account,
+   `EMSE prototype` scheduled task (runs `serve.py --log logs\emse.log` 30 s after boot as your account,
    before anyone logs in, restarted every minute if it stops), registers the `EMSE backup` task
    (daily 02:00) and adds the firewall rule. Skip parts with `-SkipMySql`, `-SkipApp`,
    `-SkipBackup`, `-SkipFirewall`. Undo everything with `deploy\uninstall-hosting.ps1`.
@@ -41,17 +41,19 @@ The prototype runs on the laptop with waitress (`serve.py`) and the portable MyS
 |------|---------|
 | Start the app | `Start-ScheduledTask -TaskName "EMSE prototype"` |
 | Stop the app | `Stop-ScheduledTask -TaskName "EMSE prototype"` |
-| Restart after a code or `.env` change | stop, then start |
+| Restart after a code, template or `.env` change | stop, then start |
 | App log | `Get-Content logs\emse.log -Tail 50` |
 | MySQL | `Start-Service MySQL84` / `Stop-Service MySQL84` (administrator) |
 | Is it up? | `Test-NetConnection 127.0.0.1 -Port 8000` |
 | Run by hand instead (testing) | `.venv\Scripts\python.exe serve.py` |
 | Development server | `python wsgi.py` (debug, 127.0.0.1:5000 only, never for others) |
 
-If `Stop-ScheduledTask` leaves the app running, end it with:
+The task runs Python directly, so stopping the task ends the app; no administrator needed.
+Run the app by hand only while the task is stopped: both use port 8000 and `logs\emse.log`.
+If something else still holds the port, end it from an administrator PowerShell:
 
 ```powershell
-Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object CommandLine -like "*serve.py*" | ForEach-Object { Stop-Process -Id $_.ProcessId }
+Stop-Process -Id (Get-NetTCPConnection -LocalPort 8000 -State Listen).OwningProcess -Force
 ```
 
 Once MySQL is a service, do not also start `mysqld.exe` by hand: both would use the same data folder.
