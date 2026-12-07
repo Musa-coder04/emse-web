@@ -184,15 +184,16 @@ function chartTheme() {
    'radar' each polygon grows out from the centre, one dataset after another
    Chart.js starts bars at the axis and radar points at the centre; this sets the pace and the
    stagger. The stagger applies to the first draw only, so a theme change restyles without
-   replaying it. Off when the device asks for reduced motion. */
-function chartMotion(kind) {
+   replaying it. Off when the device asks for reduced motion.
+   startDelay (ms) holds the whole chart back, e.g. to start several charts one after another. */
+function chartMotion(kind, startDelay = 0) {
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
   const step = kind === 'radar' ? 180 : 110;
   return {
     duration: kind === 'radar' ? 1100 : 900,
     easing: 'easeOutQuart',
     delay: ctx => (ctx.type === 'data' && ctx.mode === 'default' && !ctx.chart.$introDone)
-      ? (kind === 'radar' ? ctx.datasetIndex * step : ctx.dataIndex * step + ctx.datasetIndex * 60) : 0,
+      ? startDelay + (kind === 'radar' ? ctx.datasetIndex * step : ctx.dataIndex * step + ctx.datasetIndex * 60) : 0,
     onComplete: ({ chart }) => { chart.$introDone = true; }
   };
 }

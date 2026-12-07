@@ -127,7 +127,7 @@
         </div>
         <div class="real-content">
           <div class="grid-2">
-            <div class="card">
+            <div class="card" id="perfCard">
               <div class="card-header">
                 <div><div class="card-title">Student Performance Overview</div><div class="card-title-sub" id="perfSub"></div></div>
                 <div class="seg" id="perfStyle" role="group" aria-label="Chart style">
@@ -135,7 +135,8 @@
                 </div>
               </div>
               <div class="preview-note" id="perfHint" style="margin:0 0 8px;" hidden></div>
-              <div class="chart-wrap"><canvas id="perfChart"></canvas></div>
+              <div class="chart-wrap" id="perfWrap"><canvas id="perfChart"></canvas></div>
+              <div class="radar-trio" id="perfRadars" hidden></div>
               <div class="preview-note" id="perfNote" style="margin-top:10px;" hidden></div>
             </div>
             <div class="card">
@@ -644,12 +645,12 @@
   /* ---- dashboard: students per predicted category, in three chart styles ----
      Bars         total students per category across all classes (counts)
      Stacked Bars one bar per class, split by category (counts)
-     Stats        class comparison radar: one axis per class, one polygon per category; values are the % of that
-                  class's PREDICTED students, so a big class does not dominate. Needs 3 or more classes.
+     Stats        three radars, one per category; one axis per class, values are the % of that class's
+                  PREDICTED students, so a big class does not dominate. Needs 3 or more classes.
      Students without a prediction are left out of every chart and noted under it. */
   const TIERS = [['at-risk', 'At Risk'], ['monitor', 'Monitor'], ['on-track', 'On Track']];
   const CHART_KEY = 'emse-lecturer-chart-style', MODES = ['bars', 'stacked', 'stats'], MIN_CLASSES_FOR_STATS = 3;
-  let perfMode = 'bars', perfChart = null, perfReady = false;
+  let perfMode = 'bars', perfCharts = [], perfReady = false;
   try { const saved = localStorage.getItem(CHART_KEY); if (MODES.includes(saved)) perfMode = saved; } catch (e) { /* storage unavailable */ }
   const withAlpha = (hex, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); if (!m) return hex; const n = parseInt(m[1], 16); return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`; };
   const tierColor = (t, k) => ({ 'at-risk': t.atRisk, 'monitor': t.monitor, 'on-track': t.onTrack })[k];
@@ -671,9 +672,35 @@
       return `<div class="category-row"><div class="category-label"><span class="dot dot-${k}"></span>${label}</div><div class="category-stats"><span class="category-count">${n} student${n === 1 ? '' : 's'}</span><span class="category-pct">${pct1(n, predicted)}%</span></div></div>`;
     }).join('') + (pending ? `<div class="preview-note" style="margin-top:10px;">${pending} student${pending === 1 ? '' : 's'} not predicted yet.</div>` : '');
   }
+  function clearPerf() {
+    perfCharts.forEach(ch => { _charts.splice(_charts.findIndex(c => c.chart === ch), 1); ch.destroy(); });
+    perfCharts = [];
+  }
+  const shortClass = key => key.replace(/\s*\(.*\)\s*$/, '');   // "CS101 A (2026/2027-1)" -> "CS101 A"
+  // Stats: one small radar per tier, side by side. Axes are the open classes; each value is the share (%)
+  // of that class's predicted students who fall in the tier, so a big class does not dominate.
+  function drawRadars(st, t) {
+    const box = document.getElementById('perfRadars');
+    box.innerHTML = TIERS.map(([k, l]) => `<figure class="radar-cell"><figcaption><span class="dot dot-${k}"></span>${l}</figcaption><div class="radar-wrap"><canvas aria-label="${l}: share of each class's predicted students"></canvas></div></figure>`).join('');
+    const avg = c => `Average carry marks entered: ${c.avgMarks.toFixed(1)}`;
+    TIERS.forEach(([k, l], i) => {
+      const col = tierColor(t, k), canvas = box.querySelectorAll('canvas')[i];
+      const restyle = (c, th) => { const d = c.data.datasets[0], cc = tierColor(th, k); d.backgroundColor = withAlpha(cc, 0.2); d.borderColor = cc; d.pointBackgroundColor = cc; };
+      perfCharts.push(registerChart(new Chart(canvas, {
+        type: 'radar',
+        data: { labels: st.map(c => shortClass(c.code)), datasets: [{ label: l, data: st.map(c => (c.predicted ? c.counts[k] / c.predicted * 100 : null)), spanGaps: true, backgroundColor: withAlpha(col, 0.2), borderColor: col, pointBackgroundColor: col, pointRadius: 3, pointHoverRadius: 6, borderWidth: 2 }] },
+        options: { responsive: true, maintainAspectRatio: false, animation: chartMotion('radar', i * 180),
+          plugins: { legend: { display: false }, tooltip: { callbacks: {
+            title: items => st[items[0].dataIndex].code,
+            label: ctx => { const c = st[ctx.dataIndex]; return `${l}: ${c.counts[k]} of ${c.predicted} students (${pct1(c.counts[k], c.predicted)}%)`; },
+            afterBody: items => avg(st[items[0].dataIndex]) } } },
+          scales: { r: { min: 0, max: 100, ticks: { display: false, stepSize: 25 }, grid: { color: t.grid }, angleLines: { color: t.grid }, pointLabels: { color: t.label, font: { size: 11, weight: '600' } } } } }
+      }), null, restyle));
+    });
+  }
   function drawPerf() {
     if (!window.Chart) return;   // Chart.js not loaded: skip the chart, keep the page working
-    if (perfChart) { _charts.splice(_charts.findIndex(c => c.chart === perfChart), 1); perfChart.destroy(); perfChart = null; }
+    clearPerf();
     const st = classStats(), nClasses = st.length, statsOk = nClasses >= MIN_CLASSES_FOR_STATS;
     if (perfMode === 'stats' && !statsOk) { perfMode = 'bars'; try { localStorage.removeItem(CHART_KEY); } catch (e) { /* ignore */ } }
     document.querySelectorAll('#perfStyle button').forEach(b => { b.classList.toggle('on', b.dataset.mode === perfMode); if (b.dataset.mode === 'stats') b.disabled = !statsOk; });
@@ -682,16 +709,17 @@
     note.hidden = !pending; note.textContent = pending ? `${pending} student${pending === 1 ? '' : 's'} not predicted yet and left out of the chart.` : '';
     document.getElementById('perfSub').textContent = perfMode === 'bars' ? `All classes combined — ${total} students`
       : perfMode === 'stacked' ? 'Students per class, split by predicted category' : "Share of each class's predicted students in each category (%)";
-    const t = chartTheme(), canvas = document.getElementById('perfChart');
+    const t = chartTheme(), stats = perfMode === 'stats';
+    // Stats needs room for three radars: the card takes the full row and the category list moves below.
+    document.getElementById('perfCard').classList.toggle('card-span', stats);
+    document.getElementById('perfWrap').hidden = stats;
+    document.getElementById('perfRadars').hidden = !stats;
+    if (stats) { drawRadars(st, t); return; }
+    const canvas = document.getElementById('perfChart');
     const legend = { display: perfMode !== 'bars', labels: { color: t.label, usePointStyle: true, boxWidth: 8 } };
     const cls = ctx => st[ctx.dataIndex], avg = ctx => `Average carry marks entered: ${cls(ctx).avgMarks.toFixed(1)}`;
     const restyle = (c, th) => {
-      c.data.datasets.forEach((d, i) => {
-        if (perfMode === 'bars') { d.backgroundColor = [th.atRisk, th.monitor, th.onTrack]; return; }
-        const col = tierColor(th, TIERS[i][0]);
-        d.backgroundColor = perfMode === 'stats' ? withAlpha(col, 0.15) : col;
-        if (perfMode === 'stats') { d.borderColor = col; d.pointBackgroundColor = col; }
-      });
+      c.data.datasets.forEach((d, i) => { d.backgroundColor = perfMode === 'bars' ? [th.atRisk, th.monitor, th.onTrack] : tierColor(th, TIERS[i][0]); });
       c.options.plugins.legend.labels.color = th.label;
     };
     let cfg;
@@ -700,18 +728,13 @@
       cfg = { type: 'bar', data: { labels: TIERS.map(x => x[1]), datasets: [{ data: totals, backgroundColor: [t.atRisk, t.monitor, t.onTrack], borderRadius: 6, maxBarThickness: 56 }] },
         options: { responsive: true, maintainAspectRatio: false, animation: chartMotion('bar'), plugins: { legend },
           scales: { y: { beginAtZero: true, ticks: { stepSize: 1, color: t.tick, font: { size: 11 } }, grid: { color: t.grid } }, x: { grid: { display: false }, ticks: { color: t.tick, font: { size: 11.5, weight: '600' } } } } } };
-    } else if (perfMode === 'stacked') {
+    } else {
       cfg = { type: 'bar', data: { labels: st.map(c => c.code), datasets: TIERS.map(([k, l]) => ({ label: l, data: st.map(c => c.counts[k]), backgroundColor: tierColor(t, k), borderRadius: 3, maxBarThickness: 56 })) },
         options: { responsive: true, maintainAspectRatio: false, animation: chartMotion('bar'),
           plugins: { legend, tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.raw} of ${cls(ctx).predicted} predicted (${pct1(ctx.raw, cls(ctx).predicted)}%)`, afterBody: items => avg(items[0]) } } },
           scales: { x: { stacked: true, grid: { display: false }, ticks: { color: t.tick, font: { size: 11.5, weight: '600' } } }, y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1, color: t.tick, font: { size: 11 } }, grid: { color: t.grid } } } } };
-    } else {
-      cfg = { type: 'radar', data: { labels: st.map(c => c.code), datasets: TIERS.map(([k, l]) => { const col = tierColor(t, k); return { label: l, data: st.map(c => (c.predicted ? c.counts[k] / c.predicted * 100 : null)), spanGaps: true, backgroundColor: withAlpha(col, 0.15), borderColor: col, pointBackgroundColor: col, pointRadius: 3, pointHoverRadius: 6, borderWidth: 2 }; }) },
-        options: { responsive: true, maintainAspectRatio: false, animation: chartMotion('radar'),
-          plugins: { legend, tooltip: { callbacks: { label: ctx => { const k = TIERS[ctx.datasetIndex][0], c = cls(ctx); return `${ctx.dataset.label}: ${c.counts[k]} of ${c.predicted} students (${pct1(c.counts[k], c.predicted)}%)`; }, afterBody: items => avg(items[0]) } } },
-          scales: { r: { min: 0, max: 100, ticks: { display: false, stepSize: 25 }, grid: { color: t.grid }, angleLines: { color: t.grid }, pointLabels: { color: t.label, font: { size: 12, weight: '600' } } } } } };
     }
-    perfChart = registerChart(new Chart(canvas, cfg), null, restyle);
+    perfCharts.push(registerChart(new Chart(canvas, cfg), null, restyle));
   }
   function refreshDashboard() { renderCategories(); if (perfReady) drawPerf(); }
   document.getElementById('perfStyle').addEventListener('click', e => {
