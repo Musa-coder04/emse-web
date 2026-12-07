@@ -134,6 +134,16 @@ def predict(model: LoadedModel, carry_marks: dict[int, float],
         "base_value": round(float(cls[-1]), 6),
         "masked_features": [f for f, x in zip(model.feature_names, row[0]) if math.isnan(x)],
     }
+    # Below On Track, also keep the SHAP for the tier just above, so the student view can say
+    # what pushes toward the next tier (positive) and what holds them back (negative).
+    if tier + 1 < N_CLASSES:
+        nxt = contribs[tier + 1]
+        shap_payload["next_class"] = {
+            "class_index": tier + 1,
+            "class_label": TIER_LABELS[tier + 1],
+            "values": [round(float(v), 6) for v in nxt[:-1]],
+            "base_value": round(float(nxt[-1]), 6),
+        }
     snapshot = {
         "checkpoint": checkpoint,
         "features": {f: clean(float(x)) for f, x in zip(model.feature_names, row[0])},

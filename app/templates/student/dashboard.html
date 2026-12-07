@@ -195,19 +195,36 @@
     <!-- ============ MY RESULTS VIEW ============ -->
     <div class="view" id="view-results">
       <div class="topbar">
-        <div><div class="page-title">My Results</div><div class="page-sub">Why each of your subjects is predicted the way it is</div></div>
+        <div><div class="page-title">My Results</div><div class="page-sub">Why each subject is predicted the way it is, and what you can do about it</div></div>
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="resultsLoading">
-        <div class="skeleton-block card">
-          <div class="skeleton skeleton-title"></div>
-          <div class="skeleton skeleton-chart" style="height:230px;"></div>
+        <div class="skeleton-block">
+          <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-row" style="height:60px;"></div><div class="skeleton skeleton-row" style="height:120px; margin-bottom:0;"></div></div>
+          <div class="card" style="margin-top:16px;"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-chart" style="height:230px;"></div></div>
         </div>
-        <div class="real-content card">
-          <div class="card-header"><div><div class="card-title" id="shapTitle"></div><div class="card-title-sub" id="shapSub"></div></div><select class="select-input" id="shapSubject" aria-label="Subject"></select></div>
-          <div class="shap-wrap"><canvas id="shapChart"></canvas></div>
-          <div class="shap-axis-label">Impact on Prediction (Positive → Higher Performance)</div>
-          <div class="preview-note" style="margin-top:10px;">This prediction is an early-warning signal from your carry marks and study habits, not your final grade. Group-work marks reflect your group as well as you, so use it as a prompt to talk to your lecturer if you're concerned.</div>
+        <div class="real-content">
+          <div class="card">
+            <div class="card-header"><div><div class="card-title" id="resTitle">Your prediction</div><div class="card-title-sub" id="resSub"></div></div><select class="select-input" id="shapSubject" aria-label="Subject"></select></div>
+            <div class="res-hero" id="resHero"></div>
+            <div class="res-body" id="resBody">
+              <div class="grid-2 res-why">
+                <div><div class="res-h res-h-bad">Holding you back</div><ul class="res-list" id="whyDown"></ul></div>
+                <div><div class="res-h res-h-good">Helping you</div><ul class="res-list" id="whyUp"></ul></div>
+              </div>
+              <div class="res-todo-box">
+                <div class="res-h res-h-goal" id="todoTitle">What to do next</div>
+                <ol class="res-todo" id="todoList"></ol>
+              </div>
+            </div>
+          </div>
+          <div class="card" style="margin-top:16px;" id="shapCard">
+            <div class="card-header"><div><div class="card-title" id="shapTitle">SHAP explanation</div><div class="card-title-sub" id="shapSub"></div></div>
+              <div class="shap-legend"><span><i class="dot dot-at-risk"></i>Holds you back</span><span><i class="dot dot-on-track"></i>Helps you</span></div></div>
+            <div class="shap-wrap"><canvas id="shapChart"></canvas></div>
+            <div class="shap-axis-label">&larr; holds you back &nbsp;·&nbsp; helps you &rarr; &nbsp;(longer bar = bigger effect)</div>
+          </div>
+          <div class="preview-note" style="margin-top:12px;">This prediction is an <strong>early-warning signal, not your final grade</strong>. It comes from your carry marks and study habits. Group-work marks reflect your group as well as you, so if you're concerned, <strong>talk to your lecturer</strong>.</div>
         </div>
       </div>
     </div>
@@ -257,7 +274,8 @@
     document.getElementById('marksBody').innerHTML = subjectsData.map(s => {
       const done = s.cm.filter(v => v !== null).length;
       return `<tr><td class="cell-name">${esc(label(s))}</td>
-        <td><div class="cm-cell">${s.cm.map((v, i) => `<span class="cm-chip ${v === null ? 'empty' : ''}"><b>CM${i + 1}</b>${v === null ? '—' : v.toFixed(1)}<span style="opacity:.6;"> / ${s.max[i]}</span></span>`).join('')}</div></td>
+        <td><div class="cm-tiles">${s.cm.map((v, i) => `<div class="cm-tile ${v === null ? 'empty' : ''}"><div class="cm-tile-label">CM${i + 1}</div>
+          <div class="cm-tile-value">${v === null ? '—' : v.toFixed(1)}<span class="cm-tile-max"> / ${s.max[i]}</span></div></div>`).join('')}</div></td>
         <td class="cell-muted">${done} of ${s.cm.length}</td></tr>`;
     }).join('');
   }
@@ -324,39 +342,95 @@
   });
   document.getElementById('statSubject').addEventListener('change', drawPerf);
 
-  /* ---- SHAP: the real explanation stored with the prediction (XGBoost TreeSHAP, log-odds, for the
-     predicted tier). A positive bar pushed the model TOWARD the predicted tier, a negative bar away from it.
+  /* ---- My Results: the real SHAP stored with the prediction (XGBoost TreeSHAP, log-odds), turned
+     around so a POSITIVE value always means "helps you move up" and a negative one "holds you back".
+       - New predictions below On Track also store the SHAP of the tier just above (next_class):
+         a positive value there pushes toward that next tier, which is exactly "helps you".
+       - Older predictions only have the predicted tier's SHAP: for On Track, toward it = helps;
+         for At Risk / Monitor, away from the current tier = helps.
      Carry-mark slots that were not entered yet at that checkpoint are left out. ---- */
-  function shapFor(s) {
+  const TIER_ORDER = ['at-risk', 'monitor', 'on-track'];
+  const TARGET_PCT = { 'monitor': 50, 'on-track': 75 };   // final mark 10/20 and 15/20 as a share of each mark
+  function helpScores(s) {
     const sh = s.prediction && s.prediction.shap;
-    if (!sh) return [];
-    const masked = new Set(sh.masked_features || []);
-    return sh.feature_names.map((f, i) => [f, sh.values[i]])
-      .filter(([f]) => !(masked.has(f) && /^CM\d$/.test(f)))
-      .map(([f, v]) => [FEATURE_LABEL[f] || f, +v.toFixed(3)])
-      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    if (!sh) return null;
+    const masked = new Set(sh.masked_features || []), cur = TIER_ORDER.indexOf(s.pred);
+    const vals = sh.next_class ? sh.next_class.values : sh.values.map(v => (cur === 2 ? v : -v));
+    return sh.feature_names.map((f, i) => ({ f, v: vals[i] }))
+      .filter(x => !(masked.has(x.f) && /^CM\d$/.test(x.f)))
+      .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
   }
+  const fLabel = f => FEATURE_LABEL[f] || f;
+  function fValue(s, f) {   // the student's own value for one factor, in plain words
+    const m = /^CM(\d)$/.exec(f);
+    if (m) { const k = +m[1] - 1, v = s.cm[k]; return v == null ? 'not entered' : `${v} / ${s.max[k]} (${Math.round(v / s.max[k] * 100)}%)`; }
+    if (f === 'absences') return s.absences == null ? 'not recorded' : `${s.absences} absence${s.absences === 1 ? '' : 's'}`;
+    if (f === 'study_time') return s.study ? `${STUDY_LABEL[s.study]} a week` : 'not recorded';
+    if (f === 'past_failures') return s.fail == null ? 'not recorded' : `${s.fail} past failure${s.fail === 1 ? '' : 's'}`;
+    if (f === 'engagement') return s.eng == null ? 'not recorded' : s.eng ? 'takes part in activities' : 'no extra activities';
+    return '';
+  }
+  function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.6 ? 'strong' : r >= 0.25 ? 'moderate' : 'slight'; }
+
+  function todoItems(s, scores, next) {
+    const goal = next || 'on-track', pct = TARGET_PCT[goal], out = [];
+    const left = s.cm.map((v, k) => (v == null ? k : -1)).filter(k => k >= 0);
+    if (left.length) out.push(`Score <b>at least ${pct}%</b> in your remaining carry mark${left.length === 1 ? '' : 's'}: `
+      + left.map(k => `<b>CM${k + 1} &ge; ${Math.ceil(s.max[k] * pct / 10) / 10} / ${s.max[k]}</b>`).join(', ') + '.');
+    scores.filter(x => x.v < 0).forEach(({ f }) => {
+      const m = /^CM(\d)$/.exec(f);
+      if (m) { const k = +m[1] - 1, v = s.cm[k];
+        if (v != null && v / s.max[k] * 100 < pct) out.push(`Your <b>CM${k + 1} was ${v} / ${s.max[k]}</b>, below ${pct}%. Ask your lecturer for feedback on it so the next one goes better.`); }
+      else if (f === 'absences' && s.absences) out.push(`<b>Attend every remaining class.</b> Your ${s.absences} absence${s.absences === 1 ? ' is' : 's are'} pulling your prediction down.`);
+      else if (f === 'study_time' && s.study && s.study < 4) out.push(`<b>Study more each week:</b> from ${STUDY_LABEL[s.study]} up to <b>${STUDY_LABEL[s.study + 1]}</b>.`);
+      else if (f === 'engagement' && s.eng === 0) out.push(`<b>Join class activities</b> such as tutorials, discussions or study groups.`);
+    });
+    if (scores.some(x => x.f === 'past_failures' && x.v < 0) && out.length) out.push('Past failures cannot change, so put your effort into the steps above.');
+    if (!next) out.unshift('<b>Keep doing what you are doing.</b> The factors under "Helping you" are what keep you On Track.');
+    else if (!out.length) out.push('Keep your current habits and keep your carry marks up.');
+    if (next) out.push(`<b>Talk to your lecturer</b> about a plan to reach ${TIER_LABEL[next]}.`);
+    return out;
+  }
+
   let shapChart = null, shapReady = false;
   function renderShapChart() {
     const s = subjectsData.find(x => String(x.offerID) === document.getElementById('shapSubject').value);
     if (shapChart) { _charts.splice(_charts.findIndex(c => c.chart === shapChart), 1); shapChart.destroy(); shapChart = null; }
-    const axis = document.querySelector('.shap-axis-label');
-    if (!s) { document.getElementById('shapTitle').textContent = 'SHAP Explanation'; document.getElementById('shapSub').textContent = 'No subjects yet.'; return; }
-    document.getElementById('shapTitle').textContent = `SHAP Explanation — ${s.code}`;
-    const items = shapFor(s);
-    if (!items.length) {
-      document.getElementById('shapSub').textContent = 'Not predicted yet. Your lecturer runs predictions as carry marks come in.';
-      axis.textContent = ''; return;
+    const $ = id => document.getElementById(id);
+    const scores = s ? helpScores(s) : null;
+    $('resBody').hidden = $('shapCard').hidden = !(scores && scores.length);
+    if (!s) { $('resTitle').textContent = 'Your prediction'; $('resSub').textContent = ''; $('resHero').innerHTML = '<div class="cell-muted">You are not enrolled in any subject yet.</div>'; return; }
+    $('resTitle').textContent = `Your prediction — ${s.code}`;
+    $('resSub').textContent = s.name;
+    if (!scores || !scores.length) {
+      $('resHero').innerHTML = `<span class="badge badge-${s.pred === 'withdrawn' ? 'weak' : 'pending'} res-badge">${TIER_LABEL[s.pred]}</span>
+        <div class="res-hero-text">Not predicted yet. Your lecturer runs predictions as carry marks come in.</div>`;
+      return;
     }
-    const tier = TIER_LABEL[s.pred];
-    document.getElementById('shapSub').textContent = `Why you're currently predicted "${tier}" (checkpoint CM${s.prediction.checkpoint}, ${fmtDate(new Date(s.prediction.createdAt))})`;
-    axis.textContent = `Impact on the "${tier}" prediction (positive → pushes toward ${tier})`;
+    const cur = TIER_ORDER.indexOf(s.pred), next = cur >= 0 && cur < 2 ? TIER_ORDER[cur + 1] : null;
+    $('resHero').innerHTML = `<span class="badge badge-${s.pred === 'withdrawn' ? 'weak' : s.pred} res-badge">${TIER_LABEL[s.pred]}</span>
+      <div class="res-hero-text">${next ? `Your next goal: <b class="tier-text-${next}">${TIER_LABEL[next]}</b>` : '<b class="tier-text-on-track">You are on the top tier.</b> Keep it there.'}
+      <div class="res-val">Based on marks up to CM${s.prediction.checkpoint} · ${fmtDate(new Date(s.prediction.createdAt))}</div></div>`;
+
+    const max = Math.max(...scores.map(x => Math.abs(x.v)));
+    const li = x => `<li><span class="res-imp res-imp-${impactWord(x.v, max)}">${impactWord(x.v, max)}</span><b>${esc(fLabel(x.f))}</b> <span class="res-val">— ${esc(fValue(s, x.f))}</span></li>`;
+    const down = scores.filter(x => x.v < 0), up = scores.filter(x => x.v > 0);
+    $('whyDown').innerHTML = down.length ? down.map(li).join('') : '<li class="cell-muted">Nothing is holding you back right now.</li>';
+    $('whyUp').innerHTML = up.length ? up.map(li).join('') : '<li class="cell-muted">No factor is helping much yet.</li>';
+    $('todoTitle').textContent = next ? `What to do to reach ${TIER_LABEL[next]}` : 'How to stay On Track';
+    $('todoList').innerHTML = todoItems(s, scores, next).map(t => `<li>${t}</li>`).join('');
+
+    $('shapTitle').textContent = `SHAP explanation — ${s.code}`;
+    $('shapSub').textContent = s.prediction.shap.next_class
+      ? `How much each factor moved the model toward ${TIER_LABEL[next]}`
+      : (cur === 2 ? 'How much each factor kept the model at On Track' : `How much each factor pulled the model away from ${TIER_LABEL[s.pred]}`);
     if (!window.Chart) return;   // Chart.js not loaded: skip the chart, keep the page working
-    const t = chartTheme(), colors = th => items.map(([, v]) => (v >= 0 ? th.accent : th.atRisk));
-    shapChart = registerChart(new Chart(document.getElementById('shapChart'), {
+    const t = chartTheme(), colors = th => scores.map(x => (x.v >= 0 ? th.onTrack : th.atRisk));
+    shapChart = registerChart(new Chart($('shapChart'), {
       type: 'bar',
-      data: { labels: items.map(i => i[0]), datasets: [{ data: items.map(i => i[1]), backgroundColor: colors(t), borderRadius: 4, maxBarThickness: 18 }] },
-      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: chartMotion('bar'), plugins: { legend: { display: false } },
+      data: { labels: scores.map(x => fLabel(x.f)), datasets: [{ data: scores.map(x => +x.v.toFixed(3)), backgroundColor: colors(t), borderRadius: 4, maxBarThickness: 18 }] },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: chartMotion('bar'),
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.raw >= 0 ? 'Helps you' : 'Holds you back'} (${impactWord(c.raw, max)}) — ${fValue(s, scores[c.dataIndex].f)}` } } },
         scales: { x: { grid: { color: t.grid }, ticks: { color: t.tick, font: { size: 10.5 } } }, y: { grid: { display: false }, ticks: { color: t.tick, font: { size: 11.5 } } } } }
     }), colors);
   }
