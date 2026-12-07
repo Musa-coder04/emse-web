@@ -164,6 +164,9 @@ CREATE TABLE subject_slot (
 -- (harvest datasets have a NULL hash, and NULLs do not collide).
 -- dsFileName is the display name for the admin upload list. It is not an
 -- identity (the hash is); store a sanitized base name, not a path.
+-- dsIsRetired is how an old dataset is "removed" once a model was trained
+-- on it (it can no longer be deleted): retraining skips it, while the
+-- models already trained on it keep pointing at it. It can be restored.
 -- ---------------------------------------------------------------------
 CREATE TABLE dataset (
   dsID        INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -176,6 +179,8 @@ CREATE TABLE dataset (
     COMMENT 'Original CSV file name shown in the upload list; required when C, NULL when H',
   dsFileHash  CHAR(64)     NULL,
   dsRowCount  INT UNSIGNED NOT NULL DEFAULT 0,
+  dsIsRetired BOOLEAN      NOT NULL DEFAULT FALSE
+    COMMENT 'Retired: left out of later training; kept as evidence for models already trained on it',
   dsCreatedAt DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (dsID),
   UNIQUE KEY uq_dataset_id_subject (dsID, subID),

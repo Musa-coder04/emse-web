@@ -83,6 +83,7 @@ class Dataset(db.Model):
     dsFileName = db.Column(db.String(255))
     dsFileHash = db.Column(db.CHAR(64))
     dsRowCount = db.Column(db.Integer, nullable=False, default=0)
+    dsIsRetired = db.Column(db.Boolean, nullable=False, default=False)
     dsCreatedAt = db.Column(db.DateTime, server_default=db.func.now())
 
 

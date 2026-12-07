@@ -444,16 +444,39 @@
   }
 
   /* ---- datasets: admin-only CSV upload (de-identified) and manual harvest ---- */
+  // Used by a model -> Retire (it can no longer be deleted); retired -> Restore; unused -> Delete.
+  function datasetAction(d) {
+    if (d.retired) return `<button class="btn btn-compact" data-retire-ds="${d.id}" data-retire="0" title="Include this dataset in training again">Restore</button>`;
+    if (d.usedByModel) return `<button class="btn btn-compact btn-warn" data-retire-ds="${d.id}" data-retire="1" title="A model was trained on this dataset, so it is kept as that model's evidence. Retire it to leave it out of later training.">Retire</button>`;
+    return `<button class="btn btn-compact btn-warn" data-del-ds="${d.id}">Delete</button>`;
+  }
   function renderDatasets() {
     document.getElementById('datasetsBody').innerHTML = datasets.length ? datasets.map(d => `
-      <tr><td class="cell-name">${d.file ? esc(d.file) : '<span style="color:var(--text-muted);font-style:italic;">Harvest of completed enrollments</span>'}</td>
+      <tr${d.retired ? ' style="opacity:.6;"' : ''}><td class="cell-name">${d.file ? esc(d.file) : '<span style="color:var(--text-muted);font-style:italic;">Harvest of completed enrollments</span>'}${d.retired ? ' <span class="badge badge-pending" style="margin-left:6px;" title="Left out of training. Models already trained on it still keep it as evidence.">Retired</span>' : ''}</td>
       <td class="cell-muted">${esc(d.sub)}</td>
       <td><span class="badge ${d.source === 'C' ? 'badge-good' : 'badge-scheduled'}">${d.source === 'C' ? 'CSV upload' : 'Harvest'}</span></td>
       <td class="cell-muted">${d.rows}</td><td class="cell-muted">${esc(fmtDate(new Date(d.at)))}</td>
-      <td>${d.usedByModel ? '<span class="cell-muted" title="A model was trained on this dataset, so it is kept as that model\'s evidence.">In use by a model</span>'
-                          : `<button class="btn btn-compact btn-warn" data-del-ds="${d.id}">Delete</button>`}</td></tr>`).join('')
+      <td>${datasetAction(d)}</td></tr>`).join('')
       : '<tr><td colspan="6" class="cell-muted">No datasets yet.</td></tr>';
   }
+  document.getElementById('datasetsBody').addEventListener('click', e => {
+    const r = e.target.closest('button[data-retire-ds]'); if (!r) return;
+    const d = datasets.find(x => x.id === Number(r.dataset.retireDs)), retire = r.dataset.retire === '1';
+    const label = d.file ? `"${d.file}"` : `the ${d.sub} harvest`;
+    openModal({
+      title: retire ? 'Retire dataset' : 'Restore dataset',
+      body: retire
+        ? `<p>Retire ${esc(label)} (${esc(d.sub)}, ${d.rows} records)? The next time ${esc(d.sub)} is retrained, this dataset is left out.</p>`
+          + '<p class="cell-muted">Nothing is deleted. The current model keeps making predictions until you retrain, and the models already trained on it keep it as evidence. You can restore it later.</p>'
+        : `<p>Restore ${esc(label)} (${esc(d.sub)}, ${d.rows} records)? It will be included the next time ${esc(d.sub)} is retrained.</p>`,
+      buttons: [{ id: 'rdCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'rdOk', label: retire ? 'Retire' : 'Restore', cls: retire ? 'btn-warn' : 'btn-primary', onClick: async () => {
+                  document.getElementById('rdOk').disabled = true;
+                  try { await api('POST', `/admin/api/datasets/${d.id}/retire`, { retired: retire }); closeModal(); await loadDatasets(); renderModel();
+                        toast(retire ? `Dataset ${label} retired. Retrain ${d.sub} to leave it out of the model.` : `Dataset ${label} restored.`); }
+                  catch (err) { closeModal(); toast(err.message, 'bad'); } } }],
+    });
+  });
   document.getElementById('datasetsBody').addEventListener('click', e => {
     const b = e.target.closest('button[data-del-ds]'); if (!b) return;
     const d = datasets.find(x => x.id === Number(b.dataset.delDs));

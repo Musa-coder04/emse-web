@@ -90,6 +90,8 @@ def register_cli(app: Flask) -> None:
             ds = db.session.get(Dataset, ds_id)
             if ds is None or ds.subID != sub.subID:
                 raise click.ClickException(f"dataset {ds_id} does not belong to {sub_code}")
+            if ds.dsIsRetired:
+                raise click.ClickException(f"dataset {ds_id} is retired; restore it before training on it")
         try:
             saved, meta, metrics, x, r = train_subject_model(
                 sub, list(ds_ids), app.config["ARTIFACT_ROOT"], seed=seed, activate=not no_activate)

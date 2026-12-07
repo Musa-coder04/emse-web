@@ -28,7 +28,7 @@ While a student has no final mark, the app shows the predicted tier. Once the le
 
 One login page; the server sends each user to their dashboard by role.
 
-- **Admin:** manages users (including CSV import), subjects and their assessment slots, classes (offerings), training datasets; trains models and harvests finished classes back into training data.
+- **Admin:** manages users (including CSV import), subjects and their assessment slots, classes (offerings), training datasets; trains models and harvests finished classes back into training data. A dataset can be deleted until a model is trained on it; after that it can only be **retired**, which leaves it out of later training but keeps it as evidence for the models already trained on it (it can be restored).
 - **Lecturer:** claims or releases classes, enters carry marks, final marks and withdrawals (by hand or by CSV upload), runs predictions, exports reports, closes classes.
 - **Student:** sees their own subjects, marks and predicted or actual tier.
 

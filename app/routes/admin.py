@@ -459,8 +459,25 @@ def datasets(user):
     return jsonify([{"id": d.dsID, "subID": d.subID, "sub": db.session.get(Subject, d.subID).subCode,
                      "source": d.dsSource, "file": d.dsFileName, "rows": d.dsRowCount,
                      "at": d.dsCreatedAt.isoformat() if d.dsCreatedAt else None,
-                     "usedByModel": d.dsID in used}
+                     "usedByModel": d.dsID in used, "retired": d.dsIsRetired}
                     for d in Dataset.query.order_by(Dataset.dsID.desc()).all()])
+
+
+@bp.post("/api/datasets/<int:ds_id>/retire")
+@role_required("A")
+def retire_dataset(user, ds_id):
+    """Body: {"retired": true|false}. A retired dataset stays in the database (the
+    models trained on it still point at it) but the next training leaves it out.
+    The active model keeps serving until the subject is retrained."""
+    d = db.session.get(Dataset, ds_id) or abort(404)
+    retired = bool((request.get_json(silent=True) or {}).get("retired", True))
+    if d.dsIsRetired == retired:
+        return jsonify(ok=True, retired=retired)
+    d.dsIsRetired = retired
+    audit(user.userID, "RETIRE_DATASET" if retired else "RESTORE_DATASET", "dataset", ds_id,
+          {"subID": d.subID, "source": d.dsSource, "fileName": d.dsFileName, "rows": d.dsRowCount})
+    db.session.commit()
+    return jsonify(ok=True, retired=retired)
 
 
 @bp.delete("/api/datasets/<int:ds_id>")
@@ -692,7 +709,7 @@ def models(user, sub_id):
     rf = next((r for r in ov["random_forest"] if active and r["version"] == active["version"]), None)
     return jsonify(subject=sub.subCode, numSlots=sub.subNumSlots, active=active, baseline=rf,
                    datasets=datasets_used, history=ov,
-                   hasDatasets=Dataset.query.filter_by(subID=sub_id).count() > 0)
+                   hasDatasets=Dataset.query.filter_by(subID=sub_id, dsIsRetired=False).count() > 0)
 
 
 def _meta_for(m: MlModel) -> dict:
@@ -708,13 +725,15 @@ def _meta_for(m: MlModel) -> dict:
 @bp.post("/api/subjects/<int:sub_id>/train")
 @role_required("A")
 def train(user, sub_id):
-    """Retrain on every dataset of the subject and activate the new XGBoost
-    (plus the RF baseline, except for coursework-only subjects)."""
+    """Retrain on every dataset of the subject that is not retired and activate
+    the new XGBoost (plus the RF baseline, except for coursework-only subjects)."""
     from ..services import train_subject_model
 
     sub = db.session.get(Subject, sub_id) or abort(404)
-    ds_ids = [d.dsID for d in Dataset.query.filter_by(subID=sub_id).all()]
+    ds_ids = [d.dsID for d in Dataset.query.filter_by(subID=sub_id, dsIsRetired=False).all()]
     if not ds_ids:
+        if Dataset.query.filter_by(subID=sub_id).count():
+            return jsonify(error="Every dataset of this subject is retired. Restore one or add a new dataset first."), 400
         return jsonify(error="Upload or harvest a dataset for this subject first."), 400
     try:
         saved, meta, metrics, x, r = train_subject_model(sub, ds_ids, current_app.config["ARTIFACT_ROOT"])
