@@ -2,6 +2,8 @@
 
 A Flask web app that predicts each student's performance tier in a subject from their carry marks and a few behavioural features, and explains every prediction. Lecturers use it to spot students who need help early, before the final mark is in.
 
+**How to use:** to set up and run the prototype on a laptop for others on the same Wi-Fi, see [HOW-TO-USE.txt](HOW-TO-USE.txt).
+
 ## Tiers
 
 The final mark is out of 20, and the tier comes from it:

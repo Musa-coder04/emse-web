@@ -1,0 +1,163 @@
+EMSE PROTOTYPE - HOW TO USE
+===========================
+
+How to host the EMSE prototype on this laptop so others on the same Wi-Fi
+can use it. More detail (backups, restore, access from outside the Wi-Fi)
+is in deploy\HOSTING.md.
+
+Commands go into PowerShell, run from the project folder:
+
+    cd C:\Users\Musa\emse-web
+
+"Administrator PowerShell" means: right-click Start > Terminal (Admin).
+
+
+---------------------------------------------------------------------------
+PART 1 - FIRST TIME ONLY
+---------------------------------------------------------------------------
+
+Do these once, in order. Skip any step you have already done.
+
+1. Install the Python packages
+
+       python -m venv .venv
+       .venv\Scripts\python.exe -m pip install -r requirements.txt
+
+2. Start MySQL by hand (only this once; afterwards it starts by itself)
+
+       C:\Users\Musa\mysql-portable\mysql-8.4.11-winx64\bin\mysqld.exe --defaults-file=C:\Users\Musa\mysql-portable\my.ini
+
+   Leave that window open and use a second PowerShell window for the
+   next steps.
+
+3. Build the database (WARNING: this deletes everything in it and loads
+   the demo data and demo models)
+
+       powershell -ExecutionPolicy Bypass -File database\rebuild.ps1
+
+4. Create the prototype's own MySQL account and the .env settings file
+
+       powershell -ExecutionPolicy Bypass -File database\create-app-user.ps1
+
+   .env holds passwords. Never share it or put it on GitHub (it is
+   already git-ignored). Keep a private copy somewhere safe.
+
+5. Make everything start by itself (in an ADMINISTRATOR PowerShell)
+
+       cd C:\Users\Musa\emse-web
+       powershell -ExecutionPolicy Bypass -File deploy\install-hosting.ps1
+
+   This makes MySQL a Windows service, starts the prototype at every boot,
+   backs up the database every night at 02:00 and opens port 8000 in the
+   firewall. It stops the MySQL you started in step 2 by itself.
+
+6. Mark your Wi-Fi as Private
+
+   Settings > Network & internet > Wi-Fi > (your Wi-Fi) >
+   Network profile type > Private
+
+   Only do this for networks you trust (home, your own phone hotspot).
+   On Public networks the firewall keeps the prototype closed.
+
+7. Keep the laptop awake
+
+   Settings > System > Power > "When plugged in, put my device to sleep
+   after" > Never. Keep the charger plugged in while hosting.
+
+8. Test it
+
+   On the laptop, open:  http://127.0.0.1:8000
+   Then do the Part 2 checks, and open the address on your phone.
+
+9. Before real users log in
+
+   - Every demo account uses the password Passw0rd! . Change or disable
+     them, or rebuild without demo data and create a real admin.
+   - If Windows ever pops up "Allow Python through the firewall", tick
+     Private only, never Public.
+
+
+---------------------------------------------------------------------------
+PART 2 - EVERY TIME YOU TURN ON THE LAPTOP
+---------------------------------------------------------------------------
+
+You do not need to start anything. MySQL and the prototype start by
+themselves about 30 seconds after Windows boots, even before you log in.
+
+1. Check it is running: open  http://127.0.0.1:8000  on the laptop.
+
+2. Find the laptop's address (it can change from day to day):
+
+       ipconfig
+
+   Look under "Wireless LAN adapter Wi-Fi" for "IPv4 Address",
+   e.g. 192.168.1.23.
+
+3. Give users the address with :8000 at the end, e.g.
+
+       http://192.168.1.23:8000
+
+   They must be on the same Wi-Fi as the laptop.
+
+
+---------------------------------------------------------------------------
+PART 3 - EVERY TIME YOU CHANGE WI-FI (or turn on a hotspot)
+---------------------------------------------------------------------------
+
+1. New network? Windows marks it Public. If you trust it and want others
+   on it to reach the prototype, set it to Private (Part 1, step 6).
+   Windows remembers this, so it is once per network.
+
+2. The address changes with the network. Run ipconfig again and give
+   users the new http://<address>:8000 .
+
+3. Using your phone's hotspot: connect the laptop AND the users' devices
+   to that hotspot. It counts as a new network (step 1).
+
+4. Campus, eduroam or guest Wi-Fi often blocks devices from reaching each
+   other. If nobody can connect there, use a phone hotspot instead.
+
+
+---------------------------------------------------------------------------
+PART 4 - STOP, START, UPDATE
+---------------------------------------------------------------------------
+
+Stop the prototype:      Stop-ScheduledTask -TaskName "EMSE prototype"
+Start it again:          Start-ScheduledTask -TaskName "EMSE prototype"
+See what it is doing:    Get-Content logs\emse.log -Tail 30
+
+After changing code or .env, or after a "git pull":
+    stop it, then start it again (the commands above).
+
+If requirements.txt changed:
+    .venv\Scripts\python.exe -m pip install -r requirements.txt
+    then stop and start.
+
+Back up by hand (before anything risky):
+    powershell -ExecutionPolicy Bypass -File deploy\backup-emse.ps1
+    Backups go to the backups folder; the newest 14 are kept.
+
+Do NOT run database\rebuild.ps1 once real data is in: it deletes the
+whole database and all trained models.
+
+
+---------------------------------------------------------------------------
+PART 5 - IF SOMETHING IS WRONG
+---------------------------------------------------------------------------
+
+Page does not open on the laptop either
+    - Wait a minute after booting, then try again.
+    - Look at the log:  Get-Content logs\emse.log -Tail 30
+    - Start it:         Start-ScheduledTask -TaskName "EMSE prototype"
+    - Is MySQL running? Get-Service MySQL84
+      (to start it, in an Administrator PowerShell: Start-Service MySQL84)
+
+Opens on the laptop but not on the phone
+    - Same Wi-Fi on both?
+    - Wi-Fi set to Private? (Part 1, step 6)
+    - Right address? Run ipconfig again.
+    - VPN on the laptop? Turn it off.
+    - Campus or guest Wi-Fi? Use a phone hotspot (Part 3, step 4).
+
+To remove the whole setup (Administrator PowerShell):
+    powershell -ExecutionPolicy Bypass -File deploy\uninstall-hosting.ps1
