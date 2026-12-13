@@ -92,7 +92,41 @@
     secs[n].scrollTop = 0;
     markScrolling();
     bar.setAttribute('aria-valuenow', n + 1);
+    toTopBtn?.classList.toggle('show', n > 0);
     if (!rm) { let s = Math.ceil(th / TAU) * TAU; if (s - th < 1) s += TAU; snap = s; }
+  }
+
+  /* Back to top: glide up through the pages at a steady 0.65 s each. The cards travel with the scroll, and
+     the brain takes one direct path instead of visiting every page's pose (which made it jump about). */
+  const PER_PAGE_MS = 650;
+  const stage = document.querySelector('.lp-stage'), cards = secs.map(s => s.querySelector('.lp-card'));
+  const toTopBtn = document.getElementById('toTopBtn'); // missing on a cached older page
+  let tour = null;
+  function toTop() {
+    const now = performance.now();
+    if (pg === 0 || loginActive() || now < lock) return;
+    if (rm) { go(0); return; }
+    tour = { from: sf, t0: now, ms: sf * PER_PAGE_MS };
+    pg = 0; tg = 0; lock = now + tour.ms + 100; snap = null; hint.style.opacity = 0;
+    stage.classList.add('touring');
+    secs.forEach(s => { s.classList.remove('on'); s.inert = true; s.scrollTop = 0; });
+    bar.setAttribute('aria-valuenow', 1);
+    toTopBtn?.classList.remove('show');
+  }
+  function placeCards() {
+    cards.forEach((c, i) => {
+      const d = i - sf;
+      c.style.opacity = Math.max(0, 1 - Math.abs(d) * 1.6);
+      c.style.transform = `translateY(${d * 60}px)`;
+    });
+  }
+  function endTour() {
+    tour = null;
+    secs[0].classList.add('on'); secs[0].inert = false;
+    cards.forEach(c => { c.style.opacity = ''; c.style.transform = ''; });
+    void stage.offsetWidth; // settle the final state before transitions come back
+    stage.classList.remove('touring');
+    markScrolling();
   }
 
   /* On very short screens a card can be taller than the page. That page then scrolls first,
@@ -109,6 +143,7 @@
   markScrolling();
 
   document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => go(+b.dataset.go); });
+  toTopBtn?.addEventListener('click', toTop);
 
   addEventListener('wheel', e => {
     if (loginActive() || e.ctrlKey) return; // ctrl+wheel stays browser zoom
@@ -127,7 +162,7 @@
     let dir = 0;
     if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(k)) dir = e.shiftKey && k === ' ' ? -1 : 1;
     else if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(k)) dir = -1;
-    else if (k === 'Home') { e.preventDefault(); go(0); return; }
+    else if (k === 'Home') { e.preventDefault(); toTop(); return; }
     else if (k === 'End') { e.preventDefault(); go(NP - 1); return; }
     else return;
     e.preventDefault();
@@ -155,24 +190,41 @@
 
   /* ---------- drawing ---------- */
   const submitBtn = document.getElementById('loginSubmitBtn');
+  // The brain forms as fast as the page moves, but never breaks up faster than this: at paging speed
+  // the dots shot across the screen.
+  const SCATTER_MS = 1800;
+  let brain = 0, lastFrame = performance.now();
   function frame() {
     // Freeze the picture while a sign-in is in flight: drawing it starves the server's password
     // check when both run on the same machine (the demo setup).
     if (submitBtn.disabled) { requestAnimationFrame(frame); return; }
-    sf =rm ? tg : sf + (tg - sf) * .07;
+    if (tour) {
+      const p = Math.min(1, (performance.now() - tour.t0) / tour.ms);
+      sf = tour.from * (1 - p);
+    } else sf = rm ? tg : sf + (tg - sf) * .07;
     if (!rm) {
       t += .016;
       if (snap !== null) { th += Math.max((snap - th) * .05, .004); if (snap - th < .01) { th = snap; snap = null; } }
       else th += .006;
     }
-    const i0 = Math.min(5, Math.max(0, Math.floor(sf))), dk = dark(), mo = ss(1.05, 1.95, sf), sp = Math.min(1, Math.max(0, sf));
-    const en = ss(5.4, 6, sf), e2 = ss(.2, .8, sf - i0), lp = a => lm(a[i0], a[i0 + 1], e2), mob = W <= 800;
+    const now = performance.now(), dt = Math.min(100, now - lastFrame); lastFrame = now;
+    brain = rm ? ss(1.05, 1.95, sf) : Math.max(ss(1.05, 1.95, sf), brain - dt / SCATTER_MS);
+    // The brain's pose never goes below page 3's, so it forms and breaks up in place.
+    const at = Math.max(2, sf), i0 = Math.min(5, Math.floor(at)), dk = dark(), mo = brain, sp = Math.min(1, Math.max(0, sf));
+    const en = ss(5.4, 6, sf), e2 = ss(.2, .8, at - i0), mob = W <= 800;
+    // Per-page value at the current position. Gliding back from beyond page 3, go straight from the
+    // starting pose to page 3's.
+    let lp = a => lm(a[i0], a[i0 + 1], e2);
+    if (tour && tour.from > 2) {
+      const f = Math.min(5, Math.floor(tour.from)), k = ss(0, 1, (tour.from - sf) / (tour.from - 2));
+      lp = a => lm(lm(a[f], a[f + 1], ss(.2, .8, tour.from - f)), a[2], k);
+    }
     root.style.setProperty('--gy', (-sf * 56) + 'px'); barFill.style.transform = `scaleX(${(sf + 1) / NP})`;
     const base = Math.min(W * .42, H * .34) * lp(ZX), cx = W * (mob ? .5 : lp(BX)), cy = H * lp(mob ? BYm : BY);
     /* constant spin that lingers: slows near each full turn, where the page's region faces the camera */
     const ry = lp(YW) + th - .8 * Math.sin(th) + (mxn - .5) * .3, rx = lp(PX) + (myn - .5) * .2;
     const cY = Math.cos(ry), sY = Math.sin(ry), cX = Math.cos(rx), sX = Math.sin(rx);
-    const rc = [0, 1, 2].map(a => lm(RC[i0][a], RC[i0 + 1][a], e2)), fa = mo * (1 - en);
+    const rc = [0, 1, 2].map(a => lp(RC.map(r => r[a]))), fa = mo * (1 - en);
     const pj = (x, y, z) => { const x1 = x * cY + z * sY, z1 = -x * sY + z * cY, y2 = y * cX - z1 * sX, z2 = y * sX + z1 * cX, p = 3.4 / Math.max(.4, 3.4 - z2); return [cx + x1 * base * p, cy - y2 * base * p, z2]; };
 
     if (!rm) for (let i = 0; i < N; i++) {
@@ -248,7 +300,7 @@
       ctx.globalAlpha = Math.min(1, a * 1.4); ctx.beginPath(); ctx.arc(px[i], py[i], RD[i] * (1 + 1.6 * ac[i]), 0, TAU); ctx.fill();
     }
     /* 5. callout on this page's region (hidden while logging in) */
-    const pgi = Math.round(sf), la = pgi >= 2 && pgi <= 5 && !loginActive() ? 1 - ss(0, .35, Math.abs(sf - pgi)) : 0;
+    const pgi = Math.round(sf), la = pgi >= 2 && pgi <= 5 && !tour && !loginActive() ? 1 - ss(0, .35, Math.abs(sf - pgi)) : 0;
     if (la > 0) {
       const q = pj(RC[pgi][0], RC[pgi][1], RC[pgi][2]);
       let dr = q[0] > cx ? 1 : -1;
@@ -260,7 +312,8 @@
       ctx.font = MONO; ctx.textAlign = dr > 0 ? 'left' : 'right'; ctx.fillText(RL[pgi], q[0] + dr * 66, q[1] - 67);
     }
     ctx.globalAlpha = 1;
-    if (++fr % 6 === 0) hud.textContent = `PG ${String(pg + 1).padStart(2, '0')}/${String(NP).padStart(2, '0')}  YAW ${(((ry * 57.3) % 360 + 360) % 360) | 0}°  PTS ${Math.round(n0 + (N - n0) * sp)}`;
+    if (++fr % 6 === 0) hud.textContent = `PG ${String((tour ? Math.round(sf) : pg) + 1).padStart(2, '0')}/${String(NP).padStart(2, '0')}  YAW ${(((ry * 57.3) % 360 + 360) % 360) | 0}°  PTS ${Math.round(n0 + (N - n0) * sp)}`;
+    if (tour) { placeCards(); if (sf === 0) endTour(); }
     requestAnimationFrame(frame);
   }
   frame();

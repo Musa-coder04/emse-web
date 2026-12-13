@@ -507,6 +507,8 @@ body.landing-page {
   opacity: 0; transform: translateY(24px); transition: opacity .45s, transform .45s;
 }
 .lp-page.on .lp-card { opacity: 1; transform: none; transition-duration: .7s; transition-delay: .35s; }
+/* back to top drives the cards frame by frame, so their own transitions stay out of the way */
+.lp-stage.touring .lp-page .lp-card { transition: none; }
 .lp-card::before, .lp-card::after {
   content: ""; position: absolute; width: 16px; height: 16px; border: 2px solid var(--accent-blue);
 }
@@ -555,6 +557,22 @@ body.landing-page {
 .lp-hud { left: 6vw; white-space: pre; }
 .lp-hint { left: 50%; transform: translateX(-50%); transition: opacity .5s; }
 
+/* back to top: from page 2 onward, in the strip below the cards */
+.lp-top {
+  position: fixed; z-index: 3; right: 6vw; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--lp-control-border); border-radius: 3px;
+  background: var(--lp-control-bg); color: var(--text-primary);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  opacity: 0; visibility: hidden; transform: translateY(10px);
+  transition: opacity .3s, transform .3s, visibility .3s, border-color .2s;
+}
+.lp-top.show { opacity: 1; visibility: visible; transform: none; }
+.lp-top:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+.lp-top svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.main-content.content-exit .lp-top { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .lp-top { transition: none; } }
+
 @media (max-width: 800px) {
   .lp-card { max-width: none; }
   .lp-hud { display: none; }
@@ -572,6 +590,7 @@ body.landing-page {
 @media (max-height: 520px) {
   .lp-page { top: 72px; padding-top: 4px; padding-bottom: 12px; }
   .lp-hud, .lp-hint { display: none; }
+  .lp-top { right: 6px; bottom: 8px; width: 34px; height: 34px; } /* fits in the side margin */
 }
 @media (prefers-reduced-motion: reduce) {
   .lp-card { transition: none !important; }
