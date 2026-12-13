@@ -19,6 +19,7 @@ function toggleTheme() {
   const next = current === 'dark' ? 'light' : 'dark';
   html.setAttribute('data-theme', next);
   localStorage.setItem('emse-theme', next);
+  localStorage.setItem('emse-theme-mode', next); // an explicit pick, so the landing page stops following the system
   // Charts listen for this to restyle themselves.
   document.dispatchEvent(new CustomEvent('themechange', { detail: { theme: next } }));
 }

@@ -415,21 +415,36 @@ tbody tr:hover { background: var(--row-hover); }
 .cm-tile.empty .cm-tile-value { color: var(--text-muted); font-weight: 500; }
 .cm-tile-max { font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
 
-/* ---------- LANDING PAGE (full-viewport horizontal carousel) ---------- */
-html.landing-page, body.landing-page { height: 100%; overflow: hidden; }
+/* ---------- LANDING PAGE (full-screen pages over the particle / brain canvas) ---------- */
+html.landing-page, body.landing-page { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body.landing-page {
+  background:
+    radial-gradient(1100px 800px at 65% 40%, var(--accent-blue-glow), transparent) var(--bg-primary);
+  --lp-control-bg: var(--frost-panel-strong);
+  --lp-control-border: var(--border-strong);
+}
+/* light mode only: solid white header controls with a crisper border */
+[data-theme="light"] body.landing-page { --lp-control-bg: var(--bg-card); --lp-control-border: rgba(11, 20, 36, 0.4); }
+
+.lp-grid {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.45;
+  background-image:
+    linear-gradient(var(--border-strong) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-strong) 1px, transparent 1px);
+  background-size: 56px 56px; background-position: 0 var(--gy, 0);
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 62% 50%, #000, transparent);
+  mask-image: radial-gradient(ellipse 75% 65% at 62% 50%, #000, transparent);
+}
 
 .landing-nav {
   position: fixed; top: 0; left: 0; right: 0; z-index: 100;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 18px 48px;
-  background: var(--frost-panel-strong);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border-subtle);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 6vw 14px;
 }
-.landing-nav .brand { padding: 0; }
+.landing-nav .brand { padding: 0; min-width: 0; }
+.lp-nav-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 
-/* Shared background layer — fixed to viewport, sits behind both slides,
-   so it reads as one continuous backdrop as you swipe between them. */
+/* Shared background layer, fixed to the viewport behind every page. */
 .bg-canvas {
   position: fixed; inset: 0; width: 100vw; height: 100vh;
   z-index: 0; pointer-events: none;
@@ -441,43 +456,136 @@ html.landing-page, body.landing-page { height: 100%; overflow: hidden; }
     radial-gradient(500px circle at 82% 75%, rgba(99,102,241,0.08), transparent 60%);
 }
 
-.slides-stage {
-  position: fixed; top: 0; left: 0; z-index: 1;
-  width: 100vw; height: 100vh;
-  overflow: hidden;
-}
-
-.slide-panel {
+.lp-stage { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.lp-page {
   position: absolute; inset: 0;
-  width: 100vw; height: 100vh;
-  display: flex; align-items: center; justify-content: center;
-  padding-top: 70px; /* clears the fixed nav */
-  transition: transform 0.7s cubic-bezier(.65, 0, .35, 1);
-  transform: translateX(100%);
+  display: flex; align-items: safe center; justify-content: flex-start;
+  padding: calc(84px + env(safe-area-inset-top, 0px)) 6vw calc(64px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden; overscroll-behavior: contain; touch-action: pinch-zoom;
+  pointer-events: none;
 }
-.slide-panel.active { transform: translateX(0); }
-.slide-panel.parked-right { transform: translateX(100%); }
-.slide-panel.parked-left { transform: translateX(-100%); }
-.slide-panel.no-transition { transition: none; }
+.lp-page.right { justify-content: flex-end; }
+.lp-page.center { justify-content: center; }
+.lp-page.top { align-items: flex-start; }
+.lp-page.bottom { align-items: safe flex-end; }
+.lp-page.on { pointer-events: auto; }
+.lp-page.on.scrolls { overflow-y: auto; touch-action: pan-y pinch-zoom; }
 
-/* Slide 2 gets scroll on the full-width panel itself, not the narrower
-   inner content box — so if content ever overflows, the scrollbar sits
-   at the actual screen edge, where people expect it. `safe center` is a
-   progressive enhancement: modern browsers won't clip the top of
-   overflowing content while centering; older browsers just ignore this
-   line and keep plain centering (matches prior behavior, no regression).
-   This part is landing-page-specific — the layout it fixes doesn't
-   exist on the other pages. */
-#slide-features {
-  overflow-y: auto;
-  overflow-x: hidden;
-  align-items: safe center;
+.lp-card {
+  position: relative; flex-shrink: 0; width: 100%; max-width: 500px; padding: 28px;
+  border-radius: 3px; background: var(--frost-panel-strong); border: 1px solid var(--border-strong);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font-size: 16px; line-height: 1.6;
+  opacity: 0; transform: translateY(24px); transition: opacity .45s, transform .45s;
+}
+.lp-page.on .lp-card { opacity: 1; transform: none; transition-duration: .7s; transition-delay: .35s; }
+.lp-card::before, .lp-card::after {
+  content: ""; position: absolute; width: 16px; height: 16px; border: 2px solid var(--accent-blue);
+}
+.lp-card::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+.lp-card::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+.lp-card h1 { font-size: clamp(2rem, 4.2vw, 3rem); font-weight: 700; line-height: 1.1; margin-bottom: 14px; }
+.lp-card h1 span { color: var(--accent-blue); }
+.lp-card h2 { font-size: clamp(1.7rem, 3.6vw, 2.4rem); font-weight: 700; line-height: 1.1; margin-bottom: 14px; }
+.lp-card p { color: var(--text-secondary); margin-bottom: 18px; }
+.lp-card p:last-child { margin-bottom: 0; }
+.lp-kicker {
+  font: 500 12px var(--font-mono); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--accent-blue); margin-bottom: 12px;
+}
+.lp-card p.lp-sub { font-size: 13px; margin-bottom: 16px; }
+.lp-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn.lp-btn {
+  border-radius: 3px; padding: 11px 20px; font: 500 13px var(--font-mono); letter-spacing: .04em;
+}
+.lp-card .btn:not(.btn-primary) { color: var(--text-primary); border-color: var(--border-strong); }
+.landing-nav .btn.lp-btn { color: var(--text-primary); background: var(--lp-control-bg); border-color: var(--lp-control-border); }
+.landing-nav .btn.lp-btn:hover { border-color: var(--accent-blue); }
+.lp-levels { display: flex; gap: 8px; flex-wrap: wrap; }
+.lp-levels span {
+  padding: 6px 14px; border: 1px solid var(--border-strong); border-radius: 3px;
+  font: 500 13px var(--font-mono); color: var(--text-primary);
+}
+.lp-levels i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
+.lp-hero .hero-logo { margin: 0 0 18px; }
+.hero-eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--accent-blue-glow); color: var(--accent-blue);
+  border: 1px solid rgba(59,130,246,0.3);
+  padding: 6px 14px; border-radius: 100px; font-size: 12px; font-weight: 600;
+  margin-bottom: 16px;
 }
 
-/* Themed scrollbar — applies anywhere a scrollbar can appear across the
+/* theme pill: collapsed to the current mode, expands to Light / System / Dark */
+.lp-theme {
+  position: relative; width: 46px; height: 42px; overflow: hidden; padding: 3px; flex-shrink: 0;
+  border: 1px solid var(--lp-control-border); border-radius: 999px; background: var(--lp-control-bg);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  transition: width .35s cubic-bezier(.3,1.1,.4,1), border-color .25s, box-shadow .25s;
+}
+.lp-theme.open { width: 122px; }
+.lp-theme-track {
+  position: relative; display: flex; width: 114px;
+  transform: translateX(calc(var(--i, 1) * -38px)); transition: transform .35s cubic-bezier(.3,1.1,.4,1);
+}
+.lp-theme.open .lp-theme-track { transform: none; }
+.lp-theme-knob {
+  position: absolute; z-index: 0; top: 0; left: 0; width: 38px; height: 34px; border-radius: 999px;
+  background: var(--accent-blue);
+  transform: translateX(calc(var(--i, 1) * 38px)); transition: transform .35s cubic-bezier(.3,1.3,.5,1);
+}
+.lp-theme button {
+  position: relative; z-index: 1; width: 38px; height: 34px; flex-shrink: 0; border: 0; border-radius: 999px;
+  background: none; color: var(--text-secondary); cursor: pointer;
+  display: grid; place-items: center; transition: color .25s, transform .2s;
+}
+.lp-theme button[aria-checked="true"] { color: #fff; }
+.lp-theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lp-theme button:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: -2px; }
+.lp-theme button[aria-checked="true"]:focus-visible { outline-color: #fff; }
+@media (hover: hover) {
+  .lp-theme:hover { border-color: var(--accent-blue); box-shadow: 0 0 0 3px var(--accent-blue-glow); }
+  .lp-theme button:hover { color: var(--text-primary); transform: translateY(-1px); }
+  .lp-theme button[aria-checked="true"]:hover { color: #fff; }
+}
+
+/* progress bar, readout and hint */
+.lp-bar { position: fixed; z-index: 3; left: 0; right: 0; bottom: env(safe-area-inset-bottom, 0px); height: 2px; background: var(--border-subtle); }
+.lp-bar i { display: block; height: 100%; background: var(--accent-blue); transform-origin: left; transform: scaleX(.14); }
+.lp-hud, .lp-hint {
+  position: fixed; z-index: 3; font: 500 11px var(--font-mono); letter-spacing: .08em;
+  color: var(--text-secondary); white-space: nowrap; pointer-events: none;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.lp-hud { left: 6vw; white-space: pre; }
+.lp-hint { left: 50%; transform: translateX(-50%); transition: opacity .5s; }
+
+@media (max-width: 800px) {
+  .lp-card { max-width: none; }
+  .lp-hud { display: none; }
+}
+@media (max-width: 800px), (max-height: 800px) {
+  .lp-card { padding: 20px; font-size: 14.5px; line-height: 1.5; }
+  .lp-card h1 { font-size: clamp(1.6rem, 4.2vw, 2.4rem); }
+  .lp-hero .hero-logo { width: 84px; height: 75px; margin-bottom: 10px; }
+  .lp-card .hero-eyebrow { margin-bottom: 10px; }
+  .lp-card p { margin-bottom: 14px; }
+}
+/* short screens: the big logo goes so the hero text and buttons fit */
+@media (max-height: 640px) { .lp-hero .hero-logo { display: none; } }
+/* very short (phone on its side): pages start below the header, and the bottom text makes way */
+@media (max-height: 520px) {
+  .lp-page { top: 72px; padding-top: 4px; padding-bottom: 12px; }
+  .lp-hud, .lp-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-card, .lp-theme, .lp-theme-track, .lp-theme-knob, .lp-theme button { transition: none !important; }
+}
+
+/* Themed scrollbar: applies anywhere a scrollbar can appear across the
    whole app (sidebar overflow, table-wrap horizontal scroll, normal page
-   scroll on Admin/Lecturer/Student, and this slide), since every page
-   shares this stylesheet. */
+   scroll on Admin/Lecturer/Student, and a tall landing page), since every
+   page shares this stylesheet. */
 *::-webkit-scrollbar { width: 9px; height: 9px; }
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb {
@@ -492,138 +600,6 @@ html.landing-page, body.landing-page { height: 100%; overflow: hidden; }
   box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
 }
 html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
-
-.hero { text-align: center; }
-.hero-content {
-  position: relative; z-index: 1;
-  max-width: 760px; margin: 0 auto; padding: 0 32px;
-}
-.hero-eyebrow {
-  display: inline-flex; align-items: center; gap: 8px;
-  background: var(--accent-blue-glow); color: var(--accent-blue);
-  border: 1px solid rgba(59,130,246,0.3);
-  padding: 6px 14px; border-radius: 100px; font-size: 12px; font-weight: 600;
-  margin-bottom: 24px;
-}
-.hero h1 {
-  font-size: 44px; font-weight: 800; line-height: 1.15; letter-spacing: -1px;
-  margin-bottom: 18px;
-}
-.hero h1 span { color: var(--accent-blue); }
-.hero p {
-  font-size: 16px; color: var(--text-secondary); line-height: 1.6;
-  max-width: 580px; margin: 0 auto 32px;
-}
-.hero-actions { display: flex; gap: 12px; justify-content: center; }
-
-.scroll-hint {
-  position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%);
-  z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px;
-  color: var(--text-muted); font-size: 11px; font-weight: 600;
-  cursor: pointer; background: none; border: none;
-  animation: hintPulse 2s ease-in-out infinite;
-}
-.scroll-hint svg { width: 16px; height: 16px; }
-@keyframes hintPulse { 0%, 100% { transform: translateX(-50%) translateY(0); opacity: 0.6; } 50% { transform: translateX(-50%) translateY(6px); opacity: 1; } }
-
-/* ---------- HOW IT WORKS — spacious layout, multi-lane pipeline ---------- */
-.how-it-works {
-  position: relative; z-index: 1;
-  max-width: 1320px; margin: 0 auto; padding: 0 48px;
-}
-.how-it-works-title { text-align: center; font-size: 32px; font-weight: 700; margin-bottom: 10px; }
-.how-it-works-sub { text-align: center; font-size: 15.5px; color: var(--text-secondary); margin-bottom: 56px; }
-
-/* Frosted backdrop sitting between the shared particle canvas and the
-   card row specifically — softens what's behind the cards/connectors
-   so their sharp borders and traveling glows read clearly against it,
-   without dimming the rest of the slide (title, subtitle). */
-.how-it-works-backdrop {
-  position: absolute;
-  top: -28px; bottom: -28px; left: -24px; right: -24px;
-  z-index: 0;
-  background: var(--scrim-soft);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border-radius: 28px;
-}
-
-.steps { position: relative; display: flex; align-items: stretch; gap: 0; }
-
-.step-card {
-  flex: 1 1 0;
-  min-width: 0;
-  z-index: 1;
-  background: var(--bg-card); border: 1.5px solid var(--border-subtle);
-  border-radius: var(--radius-lg); padding: 22px 22px;
-  position: relative;
-  animation: pipeGlow 2.4s ease-in-out infinite;
-}
-.step-num {
-  width: 38px; height: 38px; border-radius: 9px; background: var(--accent-blue-glow);
-  color: var(--accent-blue); display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: 15px; margin-bottom: 14px;
-}
-.step-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
-.step-desc { font-size: 14px; color: var(--text-secondary); line-height: 1.5; }
-
-/* Pipeline connector — hosts a JS-generated SVG of bent circuit-style
-   traces. Narrowed so cards get more width, and lanes are clustered
-   tightly (see JS) so the glows overlap rather than spreading thin.
-   min-width/min-height:0 overrides flexbox's default min-size:auto,
-   which was letting the injected SVG's intrinsic size occasionally
-   force the connector larger than its flex-basis — the cause of the
-   inconsistent mobile gap sizing. */
-.pipe-connector {
-  flex: 0 0 90px;
-  min-width: 0; min-height: 0;
-  z-index: 1;
-  position: relative;
-}
-.pipe-connector svg { display: block; width: 100%; height: 100%; overflow: visible; }
-
-@keyframes pipeGlow {
-  0%, 100% { border-color: var(--accent-blue); box-shadow: 0 0 16px rgba(59, 130, 246, 0.3); }
-  50% { border-color: #60A5FA; box-shadow: 0 0 30px rgba(59, 130, 246, 0.6); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .step-card { animation: none; box-shadow: 0 0 16px rgba(59, 130, 246, 0.3); }
-}
-
-/* Mobile: cards stack vertically, connectors rotate to run top-to-bottom.
-   JS detects this same breakpoint and regenerates traces as vertical. */
-@media (max-width: 900px) {
-  .steps { flex-direction: column; }
-  .step-card { flex: none; width: 100%; }
-  .pipe-connector { flex: 0 0 56px; width: 100%; }
-  .how-it-works-title { font-size: 24px; }
-  .how-it-works-sub { font-size: 13px; margin-bottom: 32px; }
-}
-
-.slide-dots {
-  position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%);
-  z-index: 100; display: flex; gap: 8px;
-}
-.slide-dot {
-  width: 7px; height: 7px; border-radius: 50%;
-  background: var(--border-strong); cursor: pointer; transition: all 0.2s;
-}
-.slide-dot.active { background: var(--accent-blue); width: 22px; border-radius: 4px; }
-
-.slide-arrow {
-  position: fixed; top: 50%; transform: translateY(-50%); z-index: 100;
-  width: 40px; height: 40px; border-radius: 50%;
-  background: var(--frost-panel-strong); backdrop-filter: blur(6px);
-  border: 1px solid var(--border-strong);
-  color: var(--text-secondary);
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; transition: all 0.15s;
-}
-.slide-arrow:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
-.slide-arrow.left { left: 24px; }
-.slide-arrow.right { right: 24px; }
-.slide-arrow svg { width: 18px; height: 18px; }
 
 /* ---------- LOGIN PAGE ---------- */
 .login-shell {
@@ -712,7 +688,6 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
   .sidebar.collapsed .brand-name, .sidebar.collapsed .brand-sub,
   .sidebar.collapsed .nav-label, .sidebar.collapsed .nav-section-label,
   .sidebar.collapsed .user-name, .sidebar.collapsed .user-role { display: revert; }
-  .hero h1 { font-size: 32px; }
 }
 
 /* ---------- SPA VIEW SWITCHING ---------- */
@@ -920,27 +895,26 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 
 #loginSubmitBtn { flex-shrink: 0; }
 
-/* ---------- MAIN CONTENT EXIT ---------- 
-   nav, arrows, dots and the slides all slide/fade away together, leaving only the particle background behind the expanding login card */
+/* ---------- MAIN CONTENT EXIT ----------
+   nav, pages and progress bar fade away together, leaving only the background behind the expanding login card */
 
-.landing-nav, .slide-arrow, .slide-dots, .slides-stage {
+.landing-nav, .lp-stage, .lp-chrome {
   transition: opacity .5s ease, transform .5s ease;
 }
 
 .main-content.content-exit { pointer-events: none; }
-.main-content.content-exit .landing-nav   { opacity: 0; transform: translateY(-30px); }
-.main-content.content-exit .slide-arrow.left  { opacity: 0; transform: translateX(-40px); }
-.main-content.content-exit .slide-arrow.right { opacity: 0; transform: translateX(40px); }
-.main-content.content-exit .slide-dots    { opacity: 0; transform: translateY(30px); }
-.main-content.content-exit .slides-stage  { opacity: 0; transform: scale(0.97); }
+.main-content.content-exit .landing-nav { opacity: 0; transform: translateY(-30px); }
+.main-content.content-exit .lp-stage    { opacity: 0; transform: scale(0.97); }
+.main-content.content-exit .lp-page     { pointer-events: none; }
+.main-content.content-exit .lp-chrome   { opacity: 0; }
 
 /* ===================================================================
    v2 ADDITIONS
    =================================================================== */
 
 /* ---------- DISPLAY TYPE: headings and numbers only ---------- */
-.page-title, .brand-name, .stat-value, .section-title, .hero h1,
-.how-it-works-title, .step-title, .login-title {
+.page-title, .brand-name, .stat-value, .section-title, .lp-card h1,
+.lp-card h2, .login-title {
   font-family: var(--font-display);
 }
 .page-title { font-size: 23px; letter-spacing: 0; }

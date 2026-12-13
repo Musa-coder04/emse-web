@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EMSE | Early warning for student performance</title>
+<meta name="claude:search" content="Paged, full-screen landing page for EMSE, a student performance prediction prototype. It opens with a calm blue particle network that grows into a spinning neural brain, with a labelled region for each step: collect, predict, explain, act. Swipe, scroll or use arrow keys. Light and dark themes.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f3f6fc;--bg2:#d9e6fb;--fg:#10131c;--mut:#4d5870;--card:rgba(255,255,255,.74);--line:rgba(16,19,28,.16);--acc:#1d4ed8;--nb:#fff;--nbd:rgba(16,19,28,.4);--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#050912;--bg2:#0c1a35;--fg:#eef1f8;--mut:#a0abc2;--card:rgba(8,13,24,.7);--line:rgba(255,255,255,.14);--acc:#60a5fa;--nb:var(--card);--nbd:var(--line)}}
+:root[data-theme="dark"]{--bg:#050912;--bg2:#0c1a35;--fg:#eef1f8;--mut:#a0abc2;--card:rgba(8,13,24,.7);--line:rgba(255,255,255,.14);--acc:#60a5fa;--nb:var(--card);--nbd:var(--line)}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg);background:radial-gradient(1100px 800px at 65% 40%,var(--bg2),var(--bg)) var(--bg);touch-action:none}
+.grid{position:fixed;inset:0;pointer-events:none;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;background-position:0 var(--gy,0);opacity:.45;-webkit-mask-image:radial-gradient(ellipse 75% 65% at 62% 50%,#000,transparent);mask-image:radial-gradient(ellipse 75% 65% at 62% 50%,#000,transparent)}
+canvas{position:fixed;inset:0;pointer-events:none}
+nav{position:fixed;z-index:3;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:calc(14px + env(safe-area-inset-top,0px)) 6vw 14px}
+nav b,h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif}
+nav b{font-size:1.3rem;letter-spacing:.06em}
+.nr{display:flex;gap:10px}
+.btn{display:inline-block;padding:10px 20px;border:1px solid var(--line);border-radius:3px;color:var(--fg);text-decoration:none;background:var(--card);backdrop-filter:blur(8px);font:500 .85rem var(--mono);letter-spacing:.04em;cursor:pointer}
+.btn.p{background:var(--acc);color:var(--bg);border-color:transparent}
+nav .btn{background:var(--nb);border-color:var(--nbd)}
+#tog{position:relative;width:46px;height:42px;overflow:hidden;padding:3px;border:1px solid var(--nbd);border-radius:999px;background:var(--nb);backdrop-filter:blur(8px);transition:width .35s cubic-bezier(.3,1.1,.4,1),border-color .25s,box-shadow .25s}
+#tog.open{width:122px}
+#trk{position:relative;display:flex;width:114px;transform:translateX(calc(var(--i,1)*-38px));transition:transform .35s cubic-bezier(.3,1.1,.4,1)}
+#tog.open #trk{transform:none}
+#knob{position:absolute;z-index:0;top:0;left:0;width:38px;height:34px;border-radius:999px;background:var(--acc);transform:translateX(calc(var(--i,1)*38px));transition:transform .35s cubic-bezier(.3,1.3,.5,1)}
+#tog button{position:relative;z-index:1;width:38px;height:34px;padding:0;border:0;border-radius:999px;background:none;color:var(--mut);cursor:pointer;display:grid;place-items:center;transition:color .25s,transform .2s}
+#tog button[aria-checked="true"]{color:var(--bg)}
+#tog svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tog button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media(hover:hover){#tog:hover{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 20%,transparent)}#tog button:hover{color:var(--fg);transform:translateY(-1px)}#tog button[aria-checked="true"]:hover{color:var(--bg)}}
+.btn:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.s{position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:flex-start;padding:calc(84px + env(safe-area-inset-top,0px)) 6vw calc(64px + env(safe-area-inset-bottom,0px));pointer-events:none}
+.s.R{justify-content:flex-end}.s.C{justify-content:center}.s.T{align-items:flex-start}.s.Bt{align-items:flex-end}
+.c{position:relative;max-width:500px;padding:28px;border-radius:3px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(10px);opacity:0;transform:translateY(24px);transition:opacity .45s,transform .45s}
+.c::before,.c::after{content:"";position:absolute;width:16px;height:16px;border:2px solid var(--acc)}
+.c::before{top:-1px;left:-1px;border-right:0;border-bottom:0}.c::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+.s.on{pointer-events:auto}.s.on .c{opacity:1;transform:none;transition-duration:.7s;transition-delay:.35s}
+h1{font-size:clamp(2.2rem,5.2vw,3.6rem);line-height:1.05;margin:0 0 .4em;letter-spacing:-.025em}
+h2{font-size:clamp(1.7rem,3.6vw,2.4rem);line-height:1.1;margin:0 0 .4em;letter-spacing:-.02em}
+.k{margin:0 0 .8em;font:500 .75rem var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+p{color:var(--mut);margin:.2em 0 1.1em}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.lv{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:1em}
+.lv span{padding:6px 14px;border:1px solid var(--line);border-radius:3px;font:400 .85rem var(--mono);color:var(--fg)}
+.lv i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
+#bar{position:fixed;z-index:3;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);height:2px;background:var(--line)}
+#bar i{display:block;height:100%;background:var(--acc);transform-origin:left;transform:scaleX(.14)}
+#hud,#hint{position:fixed;z-index:3;font:400 .7rem var(--mono);letter-spacing:.08em;color:var(--mut);bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+#hud{left:6vw}#hint{left:50%;transform:translateX(-50%);transition:opacity .5s;white-space:nowrap}
+@media(max-width:800px){.c{width:100%;max-width:none}#hud{display:none}}
+@media(prefers-reduced-motion:reduce){.c,#knob,#trk,#tog,#tog button{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="grid"></div>
+<canvas id="bg" aria-hidden="true"></canvas>
+<nav><b>EMSE</b><div class="nr"><div id="tog" role="radiogroup" aria-label="Theme"><div id="trk"><i id="knob"></i><button type="button" role="radio" data-m="light" aria-label="Light" title="Light"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button type="button" role="radio" data-m="system" aria-label="System" title="System (follow my device)"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM10.81 7.85A4.3 4.3 0 1 0 15.56 14.37A4.5 4.5 0 0 1 10.81 7.85z"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button type="button" role="radio" data-m="dark" aria-label="Dark" title="Dark"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></div></div><a class="btn" href="#">LOG IN</a></div></nav>
+<main>
+<section class="s on"><div class="c">
+<h1>Spot struggling students before the final exam.</h1>
+<p>EMSE is an explainable prototype that flags whether a student is At Risk, Monitor or On Track, using only the carry marks available so far.</p>
+<div class="row"><button class="btn p" data-go="2">SEE HOW IT WORKS</button><a class="btn" href="#">LOG IN</a></div>
+</div></section>
+<section class="s R"><div class="c">
+<h2>Final grades arrive too late.</h2>
+<p>By the time results are out, there is nothing left to act on. Carry marks, absences and study habits already hold early signals, if someone can read them.</p>
+</div></section>
+<section class="s Bt"><div class="c">
+<p class="k">How it works / step 1 of 4</p>
+<h2>Start with what you have</h2>
+<p>Lecturers enter carry marks (CM1 to CM5) as they come in, alongside absences, study time, past failures and engagement. A prediction is still possible when some marks are missing.</p>
+</div></section>
+<section class="s R T"><div class="c">
+<p class="k">Step 2 of 4</p>
+<h2>One model per subject</h2>
+<p>An XGBoost model for each subject is trained to cope with incomplete carry marks, so early checkpoints still return a result. Accuracy at each checkpoint is reported on the Models page.</p>
+</div></section>
+<section class="s T"><div class="c">
+<p class="k">Step 3 of 4</p>
+<h2>See why, not just what</h2>
+<p>SHAP breaks each prediction into the factors that pushed it up or down, so a lecturer can judge whether the reasoning makes sense before acting on it.</p>
+</div></section>
+<section class="s R Bt"><div class="c">
+<p class="k">Step 4 of 4</p>
+<h2>Three clear levels</h2>
+<div class="lv"><span><i style="background:#e5484d"></i>At Risk</span><span><i style="background:#f5a524"></i>Monitor</span><span><i style="background:#30a46c"></i>On Track</span></div>
+<p>A prediction is a prompt for a conversation. It supports a lecturer’s judgement and does not replace it.</p>
+</div></section>
+<section class="s C Bt"><div class="c">
+<h2>Try the prototype</h2>
+<p>Built as a final-year project. Admins, lecturers and students each see their own view after logging in.</p>
+<a class="btn p" href="#">LOG IN</a>
+</div></section>
+</main>
+<div id="bar" role="progressbar" aria-label="Page progress" aria-valuemin="1" aria-valuemax="7" aria-valuenow="1"><i></i></div>
+<div id="hud" aria-hidden="true"></div>
+<div id="hint">SWIPE, SCROLL OR PRESS ↓</div>
+<script>
+(()=>{
+const cv=document.getElementById('bg'),ctx=cv.getContext('2d'),root=document.documentElement,TAU=6.2832,MAXN=1500;
+const mq=matchMedia('(prefers-color-scheme: dark)'),rm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let pref='system';try{const s=localStorage.getItem('emse-theme');if(s==='light'||s==='dark'||s==='system')pref=s}catch(e){}
+root.dataset.theme=pref==='system'?(mq.matches?'dark':'light'):pref;
+const dark=()=>root.dataset.theme?root.dataset.theme==='dark':mq.matches;
+let sd=7;const R=()=>{sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const f32=()=>new Float32Array(MAXN);
+const nx=f32(),ny=f32(),vx=f32(),vy=f32(),R0=f32(),ST=f32(),SP=f32(),px=f32(),py=f32(),pp=f32(),ac=f32(),md=f32(),AL=f32(),RD=f32(),B=new Float32Array(MAXN*3);
+let W,H,D,N=MAXN,n0=60;
+/* Originals: one dot per ~6000 px² (45 to 180), bouncing like the dashboard network. Children split off them later and scatter across the screen. */
+function size(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;cv.style.width=W+'px';cv.style.height=H+'px';
+ N=W<=800?800:MAXN;n0=Math.max(45,Math.min(180,Math.floor(W*H/6000)));
+ for(let i=0;i<MAXN;i++){const v=i<n0?.25:.3;nx[i]=R()*W;ny[i]=R()*H;vx[i]=(R()-.5)*v;vy[i]=(R()-.5)*v;R0[i]=R()*1.6+.8;SP[i]=R()}}
+for(let i=0;i<MAXN;i++){
+ const u=R()*2-1,th=R()*TAU,s=Math.sqrt(1-u*u),dx=s*Math.cos(th),dy=u,dz=s*Math.sin(th);let x,y,z;
+ if(R()<.14){x=-.78+dx*.36;y=-.52+dy*.24;z=dz*.4}
+ else{const k=R()<.8?1:.5+R()*.4,f=1+.07*Math.sin(7*dx+3*dy)*Math.sin(6*dy+2*dz)*Math.sin(7*dz+1);
+  x=1.15*dx*k*f;y=.78*dy*k*f;z=.9*dz*k*f;if(y<-.45)y=-.45+(y+.45)*.35;z+=Math.sign(z)*.05}
+ B.set([x,y,z],i*3);ST[i]=R();
+}
+addEventListener('resize',size);size();
+const E=[],M=700;
+for(let i=0;i<M;i++){let b1=-1,b2=-1,d1=.04,d2=.04;
+ for(let j=0;j<M;j++){if(j===i)continue;const a=B[i*3]-B[j*3],b=B[i*3+1]-B[j*3+1],c=B[i*3+2]-B[j*3+2],d=a*a+b*b+c*c;
+  if(d<d1){d2=d1;b2=b1;d1=d;b1=j}else if(d<d2){d2=d;b2=j}}
+ if(b1>=0)E.push(i,b1);if(b2>=0)E.push(i,b2)}
+const ss=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)},lm=(a,b,t)=>a+(b-a)*t;
+const YW=[1,1.3,1.571,-.23,-1.571,-.1,.5],PX=[.2,.2,.15,.15,.15,.9,.25],ZX=[1,1,1.15,1.15,1.15,1.15,.8];
+const BX=[.66,.34,.66,.34,.66,.34,.5],BY=[.5,.5,.42,.6,.6,.42,.36],BYm=[.5,.5,.32,.68,.68,.32,.3];
+const RC=[[-.95,.05,0],[-.95,.05,0],[-.95,.05,0],[.2,-.2,.85],[1,.2,0],[.1,.75,0],[.1,.75,0]];
+const RL=['','','OCCIPITAL / INPUT','TEMPORAL / PATTERNS','FRONTAL / REASONING','MOTOR / ACTION',''];
+const MONO='11px "JetBrains Mono",ui-monospace,Menlo,monospace';
+let tg=0,sf=0,mxn=.5,myn=.5,mxp=0,myp=0,mm=false,t=0,th=0,snap=null,fr=0;
+const PN=40,pe=new Int32Array(PN),pu=new Float32Array(PN),ps=new Float32Array(PN);
+for(let i=0;i<PN;i++){pe[i]=Math.floor(R()*E.length/2);pu[i]=R();ps[i]=.012+R()*.02}
+/* Paging: one page per swipe, wheel tick or arrow key */
+const secs=[...document.querySelectorAll('.s')],NP=secs.length,bar=document.getElementById('bar'),barFill=bar.firstElementChild,hint=document.getElementById('hint');
+let pg=0,lock=0;
+function go(n){n=Math.max(0,Math.min(NP-1,n));if(n===pg||performance.now()<lock)return;
+ pg=n;tg=n;lock=performance.now()+900;hint.style.opacity=0;
+ secs.forEach((s,i)=>s.classList.toggle('on',i===n));
+ bar.setAttribute('aria-valuenow',n+1);
+ if(!rm){let s=Math.ceil(th/TAU)*TAU;if(s-th<1)s+=TAU;snap=s}
+}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(+b.dataset.go));
+addEventListener('wheel',e=>{e.preventDefault();const n=performance.now();if(n<lock){lock=Math.max(lock,n+120);return}if(Math.abs(e.deltaY)>12)go(pg+Math.sign(e.deltaY))},{passive:false});
+addEventListener('keydown',e=>{const k=e.key;
+ if(['ArrowDown','ArrowRight','PageDown',' '].includes(k)){e.preventDefault();go(pg+1)}
+ else if(['ArrowUp','ArrowLeft','PageUp'].includes(k)){e.preventDefault();go(pg-1)}
+ else if(k==='Home')go(0);else if(k==='End')go(NP-1)});
+let ty=0;addEventListener('touchstart',e=>{ty=e.touches[0].clientY},{passive:true});
+addEventListener('touchend',e=>{const d=ty-e.changedTouches[0].clientY;if(Math.abs(d)>40)go(pg+Math.sign(d))},{passive:true});
+addEventListener('pointermove',e=>{mxn=e.clientX/W;myn=e.clientY/H;if(e.pointerType==='mouse'){mxp=e.clientX;myp=e.clientY;mm=true}},{passive:true});
+document.addEventListener('mouseleave',()=>{mm=false});
+const hud=document.getElementById('hud');
+/* Theme control: Light / System / Dark. data-theme always holds the resolved value (light or dark); the choice itself is saved under emse-theme. */
+const tog=document.getElementById('tog'),stops=[...tog.querySelectorAll('button')],MODES=['light','system','dark'];
+function setMode(m,save){pref=m;root.dataset.theme=m==='system'?(mq.matches?'dark':'light'):m;
+ if(save)try{localStorage.setItem('emse-theme',m)}catch(e){}
+ tog.style.setProperty('--i',MODES.indexOf(m));
+ stops.forEach((b,i)=>{const on=MODES[i]===m;b.setAttribute('aria-checked',on);b.tabIndex=on?0:-1})}
+const canHover=matchMedia('(hover:hover)').matches;let ct;
+const setOpen=v=>{clearTimeout(ct);tog.classList.toggle('open',v)};
+/* Collapsed pill shows only the current mode: hover (mouse), focus (keyboard) or tap expands it; picking a stop collapses it again on touch. */
+stops.forEach(b=>b.onclick=()=>{if(!tog.classList.contains('open')){setOpen(true);return}setMode(b.dataset.m,true);if(!canHover)ct=setTimeout(()=>setOpen(false),350)});
+if(canHover){tog.addEventListener('mouseenter',()=>setOpen(true));tog.addEventListener('mouseleave',()=>{ct=setTimeout(()=>setOpen(false),250)})}
+tog.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))setOpen(true)});
+tog.addEventListener('focusout',e=>{if(!tog.contains(e.relatedTarget))setOpen(false)});
+document.addEventListener('pointerdown',e=>{if(!tog.contains(e.target))setOpen(false)});
+tog.addEventListener('keydown',e=>{e.stopPropagation();const i=MODES.indexOf(pref);
+ let n={ArrowRight:i+1,ArrowDown:i+1,ArrowLeft:i-1,ArrowUp:i-1,Home:0,End:2}[e.key];
+ if(n===undefined)return;e.preventDefault();n=(n+3)%3;setMode(MODES[n],true);stops[n].focus()});
+mq.addEventListener('change',()=>{if(pref==='system')setMode('system')});
+setMode(pref);
+function frame(){
+ sf=rm?tg:sf+(tg-sf)*.07;
+ if(!rm){t+=.016;if(snap!==null){th+=Math.max((snap-th)*.05,.004);if(snap-th<.01){th=snap;snap=null}}else th+=.006}
+ const i0=Math.min(5,Math.max(0,Math.floor(sf))),dk=dark(),mo=ss(1.05,1.95,sf),sp=Math.min(1,Math.max(0,sf)),en=ss(5.4,6,sf),e2=ss(.2,.8,sf-i0),lp=a=>lm(a[i0],a[i0+1],e2),mob=W<=800;
+ root.style.setProperty('--gy',(-sf*56)+'px');barFill.style.transform=`scaleX(${(sf+1)/NP})`;
+ const base=Math.min(W*.42,H*.34)*lp(ZX),cx=W*(mob?.5:lp(BX)),cy=H*lp(mob?BYm:BY);
+ /* constant spin that lingers: slows near each full turn, where the page's region faces the camera */
+ const ry=lp(YW)+th-.8*Math.sin(th)+(mxn-.5)*.3,rx=lp(PX)+(myn-.5)*.2;
+ const cY=Math.cos(ry),sY=Math.sin(ry),cX=Math.cos(rx),sX=Math.sin(rx);
+ const rc=[0,1,2].map(a=>lm(RC[i0][a],RC[i0+1][a],e2)),fa=mo*(1-en);
+ const pj=(x,y,z)=>{const x1=x*cY+z*sY,z1=-x*sY+z*cY,y2=y*cX-z1*sX,z2=y*sX+z1*cX,p=3.4/Math.max(.4,3.4-z2);return[cx+x1*base*p,cy-y2*base*p,z2]};
+ if(!rm)for(let i=0;i<N;i++){nx[i]+=vx[i];ny[i]+=vy[i];if(i<n0){if(nx[i]<0||nx[i]>W)vx[i]*=-1;if(ny[i]<0||ny[i]>H)vy[i]*=-1;nx[i]=Math.max(0,Math.min(W,nx[i]));ny[i]=Math.max(0,Math.min(H,ny[i]))}else{nx[i]=(nx[i]+W)%W;ny[i]=(ny[i]+H)%H}}
+ for(let i=0;i<N;i++){
+  const k=i*3,isO=i<n0,par=isO?i:i%n0,m=Math.min(1,Math.max(0,mo*1.5-ST[i]*.5)),e=m*m*(3-2*m);
+  let ax=nx[i],ay=ny[i],le=1;
+  if(!isO){const s=Math.min(1,Math.max(0,sp*1.5-SP[i]*.5));le=1-(1-s)**3;ax=lm(nx[par],nx[i],le);ay=lm(ny[par],ny[i],le)}
+  const x=B[k],y=B[k+1],z=B[k+2];
+  ac[i]=Math.exp(-((x-rc[0])**2+(y-rc[1])**2+(z-rc[2])**2)/.2)*fa;
+  const x1=x*cY+z*sY,z1=-x*sY+z*cY,y2=y*cX-z1*sX,z2=y*sX+z1*cX,p=3.4/Math.max(.4,3.4-z2);
+  let sx=lm(ax,cx+x1*base*p,e),sy=lm(ay,cy-y2*base*p,e);
+  if(mm){const dx=sx-mxp,dy=sy-myp,d=Math.hypot(dx,dy),rr=170;md[i]=d;if(d<rr&&d>.01){const f=(1-d/rr)**2*26;sx+=dx/d*f;sy+=dy/d*f}}
+  px[i]=sx;py[i]=sy;pp[i]=p;
+  const ba=Math.min(1,Math.max(.12,.3+.55*(p-.7)));
+  AL[i]=isO?lm(dk?.85:.75,ba,e):lm((dk?.85:.75)*.6,ba,e)*ss(0,.3,le);
+  RD[i]=lm(isO?R0[i]:R0[i]*.75,.95*p,e);
+ }
+ ctx.setTransform(D,0,0,D,0,0);ctx.clearRect(0,0,W,H);
+ ctx.globalCompositeOperation=dk?'lighter':'source-over';
+ const C=dk?{l:'59,130,246',m:'96,165,250',a:'125,211,252',d:'#93c5fd'}:{l:'37,99,235',m:'29,78,216',a:'3,105,161',d:'#1d4ed8'};
+ /* 1. flat network links (dashboard look), fading out as the brain forms */
+ const ln=1-ss(.2,.8,mo);
+ if(ln>.01){ctx.strokeStyle=`rgb(${C.l})`;ctx.lineWidth=1;
+  for(let i=0;i<n0;i++)for(let j=i+1;j<n0;j++){const d=Math.hypot(px[i]-px[j],py[i]-py[j]);
+   if(d<130){ctx.globalAlpha=(1-d/130)*.35*ln;ctx.beginPath();ctx.moveTo(px[i],py[i]);ctx.lineTo(px[j],py[j]);ctx.stroke()}}}
+ /* 2. neural links and signal pulses on the brain */
+ const lv=ss(.6,.95,mo);
+ if(lv>0){
+  ctx.lineWidth=.6;ctx.strokeStyle=`rgb(${C.l})`;ctx.globalAlpha=.2*lv*(dk?1:.85);ctx.beginPath();
+  for(let j=0;j<E.length;j+=2){const a=E[j],b=E[j+1];ctx.moveTo(px[a],py[a]);ctx.lineTo(px[b],py[b])}
+  ctx.stroke();ctx.globalAlpha=.6*lv*(dk?1:.85);ctx.beginPath();
+  for(let j=0;j<E.length;j+=2){const a=E[j],b=E[j+1];if(ac[a]+ac[b]>.9){ctx.moveTo(px[a],py[a]);ctx.lineTo(px[b],py[b])}}
+  ctx.stroke();
+  ctx.fillStyle=`rgb(${C.a})`;ctx.globalAlpha=lv;
+  for(let i=0;i<PN;i++){
+   pu[i]+=ps[i];
+   if(pu[i]>=1){pu[i]=0;let q=0;for(let n=0;n<8;n++){q=Math.floor(R()*E.length/2);if(ac[E[q*2]]+ac[E[q*2+1]]>.35)break}pe[i]=q}
+   const a=E[pe[i]*2],b=E[pe[i]*2+1];
+   ctx.beginPath();ctx.arc(lm(px[a],px[b],pu[i]),lm(py[a],py[b],pu[i]),2.2*pp[a],0,TAU);ctx.fill();
+  }
+ }
+ /* 3. cursor links as on the dashboard: pages 1-2 only, faded out as the brain forms (repel stays on every page) */
+ const cl=1-ss(.1,.7,mo);if(mm&&cl>.02){ctx.strokeStyle=`rgb(${C.m})`;ctx.lineWidth=1;
+  for(let i=0;i<N;i++){if(i>=n0&&i%4)continue;const d=md[i];if(d<170&&AL[i]>.25){ctx.globalAlpha=(1-d/170)*.55*cl*Math.min(1,AL[i]*1.5);ctx.beginPath();ctx.moveTo(px[i],py[i]);ctx.lineTo(mxp,myp);ctx.stroke()}}}
+ /* 4. dots, then the lit region on top */
+ ctx.fillStyle=C.d;
+ for(let i=0;i<N;i++){const a=AL[i],x=px[i],y=py[i];if(a<.02||x<-9||x>W+9||y<-9||y>H+9)continue;
+  ctx.globalAlpha=a;ctx.beginPath();ctx.arc(x,y,RD[i],0,TAU);ctx.fill()}
+ ctx.fillStyle=`rgb(${C.a})`;
+ for(let i=0;i<N;i++){const a=ac[i]*AL[i];if(a<.12)continue;
+  ctx.globalAlpha=Math.min(1,a*1.4);ctx.beginPath();ctx.arc(px[i],py[i],RD[i]*(1+1.6*ac[i]),0,TAU);ctx.fill()}
+ /* 5. HUD callout on this page's region */
+ const pgi=Math.round(sf),la=pgi>=2&&pgi<=5?1-ss(0,.35,Math.abs(sf-pgi)):0;
+ if(la>0){
+  const q=pj(RC[pgi][0],RC[pgi][1],RC[pgi][2]);let dr=q[0]>cx?1:-1;if(q[0]+dr*200>W-10||q[0]+dr*200<10)dr=-dr;
+  ctx.globalCompositeOperation='source-over';ctx.strokeStyle=ctx.fillStyle=`rgb(${C.a})`;ctx.globalAlpha=la*(.3+.7*ss(-.1,.55,q[2]));ctx.lineWidth=1;
+  ctx.beginPath();ctx.arc(q[0],q[1],16,0,TAU);ctx.stroke();
+  ctx.setLineDash([4,5]);ctx.lineDashOffset=-t*20;ctx.beginPath();ctx.arc(q[0],q[1],26,0,TAU);ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.moveTo(q[0]+dr*18,q[1]-12);ctx.lineTo(q[0]+dr*60,q[1]-60);ctx.lineTo(q[0]+dr*190,q[1]-60);ctx.stroke();
+  ctx.font=MONO;ctx.textAlign=dr>0?'left':'right';ctx.fillText(RL[pgi],q[0]+dr*66,q[1]-67);
+ }
+ ctx.globalAlpha=1;
+ if(++fr%6===0)hud.textContent=`PG ${String(pg+1).padStart(2,'0')}/${String(NP).padStart(2,'0')}  YAW ${(((ry*57.3)%360+360)%360)|0}\u00b0  PTS ${Math.round(n0+(N-n0)*sp)}`;
+ requestAnimationFrame(frame);
+}
+frame();
+})();
+</script>
+</body>
+</html>
