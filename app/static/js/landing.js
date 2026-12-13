@@ -1,10 +1,9 @@
-/* Landing page only: full-screen paging, the theme pill, and the background engine
+/* Landing page only: full-screen paging and the background engine
    (a particle network that splits into scattered dots, then gathers into a spinning brain). */
 (() => {
   const cv = document.getElementById('bgCanvas'), ctx = cv.getContext('2d');
   const root = document.documentElement, mainContent = document.getElementById('mainContent');
   const TAU = 6.2832, MAXN = 1500;
-  const mq = matchMedia('(prefers-color-scheme: dark)');
   const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dark = () => root.getAttribute('data-theme') !== 'light';
   // The login overlay is open or animating exactly while the landing content is in its exit state.
@@ -138,7 +137,7 @@
 
   let touch = null;
   addEventListener('touchstart', e => {
-    touch = e.touches.length === 1 && !loginActive() && !e.target.closest('.lp-theme')
+    touch = e.touches.length === 1 && !loginActive() && !e.target.closest('.theme-pill')
       ? { y: e.touches[0].clientY, down: canScroll(1), up: canScroll(-1) } : null;
   }, { passive: true });
   addEventListener('touchend', e => {
@@ -153,51 +152,6 @@
     if (e.pointerType === 'mouse') { mxp = e.clientX; myp = e.clientY; mm = true; }
   }, { passive: true });
   document.addEventListener('mouseleave', () => { mm = false; });
-
-  /* ---------- theme pill: Light / System / Dark ----------
-     data-theme only ever holds light or dark; emse-theme stores that resolved value
-     (the dashboards read it) and emse-theme-mode stores the choice. */
-  const pill = document.getElementById('themePill'), stops = [...pill.querySelectorAll('button')];
-  const MODES = ['light', 'system', 'dark'];
-  let pref = root.getAttribute('data-theme-mode') || 'system';
-
-  function setMode(m) {
-    pref = m;
-    const theme = m === 'system' ? (mq.matches ? 'dark' : 'light') : m;
-    root.setAttribute('data-theme', theme);
-    root.setAttribute('data-theme-mode', m);
-    try { localStorage.setItem('emse-theme-mode', m); localStorage.setItem('emse-theme', theme); } catch (e) {}
-    pill.style.setProperty('--i', MODES.indexOf(m));
-    stops.forEach((b, i) => { const on = MODES[i] === m; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
-  }
-
-  const canHover = matchMedia('(hover:hover)').matches;
-  let closeTimer;
-  const setOpen = v => { clearTimeout(closeTimer); pill.classList.toggle('open', v); };
-  // Collapsed, the pill shows only the current mode: hover, keyboard focus or a tap expands it.
-  stops.forEach(b => {
-    b.onclick = () => {
-      if (!pill.classList.contains('open')) { setOpen(true); return; }
-      setMode(b.dataset.mode);
-      if (!canHover) closeTimer = setTimeout(() => setOpen(false), 350);
-    };
-  });
-  if (canHover) {
-    pill.addEventListener('mouseenter', () => setOpen(true));
-    pill.addEventListener('mouseleave', () => { closeTimer = setTimeout(() => setOpen(false), 250); });
-  }
-  pill.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) setOpen(true); });
-  pill.addEventListener('focusout', e => { if (!pill.contains(e.relatedTarget)) setOpen(false); });
-  document.addEventListener('pointerdown', e => { if (!pill.contains(e.target)) setOpen(false); });
-  pill.addEventListener('keydown', e => {
-    const i = MODES.indexOf(pref);
-    let n = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: 2 }[e.key];
-    if (n === undefined) return;
-    e.preventDefault(); e.stopPropagation(); // these keys move between options, never between pages
-    n = (n + 3) % 3; setOpen(true); setMode(MODES[n]); stops[n].focus();
-  });
-  mq.addEventListener('change', () => { if (pref === 'system') setMode('system'); });
-  setMode(pref);
 
   /* ---------- drawing ---------- */
   const submitBtn = document.getElementById('loginSubmitBtn');

@@ -194,19 +194,42 @@ a { color: inherit; text-decoration: none; }
 }
 .sidebar-backdrop.visible { display: block; }
 
-/* ---------- THEME TOGGLE (shared button — see theme.js) ---------- */
-.theme-toggle {
-  width: 36px; height: 36px; border-radius: 8px; flex-shrink: 0;
-  background: var(--bg-card); border: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; transition: all 0.15s;
+/* ---------- THEME PILL (shared, see theme.js): collapsed to the current mode,
+   expands to Light / System / Dark ---------- */
+.theme-pill {
+  position: relative; width: 46px; height: 42px; overflow: hidden; padding: 3px; flex-shrink: 0;
+  border: 1px solid var(--pill-border, var(--border-subtle)); border-radius: 999px; background: var(--pill-bg, var(--bg-card));
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  transition: width .35s cubic-bezier(.3,1.1,.4,1), border-color .25s, box-shadow .25s;
 }
-.theme-toggle:hover { color: var(--accent-blue); border-color: var(--accent-blue); }
-.theme-toggle svg { width: 17px; height: 17px; }
-.theme-toggle .icon-sun { display: none; }
-[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
-[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+.theme-pill.open { width: 122px; }
+.theme-pill-track {
+  position: relative; display: flex; width: 114px;
+  transform: translateX(calc(var(--i, 1) * -38px)); transition: transform .35s cubic-bezier(.3,1.1,.4,1);
+}
+.theme-pill.open .theme-pill-track { transform: none; }
+.theme-pill-knob {
+  position: absolute; z-index: 0; top: 0; left: 0; width: 38px; height: 34px; border-radius: 999px;
+  background: var(--accent-blue);
+  transform: translateX(calc(var(--i, 1) * 38px)); transition: transform .35s cubic-bezier(.3,1.3,.5,1);
+}
+.theme-pill button {
+  position: relative; z-index: 1; width: 38px; height: 34px; flex-shrink: 0; border: 0; border-radius: 999px;
+  background: none; color: var(--text-secondary); cursor: pointer;
+  display: grid; place-items: center; transition: color .25s, transform .2s;
+}
+.theme-pill button[aria-checked="true"] { color: #fff; }
+.theme-pill svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.theme-pill button:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: -2px; }
+.theme-pill button[aria-checked="true"]:focus-visible { outline-color: #fff; }
+@media (hover: hover) {
+  .theme-pill:hover { border-color: var(--accent-blue); box-shadow: 0 0 0 3px var(--accent-blue-glow); }
+  .theme-pill button:hover { color: var(--text-primary); transform: translateY(-1px); }
+  .theme-pill button[aria-checked="true"]:hover { color: #fff; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-pill, .theme-pill-track, .theme-pill-knob, .theme-pill button { transition: none !important; }
+}
 
 .sidebar-footer {
   margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border-subtle);
@@ -422,6 +445,8 @@ body.landing-page {
     radial-gradient(1100px 800px at 65% 40%, var(--accent-blue-glow), transparent) var(--bg-primary);
   --lp-control-bg: var(--frost-panel-strong);
   --lp-control-border: var(--border-strong);
+  --pill-bg: var(--lp-control-bg);
+  --pill-border: var(--lp-control-border);
 }
 /* light mode only: solid white header controls with a crisper border */
 [data-theme="light"] body.landing-page { --lp-control-bg: var(--bg-card); --lp-control-border: rgba(11, 20, 36, 0.4); }
@@ -443,6 +468,9 @@ body.landing-page {
 }
 .landing-nav .brand { padding: 0; min-width: 0; }
 .lp-nav-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.landing-nav .brand > div { transition: opacity .25s; }
+/* phones: the open theme pill needs the room the brand text takes */
+@media (max-width: 480px) { .landing-nav:has(.theme-pill.open) .brand > div { opacity: 0; } }
 
 /* Shared background layer, fixed to the viewport behind every page. */
 .bg-canvas {
@@ -516,39 +544,6 @@ body.landing-page {
   margin-bottom: 16px;
 }
 
-/* theme pill: collapsed to the current mode, expands to Light / System / Dark */
-.lp-theme {
-  position: relative; width: 46px; height: 42px; overflow: hidden; padding: 3px; flex-shrink: 0;
-  border: 1px solid var(--lp-control-border); border-radius: 999px; background: var(--lp-control-bg);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  transition: width .35s cubic-bezier(.3,1.1,.4,1), border-color .25s, box-shadow .25s;
-}
-.lp-theme.open { width: 122px; }
-.lp-theme-track {
-  position: relative; display: flex; width: 114px;
-  transform: translateX(calc(var(--i, 1) * -38px)); transition: transform .35s cubic-bezier(.3,1.1,.4,1);
-}
-.lp-theme.open .lp-theme-track { transform: none; }
-.lp-theme-knob {
-  position: absolute; z-index: 0; top: 0; left: 0; width: 38px; height: 34px; border-radius: 999px;
-  background: var(--accent-blue);
-  transform: translateX(calc(var(--i, 1) * 38px)); transition: transform .35s cubic-bezier(.3,1.3,.5,1);
-}
-.lp-theme button {
-  position: relative; z-index: 1; width: 38px; height: 34px; flex-shrink: 0; border: 0; border-radius: 999px;
-  background: none; color: var(--text-secondary); cursor: pointer;
-  display: grid; place-items: center; transition: color .25s, transform .2s;
-}
-.lp-theme button[aria-checked="true"] { color: #fff; }
-.lp-theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.lp-theme button:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: -2px; }
-.lp-theme button[aria-checked="true"]:focus-visible { outline-color: #fff; }
-@media (hover: hover) {
-  .lp-theme:hover { border-color: var(--accent-blue); box-shadow: 0 0 0 3px var(--accent-blue-glow); }
-  .lp-theme button:hover { color: var(--text-primary); transform: translateY(-1px); }
-  .lp-theme button[aria-checked="true"]:hover { color: #fff; }
-}
-
 /* progress bar, readout and hint */
 .lp-bar { position: fixed; z-index: 3; left: 0; right: 0; bottom: env(safe-area-inset-bottom, 0px); height: 2px; background: var(--border-subtle); }
 .lp-bar i { display: block; height: 100%; background: var(--accent-blue); transform-origin: left; transform: scaleX(.14); }
@@ -579,7 +574,7 @@ body.landing-page {
   .lp-hud, .lp-hint { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lp-card, .lp-theme, .lp-theme-track, .lp-theme-knob, .lp-theme button { transition: none !important; }
+  .lp-card { transition: none !important; }
 }
 
 /* Themed scrollbar: applies anywhere a scrollbar can appear across the
