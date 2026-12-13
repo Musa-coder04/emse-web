@@ -191,7 +191,7 @@
               <div class="section-title" id="selectedClassTitle">Class Overview</div>
               <div class="section-title-sub">Use the pencil to edit a student record. Attendance is calculated from absences and total sessions.</div>
             </div>
-            <div style="display:flex; align-items:center; gap:14px;">
+            <div class="class-actions">
               <label class="inline-field">Total sessions <input class="text-input" id="totalSessions" type="number" min="1" max="200"></label>
               <span class="status-pill" id="statusPill"><span class="status-dot"></span>Idle</span>
               <button class="btn" id="releaseBtn" onclick="releaseClass()" style="display:none;" title="Give this class back so another lecturer can claim it">Release class</button>
@@ -237,7 +237,7 @@
 
       <div class="loading-container" data-auto-skeleton="1000" id="uploadLoading">
         <div class="skeleton-block">
-          <div class="grid-2" style="grid-template-columns: 1fr 1.3fr;">
+          <div class="grid-2 grid-upload">
             <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-card" style="height:150px;"></div></div>
             <div class="card">
               <div class="skeleton skeleton-title"></div>
@@ -249,7 +249,7 @@
         </div>
 
         <div class="real-content">
-          <div class="grid-2" style="grid-template-columns: 1fr 1.3fr;">
+          <div class="grid-2 grid-upload">
             <div class="card">
               <div class="card-header"><div class="card-title">Upload File</div></div>
               <div class="field" style="margin-bottom:14px;">
@@ -285,7 +285,7 @@
     <div class="view" id="view-marks">
       <div class="topbar">
         <div><div class="page-title">Carry Marks</div><div class="page-sub">Enter marks for a whole class. Each carry mark has its own maximum, shown in the column heading. CM1 is required before CM2.</div></div>
-        <div style="display:flex; gap:10px; align-items:center;">
+        <div class="head-actions">
           <select class="select-input" id="marksClass" aria-label="Class"></select>
           <button class="btn btn-primary" id="saveMarks">Save changes</button>
         </div>
@@ -325,6 +325,7 @@
 
 <script src="../../static/js/skeleton.js"></script>
 <script src="../../static/js/app.js"></script>
+<script src="../../static/js/tooltip.js"></script>
 <script src="../../static/js/theme.js"></script>
 <script>
   /* ============ LECTURER: classes, carry marks, upload, predictions (server data) ============
@@ -456,12 +457,12 @@
       title: `Edit record — ${s.name}`,
       body: `<div class="preview-note" style="margin:0 0 12px;">${esc(s.matric)} · ${esc(code)}. Leave a field blank to clear it. Re-run the prediction to refresh the tier.</div>
         <div class="record-grid">
-          ${Array.from({ length: slots }, (_, k) => num('rf_cm' + (k + 1), `CM${k + 1} (0–${cmMax(code, k + 1)})`, s.cm[k])).join('')}
-          ${num('rf_abs', `Absences (max ${SUBJECTS[code].sessions})`, s.absences)}
+          ${Array.from({ length: slots }, (_, k) => num('rf_cm' + (k + 1), `CM${k + 1} (0–${cmMax(code, k + 1)})`, s.cm[k], `max="${cmMax(code, k + 1)}"`)).join('')}
+          ${num('rf_abs', `Absences (max ${SUBJECTS[code].sessions})`, s.absences, `max="${SUBJECTS[code].sessions}"`)}
           ${sel('rf_study', 'Study time', Object.entries(STUDY_LABEL), s.study)}
-          ${num('rf_fail', 'Past failures (0–9)', s.fail)}
+          ${num('rf_fail', 'Past failures (0–9)', s.fail, 'max="9"')}
           ${sel('rf_eng', 'Engagement activities', [[1, 'Yes'], [0, 'No']], s.eng)}
-          ${num('rf_final', 'Final mark (0–20)', s.final)}
+          ${num('rf_final', 'Final mark (0–20)', s.final, 'max="20"')}
           <div class="form-row"><label class="form-label" for="rf_status">Status</label><select class="select-input" id="rf_status" style="width:100%;">
             <option value="O" ${s.status !== 'W' ? 'selected' : ''}>Ongoing (Complete once a final mark is entered)</option>
             <option value="W" ${s.status === 'W' ? 'selected' : ''}>Withdrawn</option></select></div>
@@ -504,7 +505,7 @@
     const slots = SUBJECTS[code].slots;
     document.getElementById('marksHead').innerHTML = '<tr><th>Student</th><th>Matric No.</th>' + Array.from({ length: slots }, (_, i) => `<th>CM${i + 1}${i === 0 ? ' *' : ''} <span class="cell-muted">/${SUBJECTS[code].max[i]}</span></th>`).join('') + '</tr>';
     document.getElementById('marksBody').innerHTML = classData[code].map((s, i) => `<tr><td class="cell-name">${esc(s.name)}</td><td class="cell-matric">${esc(s.matric)}</td>
-      ${s.cm.map((v, k) => `<td><input class="cm-input cm-grid-input" data-i="${i}" data-k="${k}" inputmode="decimal" aria-label="${esc(s.name)} CM${k + 1}" value="${v == null ? '' : v}"></td>`).join('')}</tr>`).join('');
+      ${s.cm.map((v, k) => `<td><input class="cm-input cm-grid-input" data-i="${i}" data-k="${k}" inputmode="decimal" max="${SUBJECTS[code].max[k]}" aria-label="${esc(s.name)} CM${k + 1}" value="${v == null ? '' : v}"></td>`).join('')}</tr>`).join('');
   }
   async function saveMarks() {
     const code = document.getElementById('marksClass').value;

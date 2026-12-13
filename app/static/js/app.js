@@ -208,6 +208,7 @@ const _charts = [];
 function registerChart(chart, colorsFn, extraFn) { _charts.push({ chart, colorsFn, extraFn }); return chart; }
 document.addEventListener('themechange', () => {
   const t = chartTheme();
+  styleChartTooltips();
   _charts.forEach(({ chart, colorsFn, extraFn }) => {
     if (!chart.canvas || !document.body.contains(chart.canvas)) return;
     // Set the colours in place: Chart.js options are proxies, and assigning one back into itself
@@ -354,3 +355,68 @@ function initProfile(mountId, p) {
     toast('Password updated.');
   });
 }
+/* ---------- NUMBER FIELDS: up/down arrows for every number-only input ----------
+   Covers type="number" and inputmode="decimal". Limits come from the input's min / max / step.
+   Holding an arrow repeats; "change" fires once, on release. */
+(() => {
+  const NUMERIC = 'input[type="number"], input[inputmode="decimal"]';
+  const chevron = d => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${d}"/></svg>`;
+
+  function step(input, dir) {
+    if (input.disabled || input.readOnly) return false;
+    const size = Number(input.step) || 1, min = input.min === '' ? 0 : Number(input.min), max = input.max === '' ? Infinity : Number(input.max);
+    const cur = input.value.trim() === '' ? NaN : Number(input.value);
+    const next = String(Math.min(max, Math.max(min, Math.round((Number.isFinite(cur) ? cur + dir * size : min) * 100) / 100)));
+    if (next === input.value) return false;
+    input.value = next;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+  const commit = input => input.dispatchEvent(new Event('change', { bubbles: true }));
+
+  function arrow(input, dir, label, path) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.tabIndex = -1; b.setAttribute('aria-label', label); b.innerHTML = chevron(path);
+    let wait = 0, repeat = 0, changed = false;
+    const stop = () => { clearTimeout(wait); clearInterval(repeat); if (changed) { changed = false; commit(input); } };
+    b.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      changed = step(input, dir);
+      wait = setTimeout(() => { repeat = setInterval(() => { changed = step(input, dir) || changed; }, 80); }, 400);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => b.addEventListener(t, stop));
+    return b;
+  }
+
+  function enhance(input) {
+    if (input.parentElement.classList.contains('num-field')) return;
+    const box = document.createElement('span'), arrows = document.createElement('span');
+    box.className = 'num-field'; arrows.className = 'num-arrows';
+    input.before(box);
+    arrows.append(arrow(input, 1, 'Increase', 'M2.5 7.5 6 4l3.5 3.5'), arrow(input, -1, 'Decrease', 'M2.5 4.5 6 8l3.5-3.5'));
+    box.append(input, arrows);
+    if (input.type !== 'number') input.addEventListener('keydown', e => { // type="number" already does this
+      const dir = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+      if (!dir) return;
+      e.preventDefault();
+      if (step(input, dir)) commit(input);
+    });
+  }
+
+  const scan = () => document.querySelectorAll(NUMERIC).forEach(enhance);
+  document.addEventListener('DOMContentLoaded', () => {
+    scan();
+    new MutationObserver(scan).observe(document.body, { childList: true, subtree: true }); // tables and popups drawn later
+  });
+})();
+
+/* ---------- CHART TOOLTIPS: same look as the ones in tooltip.js, following the theme ---------- */
+function styleChartTooltips() {
+  if (!window.Chart) return;
+  Object.assign(Chart.defaults.plugins.tooltip, {
+    backgroundColor: cssVar('--bg-card-hover'), titleColor: cssVar('--text-primary'), bodyColor: cssVar('--text-primary'),
+    borderColor: cssVar('--accent-blue'), borderWidth: 1, cornerRadius: 8, padding: 10, boxPadding: 4,
+  });
+}
+document.addEventListener('DOMContentLoaded', styleChartTooltips);

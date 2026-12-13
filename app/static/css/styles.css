@@ -259,6 +259,10 @@ a { color: inherit; text-decoration: none; }
 /* ---------- GRID / CARDS ---------- */
 .grid-2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; margin-bottom: 18px; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 18px; }
+.grid-upload { grid-template-columns: 1fr 1.3fr; }
+.grid-even { grid-template-columns: 1fr 1fr; }
+/* let cards shrink below their tables, so wide tables scroll inside the card instead of widening the page */
+.grid-2 > *, .grid-4 > * { min-width: 0; }
 
 .card {
   background: var(--bg-card);
@@ -376,7 +380,12 @@ tbody tr:hover { background: var(--row-hover); }
 .row-actions { display: flex; gap: 6px; }
 
 /* ---------- SECTION HEADER ---------- */
-.section-header { display: flex; align-items: center; justify-content: space-between; margin: 34px 0 14px; }
+.section-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 18px; margin: 34px 0 14px; }
+.section-header > div:first-child { flex: 1 1 280px; min-width: 0; }
+.class-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.head-actions { display: flex; align-items: center; gap: 10px; }
+.topbar, .card-header { gap: 14px; }
+.topbar > div:first-child, .card-header > div:first-child { min-width: 0; }
 .section-title { font-size: 16px; font-weight: 700; }
 .section-title-sub { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
 
@@ -690,7 +699,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 }
 
 @media (max-width: 980px) {
-  .grid-2, .grid-4 { grid-template-columns: 1fr; }
+  .grid-2, .grid-4 { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
     position: fixed; top: 0; left: 0; z-index: 50;
     transform: translateX(-100%);
@@ -1140,3 +1149,44 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 .data-notice { font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-top: 10px; padding: 8px 12px;
   border-left: 3px solid var(--tier-monitor); background: var(--tier-monitor-bg); border-radius: 6px; }
 .data-notice strong { color: var(--text-primary); font-weight: 600; }
+
+/* ---------- NUMBER FIELDS: our own up/down arrows (app.js adds them) ---------- */
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.num-field { position: relative; display: block; width: 100%; min-width: 76px; }
+.inline-field .num-field { display: inline-block; width: 84px; }
+.num-field > input { width: 100%; padding-right: 32px; }
+.num-arrows { position: absolute; top: 3px; bottom: 3px; right: 3px; width: 24px; display: flex; flex-direction: column; gap: 1px; }
+.num-arrows button {
+  flex: 1; min-height: 0; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; cursor: pointer;
+  background: var(--bg-card-hover); color: var(--text-secondary); touch-action: none; user-select: none;
+}
+.num-arrows button:hover { background: var(--accent-blue); color: #fff; }
+.num-arrows svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.num-field > input:disabled + .num-arrows { display: none; }
+
+/* ---------- TOOLTIPS (tooltip.js shows these in place of the browser's own) ---------- */
+.tip {
+  position: fixed; z-index: 400; max-width: min(260px, calc(100vw - 16px)); padding: 7px 10px; pointer-events: none;
+  background: var(--bg-card-hover); color: var(--text-primary); border: 1px solid var(--accent-blue); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); font-family: var(--font-ui); font-size: 12px; font-weight: 500; line-height: 1.45;
+  text-transform: none; letter-spacing: normal; white-space: pre-line;
+}
+
+/* ---------- BUTTONS AND HEADERS BY WIDTH ---------- */
+@media (min-width: 641px) { .btn { white-space: nowrap; } }
+@media (max-width: 640px) {
+  /* headline controls sit under the description */
+  .topbar, .card-header { flex-direction: column; align-items: stretch; }
+  .topbar-right { justify-content: flex-start; }
+  .card-header > .seg { align-self: flex-start; max-width: 100%; }
+  .topbar .select-input, .card-header .select-input { width: 100%; min-width: 0; }
+  .topbar .btn, .card-header .btn { justify-content: center; text-align: center; }
+  .head-actions { flex-direction: column; align-items: stretch; }
+
+  .class-picker { grid-template-columns: minmax(0, 1fr); }
+  .section-header { flex-direction: column; align-items: stretch; }
+  .section-header > div:first-child { flex: none; }
+  .class-actions > .inline-field, .class-actions > .status-pill { flex: 1 1 100%; }
+  .class-actions > .btn { flex: 1 1 0; justify-content: center; }
+}

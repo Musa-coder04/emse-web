@@ -244,7 +244,7 @@
 
       <div class="loading-container" data-auto-skeleton="1000" id="modelLoading">
         <div class="skeleton-block">
-          <div class="grid-2" style="grid-template-columns: 1fr 1fr;">
+          <div class="grid-2 grid-even">
             <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-row" style="height:60px;"></div></div>
             <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-row" style="height:80px;"></div></div>
           </div>
@@ -298,7 +298,7 @@
     <div class="view" id="view-datasets">
       <div class="topbar">
         <div><div class="page-title">Dataset Management</div><div class="page-sub">Datasets used for model training</div></div>
-        <div style="display:flex;gap:8px;"><button class="btn" onclick="openHarvest()">Harvest Completed</button><button class="btn btn-primary" onclick="openDatasetUpload()">+ Upload Dataset</button></div>
+        <div class="head-actions"><button class="btn" onclick="openHarvest()">Harvest Completed</button><button class="btn btn-primary" onclick="openDatasetUpload()">+ Upload Dataset</button></div>
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="datasetsLoading">
@@ -365,6 +365,7 @@
 
 <script src="../../static/js/skeleton.js"></script>
 <script src="../../static/js/app.js"></script>
+<script src="../../static/js/tooltip.js"></script>
 <script src="../../static/js/theme.js"></script>
 <script>
   /* ============ ADMIN: accounts, datasets, models (server data) ============
@@ -630,7 +631,7 @@
       const n = Number(el.querySelector('#sbSlots').value), cur = [...el.querySelectorAll('#sbMax input')].map(i => i.value);
       el.querySelector('#sbMax').innerHTML = Array.from({ length: n }, (_, i) => {
         const lock = slotLocks[i + 1], v = cur[i] !== undefined ? cur[i] : (s && s.max[i] !== undefined ? s.max[i] : 20);
-        return `<label class="inline-field">CM${i + 1} <input class="cm-input" data-slot="${i + 1}" inputmode="decimal" value="${esc(v)}" ${lock && lock.locked ? 'disabled title="Locked: marks already entered"' : ''}></label>`;
+        return `<label class="inline-field">CM${i + 1} <input class="cm-input" data-slot="${i + 1}" inputmode="decimal" min="1" value="${esc(v)}" ${lock && lock.locked ? 'disabled title="Locked: marks already entered"' : ''}></label>`;
       }).join('');
     };
     el.querySelector('#sbSlots').addEventListener('change', drawMax); drawMax();
@@ -675,7 +676,7 @@
       const box = el.querySelector('#dsMax'); box.innerHTML = '';
       try {
         const r = await api('GET', `/admin/api/subjects/${sub()}/slots`);
-        box.innerHTML = r.slots.map(x => `<label class="inline-field">CM${x.slot} <input class="cm-input" data-slot="${x.slot}" inputmode="decimal" value="${x.max}" aria-label="CM${x.slot} out of"></label>`).join('');
+        box.innerHTML = r.slots.map(x => `<label class="inline-field">CM${x.slot} <input class="cm-input" data-slot="${x.slot}" inputmode="decimal" min="1" value="${x.max}" aria-label="CM${x.slot} out of"></label>`).join('');
       } catch (err) { box.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; }
     }
     el.querySelector('#dsMax').addEventListener('change', refresh);
@@ -787,7 +788,7 @@
     let r;
     try { r = await api('GET', `/admin/api/subjects/${s.subID}/slots`); } catch (err) { return toast(err.message, 'bad'); }
     body.innerHTML = r.slots.map(x => `<tr><td class="cell-name">CM${x.slot}</td>
-      <td><input class="cm-input" data-slot="${x.slot}" inputmode="decimal" value="${x.max}" aria-label="CM${x.slot} maximum" ${x.locked ? 'disabled title="Locked: carry marks already entered"' : ''}></td>
+      <td><input class="cm-input" data-slot="${x.slot}" inputmode="decimal" min="1" value="${x.max}" aria-label="CM${x.slot} maximum" ${x.locked ? 'disabled title="Locked: carry marks already entered"' : ''}></td>
       <td class="cell-muted">${x.marks}${x.locked ? ' · locked' : ''}</td></tr>`).join('');
     btn.disabled = r.slots.every(x => x.locked);
   }
