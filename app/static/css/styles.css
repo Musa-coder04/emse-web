@@ -1114,6 +1114,10 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 .seg button.on { background: var(--accent-blue-glow); color: var(--accent-blue); }
 .seg button:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: -2px; }
 .stat-tier { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 13px; }
+.stat-tier[hidden] { display: none; } /* display:flex above would otherwise override hidden */
+.stat-select { display: block; width: 100%; max-width: 360px; margin-bottom: 10px; }
+.stat-select[hidden] { display: none; }
+.card-header .seg { flex-shrink: 0; }
 
 /* login: generic failure message replaces the subtitle (keeps the card height fixed) */
 .login-sub-error { color: var(--tier-at-risk); }.res-val { font-size: 12.5px; color: var(--text-muted); font-weight: 400; }
