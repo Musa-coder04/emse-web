@@ -262,7 +262,7 @@
                 <div class="dropzone-sub">or <span style="color:var(--accent-blue);font-weight:600;">browse files</span></div>
               </div>
               <input type="file" id="csvInput" accept=".csv,text/csv" hidden>
-              <div class="dropzone-meta">Required column: studNo · Optional: cm1–cm5 (up to the class's slots, each within its maximum), absences, studyTime (1–4), pastFailures, engagement (0/1), finalMark (0–20) · A blank cell leaves the value unchanged · Max 20 MB</div>
+              <div class="dropzone-meta">To add students, upload only the studNo column first. To enter marks for students already in the class: studNo plus cm1–cm5 (up to the class's slots, each within its maximum), absences, studyTime (1–4), pastFailures, engagement (0/1), finalMark (0–20) · A blank cell leaves the value unchanged · Max 20 MB</div>
               <div class="data-notice" role="note"><strong>Student records are personal data.</strong> Upload only records of students in a class you teach, keep the file private, and delete your local copy once it is uploaded. Prototype note: student consent is not recorded yet.</div>
               <div id="uploadPreview"></div>
             </div>
@@ -436,7 +436,7 @@
         <td><span class="badge ${STATUS_BADGE[s.status]}">${STATUS_LABEL[s.status]}</span></td>
         <td>${s.status === 'W' ? '<span class="cell-muted">—</span>' : `<span class="badge badge-${s.pred}" title="${esc(title)}">${badgeLabel[s.pred]}${stale ? ' *' : ''}</span>`}</td>
         <td><div class="row-actions">${closed ? '' : `<button class="icon-btn" title="Edit record" aria-label="Edit record" onclick="openRecord(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>`}</div></td></tr>`;
-    }).join('') : `<tr><td colspan="${slots + 8}" class="cell-muted">No students enrolled yet. Upload a CSV to add existing student accounts to this class.</td></tr>`;
+    }).join('') : `<tr><td colspan="${slots + 8}" class="cell-muted">No students enrolled yet. Upload a CSV with only a studNo column to add them.</td></tr>`;
   }
 
   document.getElementById('totalSessions').addEventListener('change', e => {
@@ -566,14 +566,31 @@
     const box = document.getElementById('uploadPreview');
     if (!pending) { box.innerHTML = ''; return; }
     if (pending.error) { box.innerHTML = `<div class="preview-error">${esc(pending.error)}</div>`; return; }
-    const c = pending.counts, ok = c.new + c.updated + c.unchanged;
-    box.innerHTML = statPills([{ label: 'New', value: c.new, tone: 'new' }, { label: 'Updated', value: c.updated },
-      { label: 'Unchanged', value: c.unchanged }, { label: 'Rejected', value: c.rejected, tone: c.rejected ? 'bad' : '' }])
+    const c = pending.counts, ok = pending.listOnly ? c.new : c.new + c.updated + c.unchanged;
+    const label = pending.listOnly ? `Add ${ok} student${ok === 1 ? '' : 's'}` : `Commit ${ok} row${ok === 1 ? '' : 's'}`;
+    const pills = pending.listOnly ? [{ label: 'New', value: c.new, tone: 'new' }, { label: 'Already in class', value: c.unchanged }]
+      : [{ label: 'Updated', value: c.updated }, { label: 'Unchanged', value: c.unchanged }];
+    box.innerHTML = statPills([...pills, { label: 'Rejected', value: c.rejected, tone: c.rejected ? 'bad' : '' }])
       + rejectList(pending.reasons)
       + (pending.ignored.length ? `<div class="preview-note">Ignored columns: ${esc(pending.ignored.join(', '))}</div>` : '')
-      + `<div class="preview-actions"><button class="btn btn-primary" id="commitUpload" ${ok ? '' : 'disabled'}>Commit ${ok} row${ok === 1 ? '' : 's'}</button><button class="btn" id="cancelUpload">Cancel</button></div>`;
-    document.getElementById('commitUpload').onclick = commitUpload;
+      + `<div class="preview-actions"><button class="btn btn-primary" id="commitUpload" ${ok ? '' : 'disabled'}>${label}</button><button class="btn" id="cancelUpload">Cancel</button></div>`;
+    document.getElementById('commitUpload').onclick = pending.listOnly ? confirmNewStudents : commitUpload;
     document.getElementById('cancelUpload').onclick = resetUpload;
+  }
+  const nameList = names => `<ul>${names.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+  function confirmNewStudents() {
+    const n = pending.newStudents.length, many = n === 1 ? '' : 's';
+    openModal({ title: `Add ${n} student${many}?`,
+      body: `<p>These will be added to ${esc(pending.code)}. Check the list first: a student can't be removed here afterwards.</p>${nameList(pending.newStudents)}`
+        + (pending.ignored.length ? `<p>Ignored columns: ${esc(pending.ignored.join(', '))}</p>` : ''),
+      buttons: [{ id: 'nsCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'nsOk', label: `Add ${n} student${many}`, cls: 'btn-primary', onClick: () => { closeModal(); commitUpload(); } }] });
+  }
+  function warnNotInClass() {
+    const n = pending.notInClass.length;
+    openModal({ title: `${n} student${n === 1 ? ' is' : 's are'} not in ${pending.code}`,
+      body: `<p>Their rows will be skipped. To add them, upload a file with only the studNo column, then upload the marks again.</p>${nameList(pending.notInClass)}`,
+      buttons: [{ id: 'niOk', label: 'OK', cls: 'btn-primary', onClick: closeModal }] });
   }
   function resetUpload() {
     pending = null; document.getElementById('csvInput').value = '';
@@ -590,6 +607,9 @@
       document.getElementById('dropText').textContent = file.name;
     } catch (err) { pending = { error: err.message }; }
     renderPreview();
+    if (pending.error) return;
+    if (pending.listOnly && pending.newStudents.length) confirmNewStudents();
+    else if (pending.notInClass.length) warnNotInClass();
   }
   async function commitUpload() {
     const { code, body } = pending;
@@ -599,7 +619,9 @@
       if (res.error) { pending = Object.assign(res, { code, body }); return renderPreview(); }
       uploads.unshift({ offerID: SUBJECTS[code].offerID, detail: { fileName: body.fileName, rowsAccepted: res.committed, rowsRejected: res.counts.rejected }, at: new Date().toISOString() });
       await reloadClass(code);
-      toast(`${res.committed} row${res.committed === 1 ? '' : 's'} committed to ${code}` + (res.counts.rejected ? `, ${res.counts.rejected} rejected` : ''));
+      const done = res.listOnly ? `${res.counts.new} student${res.counts.new === 1 ? '' : 's'} added to ${code}`
+        : `${res.committed} row${res.committed === 1 ? '' : 's'} committed to ${code}`;
+      toast(done + (res.counts.rejected ? `, ${res.counts.rejected} rejected` : ''));
       resetUpload();
     } catch (err) { toast(err.message, 'bad'); document.getElementById('commitUpload').disabled = false; }
   }

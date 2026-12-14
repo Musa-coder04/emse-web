@@ -206,17 +206,20 @@ CSV_KEYS = {"studno": "studNo", "cm1": "cm1", "cm2": "cm2", "cm3": "cm3", "cm4":
 
 
 def _analyze_upload(off, header, rows, total_sessions):
-    """Same rules as the old in-browser preview. Rows match on studNo, update
-    the existing enrollment, or enroll an EXISTING student account. Unknown
-    studNo is rejected; accounts are only created by an admin."""
+    """Rows match on studNo. A file whose only recognised column is studNo is a class
+    list: it enrolls EXISTING student accounts. A file with any value column only
+    updates students already in the class, so marks can never add one by mistake.
+    Unknown studNo is rejected; accounts are only created by an admin."""
     sub = off.subject
     out = {"rows": [], "counts": {"new": 0, "updated": 0, "unchanged": 0, "rejected": 0},
-           "reasons": [], "ignored": [], "error": None}
+           "reasons": [], "ignored": [], "error": None,
+           "listOnly": False, "newStudents": [], "notInClass": []}
     cols = [CSV_KEYS.get(norm_key(h)) for h in header]
     if "studNo" not in cols:
         out["error"] = "Missing required column: studNo."
         return out
     out["ignored"] = [h for h, c in zip(header, cols) if not c]
+    out["listOnly"] = list_only = {c for c in cols if c} == {"studNo"}
     students = {s.studNo: s for s in Student.query.all()}
     enrolled = {e.userID: e for e in Enrollment.query.filter_by(offerID=off.offerID).all()}
     seen = set()
@@ -236,6 +239,18 @@ def _analyze_upload(off, header, rows, total_sessions):
         if no in seen:
             reject("studNo appears twice in this file"); continue
         seen.add(no)
+        e = enrolled.get(st.userID)
+        who = f"{no} — {st.user.userFullName}"
+        if list_only:
+            kind = "unchanged" if e else "new"
+            if e is None:
+                out["newStudents"].append(who)
+            out["counts"][kind] += 1
+            out["rows"].append({"student": st, "vals": {}, "kind": kind})
+            continue
+        if e is None:
+            out["notInClass"].append(who)
+            reject("not in this class; add them first with a file that has only studNo"); continue
         vals, bad = {}, None
         for k, v in raw.items():
             if k == "studNo" or v == "":
@@ -253,23 +268,19 @@ def _analyze_upload(off, header, rows, total_sessions):
             reject("no values to import"); continue
         if total_sessions and vals.get("absences") is not None and vals["absences"] > total_sessions:
             reject(f"absences exceed total sessions ({total_sessions})"); continue
-        e = enrolled.get(st.userID)
-        cms = current_cms(e) if e else {}
+        cms = current_cms(e)
         merged = {k: cms.get(k) for k in range(1, sub.subNumSlots + 1)}
         merged.update({int(k[2:]): v for k, v in vals.items() if k.startswith("cm")})
         try:
             check_cm_order(merged)
         except RecordError as err:
             reject(str(err)); continue
-        if e is not None and e.enrStatus == "W" and vals.get("finalMark") is not None:
+        if e.enrStatus == "W" and vals.get("finalMark") is not None:
             reject("student is marked withdrawn; set them back to ongoing before entering a final mark"); continue
-        if e is None:
-            kind = "new"
-        else:
-            cur = {f"cm{k}": v for k, v in cms.items()}
-            cur.update({k: getattr(e, col) for k, col in ENR_COLUMN.items()})
-            cur["finalMark"] = e.enrFinalMark
-            kind = "updated" if any(cur.get(k) != v for k, v in vals.items()) else "unchanged"
+        cur = {f"cm{k}": v for k, v in cms.items()}
+        cur.update({k: getattr(e, col) for k, col in ENR_COLUMN.items()})
+        cur["finalMark"] = e.enrFinalMark
+        kind = "updated" if any(cur.get(k) != v for k, v in vals.items()) else "unchanged"
         out["counts"][kind] += 1
         out["rows"].append({"student": st, "vals": vals, "kind": kind})
     return out
@@ -285,7 +296,8 @@ def upload(user, offer_id):
     header, rows = parse_csv_text(data.get("text") or "")
     res = _analyze_upload(off, header, rows, data.get("totalSessions"))
     preview = {"counts": res["counts"], "reasons": res["reasons"][:50], "ignored": res["ignored"],
-               "error": res["error"]}
+               "error": res["error"], "listOnly": res["listOnly"],
+               "newStudents": res["newStudents"], "notInClass": res["notInClass"]}
     if res["error"] or not data.get("commit"):
         return jsonify(preview)
     for r in res["rows"]:
