@@ -223,6 +223,15 @@ CSV_KEYS = {"studno": "studNo", "cm1": "cm1", "cm2": "cm2", "cm3": "cm3", "cm4":
             "engagement": "engagement", "finalmark": "finalMark"}
 
 
+FIELD_LABEL = {"absences": "Absences", "studyTime": "Study time", "pastFailures": "Past failures",
+               "engagement": "Engagement", "finalMark": "Final mark"}
+
+
+def _shown(v):
+    """A stored or uploaded value as the preview writes it: 14.00 -> "14", blank -> "—"."""
+    return "—" if v is None else f"{float(v):g}"
+
+
 def _analyze_upload(off, header, rows, total_sessions):
     """Rows match on studNo. A file whose only recognised column is studNo is a class
     list: it enrolls EXISTING student accounts. A file with any value column only
@@ -231,7 +240,7 @@ def _analyze_upload(off, header, rows, total_sessions):
     sub = off.subject
     out = {"rows": [], "counts": {"new": 0, "updated": 0, "unchanged": 0, "rejected": 0},
            "reasons": [], "ignored": [], "error": None,
-           "listOnly": False, "newStudents": [], "notInClass": []}
+           "listOnly": False, "newStudents": [], "notInClass": [], "changes": [], "overwritten": 0}
     cols = [CSV_KEYS.get(norm_key(h)) for h in header]
     if "studNo" not in cols:
         out["error"] = "Missing required column: studNo."
@@ -298,7 +307,13 @@ def _analyze_upload(off, header, rows, total_sessions):
         cur = {f"cm{k}": v for k, v in cms.items()}
         cur.update({k: getattr(e, col) for k, col in ENR_COLUMN.items()})
         cur["finalMark"] = e.enrFinalMark
-        kind = "updated" if any(cur.get(k) != v for k, v in vals.items()) else "unchanged"
+        changed = [k for k, v in vals.items() if cur.get(k) != v]
+        kind = "updated" if changed else "unchanged"
+        if changed:
+            out["changes"].append({"who": who, "fields": [
+                {"label": FIELD_LABEL.get(k, k.upper()), "old": _shown(cur.get(k)), "new": _shown(vals[k])}
+                for k in changed]})
+            out["overwritten"] += sum(cur.get(k) is not None for k in changed)
         out["counts"][kind] += 1
         out["rows"].append({"student": st, "vals": vals, "kind": kind})
     return out
@@ -315,7 +330,8 @@ def upload(user, offer_id):
     res = _analyze_upload(off, header, rows, data.get("totalSessions"))
     preview = {"counts": res["counts"], "reasons": res["reasons"][:50], "ignored": res["ignored"],
                "error": res["error"], "listOnly": res["listOnly"],
-               "newStudents": res["newStudents"], "notInClass": res["notInClass"]}
+               "newStudents": res["newStudents"], "notInClass": res["notInClass"],
+               "changes": res["changes"], "overwritten": res["overwritten"]}
     if res["error"] or not data.get("commit"):
         return jsonify(preview)
     for r in res["rows"]:

@@ -262,7 +262,7 @@
                 <div class="dropzone-sub">or <span style="color:var(--accent-blue);font-weight:600;">browse files</span></div>
               </div>
               <input type="file" id="csvInput" accept=".csv,text/csv" hidden>
-              <div class="dropzone-meta">To add students, upload only the studNo column first. To enter marks for students already in the class: studNo plus cm1–cm5 (up to the class's slots, each within its maximum), absences, studyTime (1–4), pastFailures, engagement (0/1), finalMark (0–20) · A blank cell leaves the value unchanged · Max 20 MB</div>
+              <div class="dropzone-meta">To add students, upload only the studNo column first. To enter marks for students already in the class: studNo plus cm1–cm5 (up to the class's slots, each within its maximum), absences, studyTime (1–4), pastFailures, engagement (0/1), finalMark (0–20) · A blank cell leaves the value unchanged · Max 5 MB</div>
               <div class="data-notice" role="note"><strong>Student records are personal data.</strong> Upload only records of students in a class you teach, keep the file private, and delete your local copy once it is uploaded. Prototype note: student consent is not recorded yet.</div>
               <div id="uploadPreview"></div>
             </div>
@@ -588,11 +588,19 @@
     const pills = pending.listOnly ? [{ label: 'New', value: c.new, tone: 'new' }, { label: 'Already in class', value: c.unchanged }]
       : [{ label: 'Updated', value: c.updated }, { label: 'Unchanged', value: c.unchanged }];
     box.innerHTML = statPills([...pills, { label: 'Rejected', value: c.rejected, tone: c.rejected ? 'bad' : '' }])
+      + changeList(pending)
       + rejectList(pending.reasons)
       + (pending.ignored.length ? `<div class="preview-note">Ignored columns: ${esc(pending.ignored.join(', '))}</div>` : '')
       + `<div class="preview-actions"><button class="btn btn-primary" id="commitUpload" ${ok ? '' : 'disabled'}>${label}</button><button class="btn" id="cancelUpload">Cancel</button></div>`;
     document.getElementById('commitUpload').onclick = pending.listOnly ? confirmNewStudents : commitUpload;
     document.getElementById('cancelUpload').onclick = resetUpload;
+  }
+  /* every value the commit would change, old → new; replaced values are marked, filled blanks are not */
+  function changeList({ changes, overwritten }) {
+    if (!changes || !changes.length) return '';
+    const field = f => `<span class="${f.old === '—' ? '' : 'change-over'}">${esc(f.label)}: ${esc(f.old)} → ${esc(f.new)}</span>`;
+    return `<ul class="change-list">${changes.map(c => `<li><strong>${esc(c.who)}</strong><div>${c.fields.map(field).join('')}</div></li>`).join('')}</ul>`
+      + (overwritten ? `<div class="preview-note">${overwritten} existing value${overwritten === 1 ? '' : 's'} will be replaced. This can't be undone after you commit.</div>` : '');
   }
   const nameList = names => `<ul>${names.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
   function confirmNewStudents() {
