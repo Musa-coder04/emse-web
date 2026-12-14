@@ -234,12 +234,21 @@
 
           <div class="card" style="margin-top:18px;">
             <div class="card-header"><div><div class="card-title">Available classes</div><div class="card-title-sub">Classes an admin has opened without a lecturer. Claim the ones you teach. You can release a class again while it has no students; after that, ask an admin.</div></div></div>
+            <div class="table-tools">
+              <label class="inline-field">Show
+                  <select class="select-input" id="availableSize"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="all">All</option></select>
+                  entries</label>
+              <div class="table-filters">
+                <input class="text-input table-search" id="availableSearch" type="search" placeholder="Search subject, group or semester" aria-label="Search available classes">
+              </div>
+            </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Subject</th><th>Group</th><th>Semester</th><th>Carry marks</th><th></th></tr></thead>
+                <thead id="availableHead"><tr><th>Subject</th><th>Group</th><th>Semester</th><th>Carry marks</th><th></th></tr></thead>
                 <tbody id="availableBody"></tbody>
               </table>
             </div>
+            <div class="table-foot" id="availableFoot"></div>
           </div>
         </div>
       </div>
@@ -285,12 +294,22 @@
 
             <div class="card">
               <div class="card-header"><div class="card-title">Recent Uploads</div></div>
+              <div class="table-tools">
+                <label class="inline-field">Show
+                  <select class="select-input" id="historySize"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="all">All</option></select>
+                  entries</label>
+                <div class="table-filters">
+                  <input class="text-input table-search" id="historySearch" type="search" placeholder="Search file or class" aria-label="Search recent uploads">
+                  <select class="select-input" id="historyResult" aria-label="Filter by result"><option value="">All uploads</option><option value="rejected">With rejected rows</option></select>
+                </div>
+              </div>
               <div class="table-wrap">
                 <table>
-                  <thead><tr><th>File</th><th>Class</th><th>Accepted</th><th>Rejected</th><th>Date</th></tr></thead>
+                  <thead id="historyHead"><tr><th>File</th><th>Class</th><th>Accepted</th><th>Rejected</th><th>Date</th></tr></thead>
                   <tbody id="uploadHistoryBody"></tbody>
                 </table>
               </div>
+              <div class="table-foot" id="historyFoot"></div>
             </div>
           </div>
         </div>
@@ -757,11 +776,23 @@
       resetUpload();
     } catch (err) { toast(err.message, 'bad'); document.getElementById('commitUpload').disabled = false; }
   }
+  const uploadClassName = l => keyOf(l.offerID) || '#' + l.offerID;
+  const historyTable = tableControls({
+    thead: document.getElementById('historyHead'),
+    columns: [l => l.detail.fileName, uploadClassName, l => l.detail.rowsAccepted, l => l.detail.rowsRejected, l => Date.parse(l.at)],
+    search: document.getElementById('historySearch'),
+    searchText: l => `${l.detail.fileName}\n${uploadClassName(l)}`,
+    filters: [{ el: document.getElementById('historyResult'), value: l => (l.detail.rowsRejected ? 'rejected' : '') }],
+    size: document.getElementById('historySize'),
+    footer: document.getElementById('historyFoot'),
+    onChange: () => renderHistory(),
+  });
   function renderHistory() {
-    document.getElementById('uploadHistoryBody').innerHTML = uploads.length ? uploads.map(l => `
-      <tr><td class="cell-name">${esc(l.detail.fileName)}</td><td class="cell-muted">${esc(keyOf(l.offerID) || '#' + l.offerID)}</td><td class="cell-muted">${l.detail.rowsAccepted}</td>
+    const shown = historyTable.view(uploads);
+    document.getElementById('uploadHistoryBody').innerHTML = shown.length ? shown.map(l => `
+      <tr><td class="cell-name">${esc(l.detail.fileName)}</td><td class="cell-muted">${esc(uploadClassName(l))}</td><td class="cell-muted">${l.detail.rowsAccepted}</td>
       <td>${l.detail.rowsRejected ? `<span class="badge badge-weak">${l.detail.rowsRejected}</span>` : '<span class="cell-muted">0</span>'}</td><td class="cell-muted">${esc(fmtDate(new Date(l.at)))}</td></tr>`).join('')
-      : '<tr><td colspan="5" class="cell-muted">No uploads yet.</td></tr>';
+      : `<tr><td colspan="5" class="cell-muted">${uploads.length ? 'No uploads match your search or filters.' : 'No uploads yet.'}</td></tr>`;
   }
   const dz = document.getElementById('dropzone');
   if (dz) {
@@ -959,12 +990,24 @@
     }
     if (perfReady) drawPerf();
   }
+  let available = [];
+  const availableTable = tableControls({
+    thead: document.getElementById('availableHead'),
+    columns: [o => o.code, o => o.group, o => o.semester, o => o.slots, null],
+    search: document.getElementById('availableSearch'),
+    searchText: o => `${o.code} ${o.name}\n${o.group}\n${o.semester}`,
+    size: document.getElementById('availableSize'),
+    footer: document.getElementById('availableFoot'),
+    onChange: () => renderAvailable(),
+  });
   function renderAvailable(list) {
-    document.getElementById('availableBody').innerHTML = list.length ? list.map(o => `
+    if (list) available = list;
+    const shown = availableTable.view(available);
+    document.getElementById('availableBody').innerHTML = shown.length ? shown.map(o => `
       <tr><td class="cell-name">${esc(o.code)} <span class="cell-muted">— ${esc(o.name)}</span></td><td>${esc(o.group)}</td>
       <td class="cell-muted">${esc(o.semester)}</td><td class="cell-muted">${o.slots}</td>
       <td><button class="btn btn-compact btn-primary" data-claim="${o.offerID}" data-label="${esc(o.code + ' ' + o.group)}">Claim</button></td></tr>`).join('')
-      : '<tr><td colspan="5" class="cell-muted">No open classes right now.</td></tr>';
+      : `<tr><td colspan="5" class="cell-muted">${available.length ? 'No classes match your search.' : 'No open classes right now.'}</td></tr>`;
   }
   document.getElementById('availableBody').addEventListener('click', async e => {
     const b = e.target.closest('button[data-claim]'); if (!b) return;
