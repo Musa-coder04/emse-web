@@ -435,8 +435,25 @@
         <td class="cell-muted">${s.study ? STUDY_LABEL[s.study] : '—'}</td><td class="cell-muted">${s.fail == null ? '—' : s.fail}</td>
         <td><span class="badge ${STATUS_BADGE[s.status]}">${STATUS_LABEL[s.status]}</span></td>
         <td>${s.status === 'W' ? '<span class="cell-muted">—</span>' : `<span class="badge badge-${s.pred}" title="${esc(title)}">${badgeLabel[s.pred]}${stale ? ' *' : ''}</span>`}</td>
-        <td><div class="row-actions">${closed ? '' : `<button class="icon-btn" title="Edit record" aria-label="Edit record" onclick="openRecord(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>`}</div></td></tr>`;
+        <td><div class="row-actions">${closed ? '' : `<button class="icon-btn" title="Edit record" aria-label="Edit record" onclick="openRecord(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>${removeButton(s, i)}`}</div></td></tr>`;
     }).join('') : `<tr><td colspan="${slots + 8}" class="cell-muted">No students enrolled yet. Upload a CSV with only a studNo column to add them.</td></tr>`;
+  }
+
+  /* ---- remove a wrongly added student: only while they have no carry mark and no final mark ---- */
+  function removeButton(s, i) {
+    const marked = s.final !== null || s.cm.some(v => v !== null);
+    const why = marked ? "Can't remove: this student has marks. Clear them first." : 'Remove from class';
+    return `<button class="icon-btn icon-btn-danger" title="${why}" aria-label="${why}" ${marked ? 'disabled' : `onclick="removeStudent(${i})"`}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg></button>`;
+  }
+  function removeStudent(i) {
+    const code = currentClass, s = classData[code][i];
+    openModal({ title: 'Remove student', body: `<p>Remove ${esc(s.name)} (${esc(s.matric)}) from ${esc(code)}? Any absences and study details entered for them in this class are deleted. Their account stays, and you can add them again with a list upload.</p>`,
+      buttons: [{ id: 'rsCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'rsOk', label: 'Remove', cls: 'btn-warn', onClick: async () => {
+                  try { await api('DELETE', `/lecturer/api/offerings/${SUBJECTS[code].offerID}/students/${s.userID}`); }
+                  catch (err) { closeModal(); return toast(err.message, 'bad'); }
+                  closeModal(); await reloadClass(code); toast(`${s.name} removed from ${code}.`);
+                } }] });
   }
 
   document.getElementById('totalSessions').addEventListener('change', e => {
@@ -581,7 +598,7 @@
   function confirmNewStudents() {
     const n = pending.newStudents.length, many = n === 1 ? '' : 's';
     openModal({ title: `Add ${n} student${many}?`,
-      body: `<p>These will be added to ${esc(pending.code)}. Check the list first: a student can't be removed here afterwards.</p>${nameList(pending.newStudents)}`
+      body: `<p>These will be added to ${esc(pending.code)}. A wrong one can be removed under My Classes while they have no marks.</p>${nameList(pending.newStudents)}`
         + (pending.ignored.length ? `<p>Ignored columns: ${esc(pending.ignored.join(', '))}</p>` : ''),
       buttons: [{ id: 'nsCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'nsOk', label: `Add ${n} student${many}`, cls: 'btn-primary', onClick: () => { closeModal(); commitUpload(); } }] });

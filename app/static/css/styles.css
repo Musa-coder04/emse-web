@@ -370,6 +370,9 @@ tbody tr:hover { background: var(--row-hover); }
 }
 .icon-btn:hover { background: var(--bg-card-hover); color: var(--accent-blue); border-color: var(--border-strong); }
 .icon-btn svg { width: 14px; height: 14px; }
+.icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.icon-btn:disabled:hover { background: transparent; color: var(--text-muted); border-color: transparent; }
+.icon-btn-danger:hover:not(:disabled) { color: var(--tier-at-risk); border-color: var(--tier-at-risk); }
 
 .edit-input {
   width: 56px; background: var(--bg-input); border: 1px solid var(--accent-blue);

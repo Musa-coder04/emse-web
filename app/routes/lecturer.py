@@ -136,6 +136,24 @@ def update_record(user, offer_id, user_id):
     return jsonify(_row(e, sub.subNumSlots))
 
 
+@bp.delete("/api/offerings/<int:offer_id>/students/<int:user_id>")
+@role_required("L")
+def remove_student(user, offer_id, user_id):
+    """Undo a wrong enrollment: open class only, and only while the student has no
+    carry mark and no final mark. The record is kept in the audit log."""
+    off = _own_open_offering(user, offer_id)
+    e = _enrollment(off, user_id)
+    if e.carry_marks or e.enrFinalMark is not None:
+        return jsonify(error="This student has marks, so they can't be removed. Clear the marks first."), 409
+    audit(user.userID, "REMOVE_ENROLLMENT", "enrollment", f"{e.userID}|{e.offerID}",
+          {"old": _row(e, off.subject.subNumSlots)})
+    # Left over only if marks were entered, predicted and then cleared.
+    Prediction.query.filter_by(userID=e.userID, offerID=e.offerID).delete(synchronize_session=False)
+    db.session.delete(e)
+    db.session.commit()
+    return jsonify(ok=True)
+
+
 @bp.put("/api/offerings/<int:offer_id>/carry-marks")
 @role_required("L")
 def save_marks(user, offer_id):
