@@ -196,12 +196,23 @@
           <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
         </div>
         <div class="real-content card">
+          <div class="table-tools">
+            <label class="inline-field">Show
+              <select class="select-input" id="usersSize"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="all">All</option></select>
+              entries</label>
+            <div class="table-filters">
+              <input class="text-input table-search" id="usersSearch" type="search" placeholder="Search name, email or ID" aria-label="Search users">
+              <select class="select-input" id="usersRole" aria-label="Filter by role"><option value="">All roles</option><option value="A">Admin</option><option value="L">Lecturer</option><option value="S">Student</option></select>
+              <select class="select-input" id="usersStatus" aria-label="Filter by status"><option value="">All statuses</option><option>Active</option><option>Must Reset PW</option><option>Disabled</option></select>
+            </div>
+          </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>ID No.</th><th></th></tr></thead>
+              <thead id="usersHead"><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>ID No.</th><th></th></tr></thead>
               <tbody id="usersBody"></tbody>
             </table>
           </div>
+          <div class="table-foot" id="usersFoot"></div>
         </div>
       </div>
     </div>
@@ -365,6 +376,7 @@
 
 <script src="../../static/js/skeleton.js"></script>
 <script src="../../static/js/app.js"></script>
+<script src="../../static/js/table.js"></script>
 <script src="../../static/js/tooltip.js"></script>
 <script src="../../static/js/theme.js"></script>
 <script>
@@ -391,15 +403,26 @@
   async function loadDatasets() { datasets = await api('GET', '/admin/api/datasets'); renderDatasets(); }
   async function loadSubjects() { subjects = await api('GET', '/admin/api/subjects'); }
 
+  const usersTable = tableControls({
+    thead: document.getElementById('usersHead'),
+    columns: [u => u.name, u => u.email, u => ROLE_LABEL[u.role], u => statusOf(u)[0], u => u.no, null],
+    search: document.getElementById('usersSearch'),
+    searchText: u => `${u.name}\n${u.email}\n${u.no || ''}`,
+    filters: [{ el: document.getElementById('usersRole'), value: u => u.role },
+              { el: document.getElementById('usersStatus'), value: u => statusOf(u)[0] }],
+    size: document.getElementById('usersSize'),
+    footer: document.getElementById('usersFoot'),
+    onChange: () => renderUsers(),
+  });
   function renderUsers() {
-    document.getElementById('usersBody').innerHTML = users.map(u => {
+    document.getElementById('usersBody').innerHTML = usersTable.view(users).map(u => {
       const [label, cls] = statusOf(u);
       const act = u.id === ME ? '<span class="cell-muted">You</span>'
         : `<button class="btn btn-compact ${u.active ? 'btn-warn' : ''}" data-id="${u.id}">${u.active ? 'Disable' : 'Reactivate'}</button>`;
       return `<tr><td class="cell-name">${esc(u.name)}</td><td class="cell-muted">${esc(u.email)}</td>
         <td><span class="badge ${ROLE_BADGE[u.role]}">${ROLE_LABEL[u.role]}</span></td>
         <td><span class="badge ${cls}">${label}</span></td><td class="cell-muted">${esc(u.no || '—')}</td><td>${act}</td></tr>`;
-    }).join('');
+    }).join('') || '<tr><td colspan="6" class="cell-muted">No users match your search or filters.</td></tr>';
   }
 
   async function setActive(u, value) {
