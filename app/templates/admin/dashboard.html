@@ -338,12 +338,23 @@
           <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
         </div>
         <div class="real-content card">
+          <div class="table-tools">
+            <label class="inline-field">Show
+              <select class="select-input" id="datasetsSize"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="all">All</option></select>
+              entries</label>
+            <div class="table-filters">
+              <input class="text-input table-search" id="datasetsSearch" type="search" placeholder="Search name or subject" aria-label="Search datasets">
+              <select class="select-input" id="datasetsSource" aria-label="Filter by source"><option value="">All sources</option><option value="C">CSV upload</option><option value="H">Harvest</option></select>
+              <select class="select-input" id="datasetsState" aria-label="Filter by use in training"><option value="">All datasets</option><option value="used">In use</option><option value="retired">Retired</option></select>
+            </div>
+          </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Subject</th><th>Source</th><th>Records</th><th>Uploaded</th><th></th></tr></thead>
+              <thead id="datasetsHead"><tr><th>Name</th><th>Subject</th><th>Source</th><th>Records</th><th>Uploaded</th><th></th></tr></thead>
               <tbody id="datasetsBody"></tbody>
             </table>
           </div>
+          <div class="table-foot" id="datasetsFoot"></div>
         </div>
       </div>
     </div>
@@ -507,14 +518,27 @@
     if (d.usedByModel) return `<button class="btn btn-compact btn-warn" data-retire-ds="${d.id}" data-retire="1" title="A model was trained on this dataset, so it is kept as that model's evidence. Retire it to leave it out of later training.">Retire</button>`;
     return `<button class="btn btn-compact btn-warn" data-del-ds="${d.id}">Delete</button>`;
   }
+  const HARVEST_NAME = 'Harvest of completed enrollments';
+  const datasetsTable = tableControls({
+    thead: document.getElementById('datasetsHead'),
+    columns: [d => d.file || HARVEST_NAME, d => d.sub, d => (d.source === 'C' ? 'CSV upload' : 'Harvest'), d => d.rows, d => d.at, null],
+    search: document.getElementById('datasetsSearch'),
+    searchText: d => `${d.file || HARVEST_NAME}\n${d.sub}`,
+    filters: [{ el: document.getElementById('datasetsSource'), value: d => d.source },
+              { el: document.getElementById('datasetsState'), value: d => (d.retired ? 'retired' : 'used') }],
+    size: document.getElementById('datasetsSize'),
+    footer: document.getElementById('datasetsFoot'),
+    onChange: () => renderDatasets(),
+  });
   function renderDatasets() {
-    document.getElementById('datasetsBody').innerHTML = datasets.length ? datasets.map(d => `
-      <tr${d.retired ? ' style="opacity:.6;"' : ''}><td class="cell-name">${d.file ? esc(d.file) : '<span style="color:var(--text-muted);font-style:italic;">Harvest of completed enrollments</span>'}${d.retired ? ' <span class="badge badge-pending" style="margin-left:6px;" title="Left out of training. Models already trained on it still keep it as evidence.">Retired</span>' : ''}</td>
+    const shown = datasetsTable.view(datasets);
+    document.getElementById('datasetsBody').innerHTML = shown.length ? shown.map(d => `
+      <tr${d.retired ? ' style="opacity:.6;"' : ''}><td class="cell-name">${d.file ? esc(d.file) : `<span style="color:var(--text-muted);font-style:italic;">${HARVEST_NAME}</span>`}${d.retired ? ' <span class="badge badge-pending" style="margin-left:6px;" title="Left out of training. Models already trained on it still keep it as evidence.">Retired</span>' : ''}</td>
       <td class="cell-muted">${esc(d.sub)}</td>
       <td><span class="badge ${d.source === 'C' ? 'badge-good' : 'badge-scheduled'}">${d.source === 'C' ? 'CSV upload' : 'Harvest'}</span></td>
       <td class="cell-muted">${d.rows}</td><td class="cell-muted">${esc(fmtDate(new Date(d.at)))}</td>
       <td>${datasetAction(d)}</td></tr>`).join('')
-      : '<tr><td colspan="6" class="cell-muted">No datasets yet.</td></tr>';
+      : `<tr><td colspan="6" class="cell-muted">${datasets.length ? 'No datasets match your search or filters.' : 'No datasets yet.'}</td></tr>`;
   }
   document.getElementById('datasetsBody').addEventListener('click', e => {
     const r = e.target.closest('button[data-retire-ds]'); if (!r) return;
