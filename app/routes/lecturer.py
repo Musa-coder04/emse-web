@@ -220,7 +220,11 @@ def predict_class(user, offer_id):
 # ---------------------------------------------------------------- CSV upload
 CSV_KEYS = {"studno": "studNo", "cm1": "cm1", "cm2": "cm2", "cm3": "cm3", "cm4": "cm4", "cm5": "cm5",
             "absences": "absences", "studytime": "studyTime", "pastfailures": "pastFailures",
-            "engagement": "engagement", "finalmark": "finalMark"}
+            "engagement": "engagement", "finalmark": "finalMark",
+            # other names lecturers' own spreadsheets use (matched after norm_key)
+            "matricno": "studNo", "matricnumber": "studNo", "studentno": "studNo", "studentid": "studNo",
+            "carrymark1": "cm1", "carrymark2": "cm2", "carrymark3": "cm3", "carrymark4": "cm4",
+            "carrymark5": "cm5", "pastfail": "pastFailures"}
 
 
 FIELD_LABEL = {"absences": "Absences", "studyTime": "Study time", "pastFailures": "Past failures",
@@ -243,8 +247,13 @@ def _analyze_upload(off, header, rows, total_sessions):
            "listOnly": False, "newStudents": [], "notInClass": [], "changes": [], "overwritten": 0}
     cols = [CSV_KEYS.get(norm_key(h)) for h in header]
     if "studNo" not in cols:
-        out["error"] = "Missing required column: studNo."
+        out["error"] = "Missing required column: studNo (Matric No also works)."
         return out
+    for key in dict.fromkeys(c for c in cols if c):
+        same = [h for h, c in zip(header, cols) if c == key]
+        if len(same) > 1:   # otherwise the right-most one would silently win
+            out["error"] = f"These columns all mean {key}: {', '.join(same)}. Keep only one."
+            return out
     out["ignored"] = [h for h, c in zip(header, cols) if not c]
     out["listOnly"] = list_only = {c for c in cols if c} == {"studNo"}
     students = {s.studNo: s for s in Student.query.all()}
