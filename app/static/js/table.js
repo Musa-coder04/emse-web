@@ -4,6 +4,7 @@
 
      thead       its cells are clicked to sort (the thead may be re-rendered)
      columns     one entry per cell: row => text or number to sort by, null = not sortable
+                 (or a function returning that list, when the columns can change)
      search      the search box, matched against searchText(row)
      filters     [{ el: <select>, value: row => string }]; an empty selection keeps every row
      size        rows-per-page <select>; "all" shows everything
@@ -11,13 +12,14 @@
      onChange    called when the page needs to render again */
 function tableControls({ thead, columns, search, searchText, filters = [], size, footer, onChange }) {
   let page = 1, sortCol = null, dir = 1;
+  const cols = () => typeof columns === 'function' ? columns() : columns;
   const fromStart = () => { page = 1; onChange(); };
   search.addEventListener('input', fromStart);
   [...filters.map(f => f.el), size].forEach(el => el.addEventListener('change', fromStart));
 
   /* a second click on the same heading reverses the order */
   function sortBy(th) {
-    if (!th || !columns[th.cellIndex]) return;
+    if (!th || !cols()[th.cellIndex]) return;
     dir = th.cellIndex === sortCol ? -dir : 1;
     sortCol = th.cellIndex;
     fromStart();
@@ -38,7 +40,7 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
 
   /* empty values stay last in both directions */
   function compare(a, b) {
-    const value = columns[sortCol], x = value(a), y = value(b);
+    const value = cols()[sortCol], x = value(a), y = value(b);
     const noX = x === null || x === undefined || x === '', noY = y === null || y === undefined || y === '';
     if (noX || noY) return noX - noY;
     return dir * (typeof x === 'number' && typeof y === 'number' ? x - y
@@ -46,8 +48,9 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
   }
 
   function markHeadings() {
+    const list = cols();
     [...thead.rows[0].cells].forEach((th, i) => {
-      if (!columns[i]) return;
+      if (!list[i]) return;
       th.classList.add('sortable');
       th.tabIndex = 0;
       if (i === sortCol) th.setAttribute('aria-sort', dir > 0 ? 'ascending' : 'descending');
@@ -85,5 +88,10 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
     drawFooter(found.length, rows.length, from, Math.min(from + per, found.length), pages);
     return found.slice(from, from + per);
   }
-  return { view };
+  /* for showing a different set of rows: first page, no sorting, search and filters cleared */
+  function reset() {
+    page = 1; sortCol = null; dir = 1; search.value = '';
+    filters.forEach(f => { f.el.value = ''; });
+  }
+  return { view, reset };
 }

@@ -186,16 +186,25 @@
         <div class="real-content">
           <div class="class-picker" id="classPicker"></div>
 
-          <div class="section-header">
+          <div class="section-header class-overview">
             <div>
               <div class="section-title" id="selectedClassTitle">Class Overview</div>
               <div class="section-title-sub">Use the pencil to edit a student record. Attendance is calculated from absences and total sessions.</div>
             </div>
+            <div class="table-filters">
+              <input class="text-input table-search" id="classSearch" type="search" placeholder="Search name or matric no." aria-label="Search students">
+              <select class="select-input" id="classPred" aria-label="Filter by prediction"><option value="">All predictions</option><option value="at-risk">At Risk</option><option value="monitor">Monitor</option><option value="on-track">On Track</option><option value="pending">Not predicted</option></select>
+              <select class="select-input" id="classStatus" aria-label="Filter by status"><option value="">All statuses</option><option value="O">Ongoing</option><option value="W">Withdrawn</option><option value="C">Complete</option></select>
+            </div>
+          </div>
+
+          <div class="class-toolbar">
+            <label class="inline-field">Show
+              <select class="select-input" id="classSize"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="all">All</option></select>
+              entries</label>
+            <label class="inline-field">Total sessions <input class="text-input" id="totalSessions" type="number" min="1" max="200"></label>
             <div class="class-actions">
-              <label class="inline-field">Total sessions <input class="text-input" id="totalSessions" type="number" min="1" max="200"></label>
               <span class="status-pill" id="statusPill"><span class="status-dot"></span>Idle</span>
-              <button class="btn" id="releaseBtn" onclick="releaseClass()" style="display:none;" title="Give this class back so another lecturer can claim it">Release class</button>
-              <button class="btn" id="closeBtn" onclick="closeClass()" style="display:none;">Close class</button>
               <button class="btn btn-primary" id="predictBtn" onclick="runPrediction()">Run Prediction</button>
             </div>
           </div>
@@ -212,6 +221,13 @@
                 <tbody id="classTableBody"></tbody>
               </table>
             </div>
+          </div>
+          <div class="class-foot">
+            <div class="class-end">
+              <button class="btn btn-warn" id="closeBtn" onclick="closeClass()" style="display:none;">Close class</button>
+              <button class="btn" id="releaseBtn" onclick="releaseClass()" style="display:none;" title="Give this class back so another lecturer can claim it">Release class</button>
+            </div>
+            <div class="table-foot" id="classFoot"></div>
           </div>
           <div id="classNote"></div>
           <div class="preview-note" style="margin-top:10px;">Predictions use carry marks and behavioural factors to support early intervention; they are <strong>not final grades</strong>. Group-work marks reflect the group, not only the individual, so treat a tier as <strong>a prompt to check in with the student, not a verdict</strong>.</div>
@@ -325,6 +341,7 @@
 
 <script src="../../static/js/skeleton.js"></script>
 <script src="../../static/js/app.js"></script>
+<script src="../../static/js/table.js"></script>
 <script src="../../static/js/tooltip.js"></script>
 <script src="../../static/js/theme.js"></script>
 <script>
@@ -400,9 +417,29 @@
     currentClass = code;
     renderRows();
   }
+  /* search, filters, sorting and paging of the class table (static/js/table.js) */
+  const PRED_ORDER = { 'at-risk': 0, 'monitor': 1, 'on-track': 2 };   // by risk; "not predicted" sorts last
+  const classTable = tableControls({
+    thead: document.getElementById('classHead'),
+    columns: () => {
+      const sub = SUBJECTS[currentClass];
+      return [s => s.name, s => s.matric, ...Array.from({ length: sub.slots }, (_, k) => s => s.cm[k]),
+        s => s.absences, s => attendancePct(s.absences, sub.sessions), s => s.study, s => s.fail,
+        s => STATUS_LABEL[s.status], s => (s.status === 'W' ? null : PRED_ORDER[s.pred]), null];
+    },
+    search: document.getElementById('classSearch'),
+    searchText: s => `${s.name}\n${s.matric}`,
+    filters: [{ el: document.getElementById('classPred'), value: s => (s.status === 'W' ? '' : s.pred) },
+              { el: document.getElementById('classStatus'), value: s => s.status }],
+    size: document.getElementById('classSize'),
+    footer: document.getElementById('classFoot'),
+    onChange: () => renderRows(),
+  });
+  let shownClass = null;
   function renderRows() {
     const code = currentClass;
     if (!code) return;
+    if (code !== shownClass) { classTable.reset(); shownClass = code; }
     const slots = SUBJECTS[code].slots, total = SUBJECTS[code].sessions;
     document.getElementById('selectedClassTitle').textContent = `Class Overview — ${code}`;
     const sub = SUBJECTS[code], closed = !!sub.closedAt, rowsAll = classData[code];
@@ -425,7 +462,9 @@
     document.getElementById('classHead').innerHTML = '<tr><th>Student</th><th>Matric No.</th>'
       + Array.from({ length: slots }, (_, i) => `<th>CM${i + 1} <span class="cell-muted">/${SUBJECTS[code].max[i]}</span></th>`).join('')
       + '<th>Absences</th><th title="Derived from absences and total sessions">Attendance</th><th>Study time</th><th>Past Fail.</th><th>Status</th><th>Predicted</th><th></th></tr>';
-    document.getElementById('classTableBody').innerHTML = classData[code].length ? classData[code].map((s, i) => {
+    const rows = classTable.view(classData[code]);
+    document.getElementById('classTableBody').innerHTML = rows.length ? rows.map(s => {
+      const i = classData[code].indexOf(s);   // the edit and remove buttons use the position in the whole class
       const a = attendancePct(s.absences, total);
       const entered = s.cm.filter(v => v !== null).length, stale = s.predCheckpoint && entered !== s.predCheckpoint;
       const title = s.predCheckpoint ? `Predicted at checkpoint CM${s.predCheckpoint}${stale ? ' — marks changed since, re-run to refresh' : ''}` : '';
@@ -436,7 +475,8 @@
         <td><span class="badge ${STATUS_BADGE[s.status]}">${STATUS_LABEL[s.status]}</span></td>
         <td>${s.status === 'W' ? '<span class="cell-muted">—</span>' : `<span class="badge badge-${s.pred}" title="${esc(title)}">${badgeLabel[s.pred]}${stale ? ' *' : ''}</span>`}</td>
         <td><div class="row-actions">${closed ? '' : `<button class="icon-btn" title="Edit record" aria-label="Edit record" onclick="openRecord(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>${removeButton(s, i)}`}</div></td></tr>`;
-    }).join('') : `<tr><td colspan="${slots + 8}" class="cell-muted">No students enrolled yet. Upload a CSV with only a studNo column to add them.</td></tr>`;
+    }).join('') : `<tr><td colspan="${slots + 9}" class="cell-muted">${classData[code].length
+      ? 'No students match your search or filters.' : 'No students enrolled yet. Upload a CSV with only a studNo column to add them.'}</td></tr>`;
   }
 
   /* ---- remove a wrongly added student: only while they have no carry mark and no final mark ---- */
@@ -847,7 +887,7 @@
     else {
       document.getElementById('predictBtn').disabled = true; document.getElementById('releaseBtn').style.display = 'none'; document.getElementById('closeBtn').style.display = 'none'; document.getElementById('classNote').innerHTML = '';
       document.getElementById('selectedClassTitle').textContent = 'Class Overview';
-      document.getElementById('classHead').innerHTML = ''; document.getElementById('classTableBody').innerHTML = '';
+      document.getElementById('classHead').innerHTML = ''; document.getElementById('classTableBody').innerHTML = ''; document.getElementById('classFoot').innerHTML = '';
       renderMarks();
     }
     if (perfReady) drawPerf();

@@ -361,6 +361,14 @@ thead th[aria-sort="descending"]::after { content: '↓'; opacity: 1; color: var
 .pager-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .pager-gap { color: var(--text-muted); padding: 0 2px; }
 .pager-compact { display: none; font-size: 12px; color: var(--text-secondary); padding: 0 8px; }
+
+/* My Classes: title with search and filters, a toolbar above the table, class actions below it */
+.class-overview .section-title { font-size: 21px; }
+.class-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 22px; margin-bottom: 14px; }
+.class-toolbar .class-actions { margin-left: auto; }
+.class-foot { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+.class-end { display: flex; gap: 10px; }
+.class-foot .table-foot { flex: 1 1 auto; justify-content: flex-end; margin-top: 0; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 thead th {
   text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px;
@@ -1072,7 +1080,8 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 .field label.check-line { display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 0; }
 .btn-compact { padding: 5px 10px; font-size: 12px; }
 .btn-warn { border-color: var(--tier-at-risk); color: var(--tier-at-risk); }
-.btn-warn:hover:not(:disabled) { background: var(--tier-at-risk-bg); }
+.btn-warn:hover:not(:disabled) { background: var(--tier-at-risk-bg); border-color: var(--tier-at-risk); }
+.btn-warn:disabled, .btn-warn:disabled:hover { border-color: var(--tier-at-risk); color: var(--tier-at-risk); opacity: 0.45; cursor: not-allowed; }
 
 .preview-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; margin: 14px 0 10px; }
 .stat-pill { border: 1px solid var(--border-subtle); background: var(--bg-input); border-radius: 8px; padding: 9px 10px; display: flex; flex-direction: column; gap: 2px; }
@@ -1218,7 +1227,8 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
   .class-actions > .btn { flex: 1 1 0; justify-content: center; }
 
   /* search and filters first, each the full width; page numbers shrink to "Page x of y" */
-  .table-filters { order: -1; width: 100%; }
+  .table-filters { width: 100%; }
+  .table-tools > .table-filters { order: -1; }
   .table-filters .table-search { width: 100%; }
   .table-filters .select-input { flex: 1 1 0; min-width: 0; }
   .table-foot { flex-direction: column; }
@@ -1226,4 +1236,9 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
   .pager-btn[data-num], .pager-gap { display: none; }
   .pager-compact { display: inline; }
   .pager-btn { min-width: 40px; height: 36px; }
+
+  .class-toolbar .class-actions { margin-left: 0; width: 100%; }
+  .class-foot { flex-direction: column-reverse; align-items: stretch; }
+  .class-foot .table-foot { justify-content: center; }
+  .class-end > .btn { flex: 1 1 0; justify-content: center; text-align: center; }
 }
