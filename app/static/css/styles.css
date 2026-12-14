@@ -354,6 +354,7 @@ thead th[aria-sort="ascending"]::after { content: '↑'; opacity: 1; color: var(
 thead th[aria-sort="descending"]::after { content: '↓'; opacity: 1; color: var(--accent-blue); }
 .table-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .table-info { font-size: 12px; color: var(--text-muted); }
+.table-foot + .preview-note { margin-top: 12px; }
 .pager { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .pager-btn { min-width: 30px; height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: transparent; color: var(--text-secondary); font: 600 12px var(--font-ui); cursor: pointer; }
 .pager-btn:hover:not(:disabled) { border-color: var(--accent-blue); color: var(--text-primary); }

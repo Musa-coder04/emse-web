@@ -224,24 +224,44 @@
         <button class="btn btn-primary" onclick="openSubject(null)">+ New Subject</button>
       </div>
       <div class="card">
+        <div class="table-tools">
+          <label class="inline-field">Show
+            <select class="select-input" id="subjectsSize"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="all">All</option></select>
+            entries</label>
+          <div class="table-filters">
+            <input class="text-input table-search" id="subjectsSearch" type="search" placeholder="Search code or name" aria-label="Search subjects">
+            <select class="select-input" id="subjectsType" aria-label="Filter by assessment"><option value="">All assessments</option><option value="F">Final exam + coursework</option><option value="C">Coursework only</option></select>
+          </div>
+        </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Code</th><th>Name</th><th>Carry marks (maximum)</th><th>Offerings</th><th>Datasets</th><th>Models</th><th></th></tr></thead>
+            <thead id="subjectsHead"><tr><th>Code</th><th>Name</th><th>Carry marks (maximum)</th><th>Offerings</th><th>Datasets</th><th>Models</th><th></th></tr></thead>
             <tbody id="subjectsBody"></tbody>
           </table>
         </div>
+        <div class="table-foot" id="subjectsFoot"></div>
         <div class="preview-note">The number of carry marks is <strong>locked once marks are entered or a model is trained</strong>. To change the structure after that, create a new subject. <strong>Only a subject with no offerings, datasets or models can be deleted.</strong></div>
       </div>
 
       <div class="card" style="margin-top:18px;">
         <div class="card-header"><div><div class="card-title">Offerings</div><div class="card-title-sub">One class (group) of a subject in a semester, taught by one lecturer. Leave the lecturer empty to let lecturers claim the class themselves. Students join through the lecturer's CSV upload.</div></div>
           <button class="btn btn-primary" onclick="openOffering(null)">+ New Offering</button></div>
+        <div class="table-tools">
+          <label class="inline-field">Show
+            <select class="select-input" id="offeringsSize"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="all">All</option></select>
+            entries</label>
+          <div class="table-filters">
+            <input class="text-input table-search" id="offeringsSearch" type="search" placeholder="Search subject, group or lecturer" aria-label="Search offerings">
+            <select class="select-input" id="offeringsStatus" aria-label="Filter by status"><option value="">All statuses</option><option>Open</option><option>Closed</option></select>
+          </div>
+        </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Subject</th><th>Group</th><th>Semester</th><th>Lecturer</th><th>Students</th><th>Status</th><th></th></tr></thead>
+            <thead id="offeringsHead"><tr><th>Subject</th><th>Group</th><th>Semester</th><th>Lecturer</th><th>Students</th><th>Status</th><th></th></tr></thead>
             <tbody id="offeringsBody"></tbody>
           </table>
         </div>
+        <div class="table-foot" id="offeringsFoot"></div>
         <div class="preview-note">Reassign the lecturer at any time; the class keeps its marks and predictions. A lecturer can release a class <strong>only while it has no students</strong>. <strong>Only a class with no students can be deleted.</strong></div>
       </div>
     </div>
@@ -531,14 +551,25 @@
   });
 
   /* ---- subjects: create / edit / delete. Slot count follows the schema lock (no marks, no model). ---- */
+  const subjectsTable = tableControls({
+    thead: document.getElementById('subjectsHead'),
+    columns: [s => s.code, s => s.name, s => s.max.length, s => s.usage.offerings, s => s.usage.datasets, s => s.usage.models, null],
+    search: document.getElementById('subjectsSearch'),
+    searchText: s => `${s.code}\n${s.name}`,
+    filters: [{ el: document.getElementById('subjectsType'), value: s => (s.assessType === 'C' ? 'C' : 'F') }],
+    size: document.getElementById('subjectsSize'),
+    footer: document.getElementById('subjectsFoot'),
+    onChange: () => renderSubjects(),
+  });
   function renderSubjects() {
-    document.getElementById('subjectsBody').innerHTML = subjects.length ? subjects.map(s => `
+    const rows = subjectsTable.view(subjects);
+    document.getElementById('subjectsBody').innerHTML = rows.length ? rows.map(s => `
       <tr><td class="cell-name">${esc(s.code)}</td><td>${esc(s.name)}<div class="cell-muted" style="font-size:11.5px;">${s.assessType === 'C' ? 'Coursework only' : 'Final exam + coursework'}</div></td>
       <td class="cell-muted">${s.max.map((m, i) => `CM${i + 1}/${m}`).join(' · ')}${s.slotsLocked ? ' <span class="cell-muted" title="' + esc('Locked: ' + s.slotsLockReason) + '">(locked)</span>' : ''}</td>
       <td class="cell-muted">${s.usage.offerings}</td><td class="cell-muted">${s.usage.datasets}</td><td class="cell-muted">${s.usage.models}</td>
       <td><div class="row-actions"><button class="btn btn-compact" data-edit-sub="${s.subID}">Edit</button>
         ${s.deletable ? `<button class="btn btn-compact btn-warn" data-del-sub="${s.subID}">Delete</button>` : ''}</div></td></tr>`).join('')
-      : '<tr><td colspan="7" class="cell-muted">No subjects yet. Create one to start.</td></tr>';
+      : `<tr><td colspan="7" class="cell-muted">${subjects.length ? 'No subjects match your search or filters.' : 'No subjects yet. Create one to start.'}</td></tr>`;
   }
   document.getElementById('subjectsBody').addEventListener('click', e => {
     const ed = e.target.closest('button[data-edit-sub]'), del = e.target.closest('button[data-del-sub]');
@@ -555,8 +586,20 @@
   /* ---- offerings: subject x semester x one lecturer ---- */
   let offerings = [], lecturers = [];
   async function loadOfferings() { const r = await api('GET', '/admin/api/offerings'); offerings = r.offerings; lecturers = r.lecturers; renderOfferings(); }
+  const offeringsTable = tableControls({
+    thead: document.getElementById('offeringsHead'),
+    columns: [o => o.code, o => o.group, o => o.semester, o => (o.lectUserID === null ? null : o.lecturer), o => o.students,
+              o => (o.closedAt ? 'Closed' : 'Open'), null],
+    search: document.getElementById('offeringsSearch'),
+    searchText: o => `${o.code} ${o.name}\n${o.group}\n${o.semester}\n${o.lectUserID === null ? 'Open to claim' : `${o.lecturer || ''} ${o.lectNo || ''}`}`,
+    filters: [{ el: document.getElementById('offeringsStatus'), value: o => (o.closedAt ? 'Closed' : 'Open') }],
+    size: document.getElementById('offeringsSize'),
+    footer: document.getElementById('offeringsFoot'),
+    onChange: () => renderOfferings(),
+  });
   function renderOfferings() {
-    document.getElementById('offeringsBody').innerHTML = offerings.length ? offerings.map(o => `
+    const rows = offeringsTable.view(offerings);
+    document.getElementById('offeringsBody').innerHTML = rows.length ? rows.map(o => `
       <tr><td class="cell-name">${esc(o.code)} <span class="cell-muted">— ${esc(o.name)}</span></td><td>${esc(o.group)}</td><td class="cell-muted">${esc(o.semester)}</td>
       <td>${o.lectUserID === null ? '<span class="badge badge-scheduled">Open to claim</span>'
             : `${esc(o.lecturer || '—')} <span class="cell-muted">${esc(o.lectNo || '')}</span>${o.lecturerActive ? '' : ' <span class="badge badge-weak">Disabled</span>'}`}</td>
@@ -565,7 +608,7 @@
       <td><div class="row-actions"><button class="btn btn-compact" data-edit-off="${o.offerID}">Edit</button>
         ${o.closedAt ? `<button class="btn btn-compact" data-reopen-off="${o.offerID}">Reopen</button>` : (o.students ? `<button class="btn btn-compact" data-close-off="${o.offerID}">Close</button>` : '')}
         ${o.students ? '' : `<button class="btn btn-compact btn-warn" data-del-off="${o.offerID}">Delete</button>`}</div></td></tr>`).join('')
-      : '<tr><td colspan="7" class="cell-muted">No offerings yet.</td></tr>';
+      : `<tr><td colspan="7" class="cell-muted">${offerings.length ? 'No offerings match your search or filters.' : 'No offerings yet.'}</td></tr>`;
   }
   document.getElementById('offeringsBody').addEventListener('click', e => {
     const ed = e.target.closest('button[data-edit-off]'), del = e.target.closest('button[data-del-off]');
