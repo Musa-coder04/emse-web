@@ -20,9 +20,11 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
   /* a second click on the same heading reverses the order */
   function sortBy(th) {
     if (!th || !cols()[th.cellIndex]) return;
-    dir = th.cellIndex === sortCol ? -dir : 1;
-    sortCol = th.cellIndex;
+    const i = th.cellIndex;
+    dir = i === sortCol ? -dir : 1;
+    sortCol = i;
     fromStart();
+    thead.rows[0].cells[i].focus({ preventScroll: true });   // the page may have redrawn the headings
   }
   thead.addEventListener('click', e => sortBy(e.target.closest('th')));
   thead.addEventListener('keydown', e => {
@@ -93,5 +95,14 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
     page = 1; sortCol = null; dir = 1; search.value = '';
     filters.forEach(f => { f.el.value = ''; });
   }
-  return { view, reset };
+  /* go to the page holding this row; search and filters are cleared so it can't be hidden */
+  function reveal(rows, row) {
+    search.value = '';
+    filters.forEach(f => { f.el.value = ''; });
+    const list = sortCol === null ? rows : rows.slice().sort(compare);
+    const per = Number(size.value) || list.length || 1;
+    page = Math.floor(Math.max(0, list.indexOf(row)) / per) + 1;
+    onChange();
+  }
+  return { view, reset, reveal };
 }

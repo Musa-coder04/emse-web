@@ -306,7 +306,20 @@
           <button class="btn btn-primary" id="saveMarks">Save changes</button>
         </div>
       </div>
-      <div class="card"><div class="table-wrap"><table><thead id="marksHead"></thead><tbody id="marksBody"></tbody></table></div></div>
+      <div class="card">
+        <div class="table-tools">
+          <label class="inline-field">Show
+            <select class="select-input" id="marksSize"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="all">All</option></select>
+            entries</label>
+          <div class="table-filters">
+            <input class="text-input table-search" id="marksSearch" type="search" placeholder="Search name or matric no." aria-label="Search students">
+            <select class="select-input" id="marksFilter" aria-label="Filter students"><option value="">All students</option><option value="missing">Missing marks</option></select>
+          </div>
+        </div>
+        <div class="table-wrap"><table><thead id="marksHead"></thead><tbody id="marksBody"></tbody></table></div>
+        <div class="unsaved-note" id="marksUnsaved" role="status"></div>
+        <div class="table-foot" id="marksFoot"></div>
+      </div>
     </div>
 
     <!-- ============ REPORTS VIEW ============ -->
@@ -556,40 +569,94 @@
   }
 
   /* ---- Carry Marks grid: quick entry for a whole class ---- */
+  /* Typed but unsaved marks are kept here, not in the page, so they survive paging, sorting and
+     searching. userID -> { slot index: what was typed } */
+  let drafts = new Map(), draftClass = null;
+  const marksSelect = document.getElementById('marksClass');
+  const marksTable = tableControls({
+    thead: document.getElementById('marksHead'),
+    columns: () => [s => s.name, s => s.matric,
+      ...Array.from({ length: SUBJECTS[draftClass].slots }, (_, k) => s => s.cm[k])],   // saved marks, so typing never reorders
+    search: document.getElementById('marksSearch'),
+    searchText: s => `${s.name}\n${s.matric}`,
+    filters: [{ el: document.getElementById('marksFilter'), value: s => (s.status !== 'W' && s.cm.includes(null) ? 'missing' : '') }],
+    size: document.getElementById('marksSize'),
+    footer: document.getElementById('marksFoot'),
+    onChange: () => renderMarks(),
+  });
+  const draftOf = (r, k) => (drafts.get(r.userID) || {})[k];
+  const isBadMark = (raw, k) => raw !== undefined && raw.trim() !== '' && validValue('cm' + (k + 1), raw.trim(), draftClass) === null;
+  function showUnsaved() {
+    const n = drafts.size;
+    document.getElementById('marksUnsaved').textContent = n ? `${n} student${n === 1 ? ' has' : 's have'} unsaved marks.` : '';
+  }
   function renderMarks() {
-    const code = document.getElementById('marksClass').value;
-    if (!code || !SUBJECTS[code]) { document.getElementById('marksHead').innerHTML = ''; document.getElementById('marksBody').innerHTML = ''; return; }
+    const code = marksSelect.value;
+    if (!code || !SUBJECTS[code]) {
+      drafts = new Map(); draftClass = null; showUnsaved();
+      ['marksHead', 'marksBody', 'marksFoot'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+      return;
+    }
+    if (code !== draftClass) { drafts = new Map(); draftClass = code; marksTable.reset(); }
     const slots = SUBJECTS[code].slots;
     document.getElementById('marksHead').innerHTML = '<tr><th>Student</th><th>Matric No.</th>' + Array.from({ length: slots }, (_, i) => `<th>CM${i + 1}${i === 0 ? ' *' : ''} <span class="cell-muted">/${SUBJECTS[code].max[i]}</span></th>`).join('') + '</tr>';
-    document.getElementById('marksBody').innerHTML = classData[code].map((s, i) => `<tr><td class="cell-name">${esc(s.name)}</td><td class="cell-matric">${esc(s.matric)}</td>
-      ${s.cm.map((v, k) => `<td><input class="cm-input cm-grid-input" data-i="${i}" data-k="${k}" inputmode="decimal" max="${SUBJECTS[code].max[k]}" aria-label="${esc(s.name)} CM${k + 1}" value="${v == null ? '' : v}"></td>`).join('')}</tr>`).join('');
+    const rows = marksTable.view(classData[code]);
+    document.getElementById('marksBody').innerHTML = rows.length ? rows.map(s => `<tr><td class="cell-name">${esc(s.name)}</td><td class="cell-matric">${esc(s.matric)}</td>
+      ${s.cm.map((v, k) => {
+        const typed = draftOf(s, k), bad = isBadMark(typed, k);
+        return `<td${bad ? ' class="cm-invalid"' : ''}><input class="cm-input cm-grid-input" data-id="${s.userID}" data-k="${k}" inputmode="decimal" max="${SUBJECTS[code].max[k]}" aria-label="${esc(s.name)} CM${k + 1}" value="${esc(typed !== undefined ? typed : v == null ? '' : String(v))}"${bad ? ' style="border-color:var(--tier-at-risk)"' : ''}></td>`;
+      }).join('')}</tr>`).join('')
+      : `<tr><td colspan="${slots + 2}" class="cell-muted">${classData[code].length ? 'No students match your search or filters.' : 'No students enrolled yet.'}</td></tr>`;
+    showUnsaved();
   }
+  document.getElementById('marksBody').addEventListener('input', e => {
+    const inp = e.target.closest('input[data-id]');
+    if (!inp) return;
+    const k = +inp.dataset.k, row = classData[draftClass].find(r => r.userID === +inp.dataset.id), raw = inp.value;
+    const unchanged = raw.trim() === '' ? row.cm[k] === null : Number(raw) === row.cm[k];
+    const typed = drafts.get(row.userID) || {};
+    if (unchanged) delete typed[k]; else typed[k] = raw;
+    if (Object.keys(typed).length) drafts.set(row.userID, typed); else drafts.delete(row.userID);
+    const bad = isBadMark(typed[k], k);
+    inp.closest('td').classList.toggle('cm-invalid', bad);
+    inp.style.borderColor = bad ? 'var(--tier-at-risk)' : '';
+    showUnsaved();
+  });
   async function saveMarks() {
-    const code = document.getElementById('marksClass').value;
+    const code = draftClass;
     if (!code || !SUBJECTS[code]) return;
-    const rows = classData[code], draft = rows.map(r => r.cm.slice());
+    const rows = classData[code], badRows = [];
     let bad = 0;
-    document.querySelectorAll('#marksBody input').forEach(inp => {
-      const i = +inp.dataset.i, k = +inp.dataset.k, raw = inp.value.trim();
-      const v = raw === '' ? null : validValue('cm' + (k + 1), raw, code);
-      draft[i][k] = v; inp.closest('td').classList.toggle('cm-invalid', raw !== '' && v === null);
-      inp.style.borderColor = (raw !== '' && v === null) ? 'var(--tier-at-risk)' : '';
-      if (raw !== '' && v === null) bad++;
-    });
-    if (bad) return toast(`${bad} value${bad > 1 ? 's are' : ' is'} outside the slot's allowed range.`, 'bad');
+    const draft = rows.map(r => r.cm.map((saved, k) => {
+      const raw = draftOf(r, k);
+      if (raw === undefined) return saved;
+      if (isBadMark(raw, k)) { bad++; badRows.push(r); return saved; }
+      return raw.trim() === '' ? null : validValue('cm' + (k + 1), raw.trim(), code);
+    }));
+    if (bad) { marksTable.reveal(rows, badRows[0]); return toast(`${bad} value${bad > 1 ? 's are' : ' is'} outside the slot's allowed range.`, 'bad'); }
     for (let i = 0; i < draft.length; i++) for (let k = 1; k < draft[i].length; k++)
-      if (draft[i][k] !== null && draft[i][k - 1] === null) return toast(`${rows[i].name}: CM${k} must be filled before CM${k + 1}.`, 'bad');
+      if (draft[i][k] !== null && draft[i][k - 1] === null) { marksTable.reveal(rows, rows[i]); return toast(`${rows[i].name}: CM${k} must be filled before CM${k + 1}.`, 'bad'); }
     const changed = rows.map((r, i) => ({ userID: r.userID, cm: draft[i], diff: draft[i].some((v, k) => v !== r.cm[k]) })).filter(x => x.diff);
     if (!changed.length) return toast('No changes to save.');
     const btn = document.getElementById('saveMarks'); btn.disabled = true;
     try {
       const res = await api('PUT', `/lecturer/api/offerings/${SUBJECTS[code].offerID}/carry-marks`, { rows: changed.map(({ userID, cm }) => ({ userID, cm })) });
+      drafts = new Map();
       await reloadClass(code);
       toast(`Saved marks for ${res.changed} student${res.changed === 1 ? '' : 's'}.`);
     } catch (err) { toast(err.message, 'bad'); }
     finally { btn.disabled = false; }
   }
-  document.getElementById('marksClass').addEventListener('change', renderMarks);
+  /* switching class would drop unsaved marks, so ask first */
+  marksSelect.addEventListener('change', () => {
+    const next = marksSelect.value;
+    if (!drafts.size || next === draftClass) return renderMarks();
+    marksSelect.value = draftClass;
+    openModal({ title: 'Discard unsaved marks?',
+      body: `<p>${drafts.size} student${drafts.size === 1 ? ' has' : 's have'} marks you haven't saved in ${esc(draftClass)}. Switching class discards them.</p>`,
+      buttons: [{ id: 'dmStay', label: 'Stay here', onClick: closeModal },
+                { id: 'dmGo', label: 'Discard and switch', cls: 'btn-warn', onClick: () => { closeModal(); drafts = new Map(); marksSelect.value = next; renderMarks(); } }] });
+  });
   document.getElementById('saveMarks').addEventListener('click', saveMarks);
 
   /* ---- Run prediction: on-demand re-run of the subject's active XGBoost model for the whole class.
