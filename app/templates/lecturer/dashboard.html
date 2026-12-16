@@ -281,13 +281,14 @@
                 <label for="uploadClass">Target Class</label>
                 <select class="select-input" id="uploadClass" style="width:100%;"></select>
               </div>
+              <div id="csvExamples"></div>
               <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose a CSV file">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
                 <div class="dropzone-text" id="dropText">Drag &amp; drop CSV file here</div>
                 <div class="dropzone-sub">or <span style="color:var(--accent-blue);font-weight:600;">browse files</span></div>
               </div>
               <input type="file" id="csvInput" accept=".csv,text/csv" hidden>
-              <div class="dropzone-meta">To add students, upload only the studNo column first (Matric No also works). To enter marks for students already in the class: studNo plus cm1–cm5 (up to the class's slots, each within its maximum), absences, studyTime (1–4), pastFailures, engagement (0/1), finalMark (0–20) · A blank cell leaves the value unchanged · Max 5 MB</div>
+              <div class="dropzone-meta"><strong>*</strong> required. Matric No also works for studNo. Add students with the class list first, then upload marks. Each carry mark must be within its maximum; studyTime 1–4, engagement 0 or 1, finalMark 0–20 · A blank cell leaves the value unchanged · Max 5 MB</div>
               <div class="data-notice" role="note"><strong>Student records are personal data.</strong> Upload only records of students in a class you teach, keep the file private, and delete your local copy once it is uploaded. Prototype note: student consent is not recorded yet.</div>
               <div id="uploadPreview"></div>
             </div>
@@ -440,6 +441,7 @@
       + (past.length ? `<div class="section-title-sub" style="grid-column:1/-1; margin-top:6px;">Past classes (closed, read-only)</div>` + past.map(card).join('') : '');
     const opts = open.map(k => `<option value="${esc(k)}">${esc(k)} — ${esc(SUBJECTS[k].name)}</option>`).join('');
     ['uploadClass', 'marksClass'].forEach(id => { const el = document.getElementById(id), cur = el.value; el.innerHTML = opts; if (cur && SUBJECTS[cur]) el.value = cur; });
+    renderCsvExamples();   // follows the selected class
   }
   document.getElementById('classPicker').addEventListener('click', e => { const c = e.target.closest('.class-pick-card'); if (c) selectClass(c, c.dataset.code); });
   document.getElementById('classPicker').addEventListener('keydown', e => { const c = e.target.closest('.class-pick-card'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectClass(c, c.dataset.code); } });
@@ -743,6 +745,18 @@
       body: `<p>Their rows will be skipped. To add them, upload a file with only the studNo column, then upload the marks again.</p>${nameList(pending.notInClass)}`,
       buttons: [{ id: 'niOk', label: 'OK', cls: 'btn-primary', onClick: closeModal }] });
   }
+  /* the two kinds of file, with the selected class's carry-mark slots and maximums */
+  function renderCsvExamples() {
+    const sub = SUBJECTS[document.getElementById('uploadClass').value];
+    const box = document.getElementById('csvExamples');
+    if (!sub) { box.innerHTML = ''; return; }
+    const caps = Array.from({ length: sub.slots }, (_, i) => Number(sub.max[i]) || 20);
+    box.innerHTML = csvExample({ title: '1. Class list (adds students)', file: 'class-list-template.csv',
+        cols: ['studNo'], required: ['studNo'], rows: [['2024000001'], ['2024000002']] })
+      + csvExample({ title: '2. Marks (students already in the class)', file: `${sub.code}-marks-template.csv`,
+        cols: ['studNo', ...caps.map((_, i) => `cm${i + 1}`), 'absences', 'studyTime', 'pastFailures', 'engagement', 'finalMark'], required: ['studNo'],
+        rows: [['2024000001', ...caps.map(m => Math.round(m * 0.7)), 2, 3, 0, 1, ''], ['2024000002', ...caps.map(m => Math.round(m * 0.45)), 6, 2, 1, 0, '']] });
+  }
   function resetUpload() {
     pending = null; document.getElementById('csvInput').value = '';
     document.getElementById('dropText').textContent = 'Drag & drop CSV file here'; renderPreview();
@@ -803,7 +817,7 @@
     dz.addEventListener('click', () => input.click());
     dz.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
     input.addEventListener('change', () => handleFile(input.files[0]));
-    document.getElementById('uploadClass').addEventListener('change', resetUpload);
+    document.getElementById('uploadClass').addEventListener('change', () => { resetUpload(); renderCsvExamples(); });
   }
 
   /* ---- class picker counts and PDF report (browser print dialog -> "Save as PDF") ---- */

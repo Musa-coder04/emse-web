@@ -516,8 +516,11 @@
     let body = null;
     const el = openModal({
       title: 'Import accounts (CSV)',
-      body: `<div class="field"><label>CSV file</label><input type="file" id="impFile" class="file-input" accept=".csv,text/csv"></div>
-             <div class="preview-note">Columns: email, fullName, role (S or L), studNo (students) or lectNo (lecturers). Rows whose email, studNo or lectNo <strong>already exist are rejected</strong>. New users <strong>must change their password at first login</strong>.</div>
+      body: `${csvExample({ title: 'Your file should look like this', file: 'accounts-template.csv',
+                 cols: ['email', 'fullName', 'role', 'studNo', 'lectNo'], required: ['email', 'fullName', 'role'],
+                 rows: [['student@example.com', 'Example Student', 'S', '2024000001', ''], ['lecturer@example.com', 'Example Lecturer', 'L', '', 'L1001']] })}
+             <div class="field"><label>CSV file</label><input type="file" id="impFile" class="file-input" accept=".csv,text/csv"></div>
+             <div class="preview-note"><strong>*</strong> required. role is S (student, fill in studNo) or L (lecturer, fill in lectNo). Rows whose email, studNo or lectNo <strong>already exist are rejected</strong>. New users <strong>must change their password at first login</strong>.</div>
              <div class="data-notice" role="note"><strong>Only import people who have agreed to have an EMSE account</strong> and know what it holds (name, email, student or staff number, marks). Prototype note: consent is not recorded in the system yet.</div>
              <div id="impPreview"></div>`,
       buttons: [{ id: 'impCancel', label: 'Cancel', onClick: closeModal },
@@ -788,8 +791,9 @@
       body: `<div class="field"><label>Subject</label><select class="select-input" id="dsSub" style="width:100%;">${subjectOptions()}</select></div>
              <div class="field"><label>Each carry mark in this file is out of</label><div id="dsMax" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
                <label class="inline-field check-line" style="margin-top:10px;"><input type="checkbox" id="dsSaveMax">Also save these as this subject's carry-mark slot maximums (slots that already have marks keep theirs)</label></div>
+             <div id="dsExample"></div>
              <div class="field"><label>CSV file</label><input type="file" id="dsFile" class="file-input" accept=".csv,text/csv"></div>
-             <div class="preview-note">Columns: <strong>cm1 and finalMark required</strong>; cm2–cm5, absences, studyTime, pastFailures, engagement optional. Carry marks are checked against the maximums above and stored rescaled to 0–20; <strong>finalMark must be 0–20. No names or student numbers.</strong></div>
+             <div class="preview-note"><strong>*</strong> required, the other columns are optional. studyTime is 1–4, engagement 0 or 1. Carry marks are checked against the maximums above and stored rescaled to 0–20; <strong>finalMark must be 0–20. No names or student numbers.</strong></div>
              <div class="data-notice" role="note"><strong>Training data must be de-identified</strong> and used only to train EMSE's models. Check the file has no names, numbers or emails before uploading.</div>
              <div id="dsPreview"></div>`,
       buttons: [{ id: 'dsCancel', label: 'Cancel', onClick: closeModal },
@@ -804,8 +808,18 @@
         const r = await api('GET', `/admin/api/subjects/${sub()}/slots`);
         box.innerHTML = r.slots.map(x => `<label class="inline-field">CM${x.slot} <input class="cm-input" data-slot="${x.slot}" inputmode="decimal" min="1" value="${x.max}" aria-label="CM${x.slot} out of"></label>`).join('');
       } catch (err) { box.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; }
+      drawExample();
     }
-    el.querySelector('#dsMax').addEventListener('change', refresh);
+    // Follows the subject's carry-mark slots and the maximums typed above, so the example is always valid.
+    function drawExample() {
+      const caps = maxes();
+      if (!caps.length) return;
+      const cms = caps.map((_, i) => `cm${i + 1}`);
+      el.querySelector('#dsExample').innerHTML = csvExample({ title: 'Your file should look like this', file: 'dataset-template.csv',
+        cols: [...cms, 'absences', 'studyTime', 'pastFailures', 'engagement', 'finalMark'], required: ['cm1', 'finalMark'],
+        rows: [[...caps.map(m => Math.round((Number(m) || 20) * 0.7)), 2, 3, 0, 1, 14], [...caps.map(m => Math.round((Number(m) || 20) * 0.45)), 6, 2, 1, 0, 9]] });
+    }
+    el.querySelector('#dsMax').addEventListener('change', () => { drawExample(); refresh(); });
     const show = r => {
       btn.disabled = !!r.error || !r.good;
       prev.innerHTML = r.error ? `<div class="preview-error">${esc(r.error)}</div>`

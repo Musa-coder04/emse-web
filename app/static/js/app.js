@@ -138,6 +138,26 @@ function readFileText(file, maxBytes) {
   });
 }
 
+/* "What should my CSV look like?": an on-screen example table, plus a template download that holds
+   only the headings, so the made-up example rows can never be uploaded by accident. */
+function csvExample({ title, file, cols, required, rows }) {
+  return `<div class="csv-example">
+    <div class="csv-example-head"><span>${esc(title)}</span>
+      <button type="button" class="link-btn" data-template="${esc(cols.join(','))}" data-file="${esc(file)}">Download template</button></div>
+    <div class="table-wrap"><table>
+      <thead><tr>${cols.map(c => `<th>${esc(c)}${required.includes(c) ? '<span class="req" title="required">*</span>' : ''}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r => `<tr>${r.map(v => `<td>${esc(String(v))}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table></div></div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-template]'); if (!b) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([b.dataset.template + '\r\n'], { type: 'text/csv' }));
+  a.download = b.dataset.file;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
 function statPills(items) {
   return '<div class="preview-stats">' + items.map(i =>
     `<div class="stat-pill tone-${i.tone || 'neutral'}"><b>${i.value}</b><span>${esc(i.label)}</span></div>`).join('') + '</div>';
