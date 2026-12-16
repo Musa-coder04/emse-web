@@ -43,13 +43,16 @@ def users(user):
     offerings = dict(db.session.query(SubjectOffering.lectUserID, func.count())
                      .filter(SubjectOffering.offerClosedAt.is_(None))
                      .group_by(SubjectOffering.lectUserID).all())
+    enrolled = {uid for (uid,) in db.session.query(Enrollment.userID).distinct()}
+    taught = {uid for (uid,) in db.session.query(SubjectOffering.lectUserID).distinct()}
     out = []
     for u in User.query.order_by(User.userRole, User.userFullName).all():
         no = u.student.studNo if u.userRole == "S" and u.student else \
             u.lecturer.lectNo if u.userRole == "L" and u.lecturer else ""
         out.append({"id": u.userID, "name": u.userFullName, "email": u.userEmail, "role": u.userRole,
                     "no": no, "active": int(u.userIsActive), "must": int(u.userMustChangePassword),
-                    "offerings": offerings.get(u.userID, 0)})
+                    "offerings": offerings.get(u.userID, 0),
+                    "hasRecords": u.userID in (enrolled if u.userRole == "S" else taught)})
     return jsonify(me=user.userID, users=out)
 
 
@@ -67,6 +70,47 @@ def set_active(user, user_id):
     u.userIsActive = value
     db.session.commit()
     return jsonify(ok=True)
+
+
+@bp.post("/api/users/<int:user_id>/role")
+@role_required("A")
+def change_role(user, user_id):
+    """Fix an account created with the wrong role. Body: {"role": "S"|"L", "no": "..."}.
+    Only between student and lecturer, and only while the account has no class
+    records, so no marks, predictions or classes change hands."""
+    u = db.session.get(User, user_id) or abort(404)
+    data = request.get_json(force=True) or {}
+    role, no = str(data.get("role") or ""), str(data.get("no") or "").strip()
+    if u.userRole not in ("S", "L") or role not in ("S", "L") or role == u.userRole:
+        return jsonify(error="A role can only be changed between Student and Lecturer."), 400
+    if u.userRole == "S" and Enrollment.query.filter_by(userID=u.userID).count():
+        return jsonify(error=f"{u.userFullName} is in a class. The lecturer has to remove them first."), 409
+    if u.userRole == "L" and SubjectOffering.query.filter_by(lectUserID=u.userID).count():
+        return jsonify(error=f"{u.userFullName} has classes. Reassign them first."), 409
+    if not no or len(no) > 20:
+        return jsonify(error="Enter an ID number of up to 20 characters."), 400
+    # Their own current number is fine: it is often the right one, typed into the wrong column.
+    if (Student.query.filter(Student.studNo == no, Student.userID != u.userID).count()
+            or Lecturer.query.filter(Lecturer.lectNo == no, Lecturer.userID != u.userID).count()):
+        return jsonify(error=f"ID number {no} is already used by another account."), 409
+
+    old_profile = u.student if u.userRole == "S" else u.lecturer
+    old = {"userRole": u.userRole,
+           "no": (old_profile.studNo if u.userRole == "S" else old_profile.lectNo) if old_profile else None}
+    # student/lecturer have a foreign key on (userID, userRole): remove the old row
+    # before the role changes, add the new one after.
+    if old_profile is not None:
+        db.session.delete(old_profile)
+        db.session.flush()
+    u.userRole = role
+    db.session.flush()
+    db.session.add(Student(userID=u.userID, studNo=no) if role == "S" else Lecturer(userID=u.userID, lectNo=no))
+    temp_reset = bool(u.userMustChangePassword)
+    if temp_reset:   # still on the temporary password, which is built from the ID and role
+        u.userPasswordHash = generate_password_hash(default_password(no, role))
+    audit(user.userID, "CHANGE_ROLE", "user", u.userID, {"old": old, "new": {"userRole": role, "no": no}})
+    db.session.commit()
+    return jsonify(ok=True, tempPasswordReset=temp_reset)
 
 
 USER_KEYS = {"email": "email", "fullname": "name", "role": "role", "studno": "studNo", "lectno": "lectNo"}

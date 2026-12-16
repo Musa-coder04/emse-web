@@ -411,6 +411,7 @@ tbody tr:hover { background: var(--row-hover); }
 }
 .edit-input:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-blue-glow); }
 .row-actions { display: flex; gap: 6px; }
+@media (min-width: 641px) { #usersBody .row-actions { flex-wrap: wrap; } }
 
 /* ---------- SECTION HEADER ---------- */
 .section-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 18px; margin: 34px 0 14px; }
@@ -1082,6 +1083,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 /* Checkbox + text on one line (.field label would otherwise make it a block). */
 .field label.check-line { display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 0; }
 .btn-compact { padding: 5px 10px; font-size: 12px; }
+.btn-compact:disabled, .btn-compact:disabled:hover { opacity: 0.4; cursor: not-allowed; border-color: var(--border-strong); color: var(--text-secondary); }
 .btn-warn { border-color: var(--tier-at-risk); color: var(--tier-at-risk); }
 .btn-warn:hover:not(:disabled) { background: var(--tier-at-risk-bg); border-color: var(--tier-at-risk); }
 .btn-warn:disabled, .btn-warn:disabled:hover { border-color: var(--tier-at-risk); color: var(--tier-at-risk); opacity: 0.45; cursor: not-allowed; }

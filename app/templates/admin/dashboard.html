@@ -456,11 +456,40 @@
     document.getElementById('usersBody').innerHTML = usersTable.view(users).map(u => {
       const [label, cls] = statusOf(u);
       const act = u.id === ME ? '<span class="cell-muted">You</span>'
-        : `<button class="btn btn-compact ${u.active ? 'btn-warn' : ''}" data-id="${u.id}">${u.active ? 'Disable' : 'Reactivate'}</button>`;
+        : `<div class="row-actions">${roleButton(u)}<button class="btn btn-compact ${u.active ? 'btn-warn' : ''}" data-id="${u.id}">${u.active ? 'Disable' : 'Reactivate'}</button></div>`;
       return `<tr><td class="cell-name">${esc(u.name)}</td><td class="cell-muted">${esc(u.email)}</td>
         <td><span class="badge ${ROLE_BADGE[u.role]}">${ROLE_LABEL[u.role]}</span></td>
         <td><span class="badge ${cls}">${label}</span></td><td class="cell-muted">${esc(u.no || '—')}</td><td>${act}</td></tr>`;
     }).join('') || '<tr><td colspan="6" class="cell-muted">No users match your search or filters.</td></tr>';
+  }
+
+  /* ---- fix a wrongly assigned role: student <-> lecturer, only while the account has no class records ---- */
+  function roleButton(u) {
+    if (u.role === 'A') return '';
+    const why = !u.hasRecords ? `Change to ${ROLE_LABEL[u.role === 'S' ? 'L' : 'S']}`
+      : u.role === 'S' ? "Can't change: this student is in a class" : "Can't change: this lecturer has classes";
+    return `<button class="btn btn-compact" title="${why}" ${u.hasRecords ? 'disabled' : `onclick="openRoleChange(${u.id})"`}>Change role</button>`;
+  }
+  function openRoleChange(id) {
+    const u = users.find(x => x.id === id), role = u.role === 'S' ? 'L' : 'S';
+    const noLabel = role === 'S' ? 'Student no.' : 'Lecturer no.';
+    const el = openModal({
+      title: 'Change role',
+      body: `<p>Change ${esc(u.name)} (${esc(u.email)}) from <strong>${ROLE_LABEL[u.role]}</strong> to <strong>${ROLE_LABEL[role]}</strong>?</p>
+             <div class="field"><label for="crNo">${noLabel}</label><input class="text-input" id="crNo" maxlength="20" value="${esc(u.no)}"></div>
+             ${u.must ? '<p class="cell-muted">Their temporary password will be reset to match the new role and number.</p>' : ''}
+             <div id="crMsg"></div>`,
+      buttons: [{ id: 'crCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'crSave', label: 'Change role', cls: 'btn-primary', onClick: async () => {
+                  const btn = el.querySelector('#crSave'); btn.disabled = true;
+                  let res;
+                  try { res = await api('POST', `/admin/api/users/${u.id}/role`, { role, no: el.querySelector('#crNo').value.trim() }); }
+                  catch (err) { el.querySelector('#crMsg').innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; btn.disabled = false; return; }
+                  closeModal();
+                  await Promise.all([loadUsers(), loadOverview(), loadOfferings()]);
+                  toast(`${u.name} is now a ${ROLE_LABEL[role].toLowerCase()}.${res.tempPasswordReset ? ' Temporary password reset.' : ''}`);
+                } }],
+    });
   }
 
   async function setActive(u, value) {
