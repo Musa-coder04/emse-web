@@ -170,9 +170,9 @@
               <table>
                 <thead><tr><th>Role</th><th>Description</th><th>Users</th><th></th></tr></thead>
                 <tbody>
-                  <tr><td class="cell-name">Administrator</td><td style="color:var(--text-secondary);">Full system access</td><td class="cell-muted" id="rcA">—</td><td><button class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button></td></tr>
-                  <tr><td class="cell-name">Lecturer</td><td style="color:var(--text-secondary);">Manage classes and students</td><td class="cell-muted" id="rcL">—</td><td><button class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button></td></tr>
-                  <tr><td class="cell-name">Student</td><td style="color:var(--text-secondary);">View own results</td><td class="cell-muted" id="rcS">—</td><td><button class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg></button></td></tr>
+                  <tr><td class="cell-name">Administrator</td><td style="color:var(--text-secondary);">Full system access</td><td class="cell-muted" id="rcA">—</td><td><button class="icon-btn" title="View Administrator users" aria-label="View Administrator users" onclick="showUsersWithRole('A')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></td></tr>
+                  <tr><td class="cell-name">Lecturer</td><td style="color:var(--text-secondary);">Manage classes and students</td><td class="cell-muted" id="rcL">—</td><td><button class="icon-btn" title="View Lecturer users" aria-label="View Lecturer users" onclick="showUsersWithRole('L')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></td></tr>
+                  <tr><td class="cell-name">Student</td><td style="color:var(--text-secondary);">View own results</td><td class="cell-muted" id="rcS">—</td><td><button class="icon-btn" title="View Student users" aria-label="View Student users" onclick="showUsersWithRole('S')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></td></tr>
                 </tbody>
               </table>
             </div>
@@ -445,6 +445,13 @@
     footer: document.getElementById('usersFoot'),
     onChange: () => renderUsers(),
   });
+  /* the arrows in the Role Assignment table: open Users & Roles showing only that role */
+  function showUsersWithRole(role) {
+    switchView('users', document.querySelector('.nav-item[onclick*="\'users\'"]'));
+    usersTable.reset();
+    document.getElementById('usersRole').value = role;
+    renderUsers();
+  }
   function renderUsers() {
     document.getElementById('usersBody').innerHTML = usersTable.view(users).map(u => {
       const [label, cls] = statusOf(u);
