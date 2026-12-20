@@ -144,6 +144,18 @@ Back up by hand (before anything risky):
 Do NOT run database\rebuild.ps1 once real data is in: it deletes the
 whole database and all trained models.
 
+Database built before Auto-tune existed (once only; skip if done):
+    back up first (above), stop the prototype, then run
+    cmd /c "C:\Users\Musa\mysql-portable\mysql-8.4.11-winx64\bin\mysql.exe -u root -h 127.0.0.1 emse < database\migrations\2026-12-20-auto-tune.sql"
+    and start it again. It adds Auto-tune's tables; existing data stays.
+
+Auto-tune runs in its own background process, one at a time:
+    Its log:             Get-Content logs\tune-<number>.log -Tail 30
+    (the newest file in the logs folder is the latest run)
+    Stopping or restarting the prototype does NOT stop a running Auto-tune;
+    it finishes by itself and its result waits on the Model Configuration
+    page. How long it takes is set in System Settings > Advanced Options.
+
 
 ---------------------------------------------------------------------------
 PART 5 - IF SOMETHING IS WRONG
@@ -162,6 +174,15 @@ Opens on the laptop but not on the phone
     - Right address? Run ipconfig again.
     - VPN on the laptop? Turn it off.
     - Campus or guest Wi-Fi? Use a phone hotspot (Part 3, step 4).
+
+Auto-tune seems stuck, or says it is already running
+    - It stops itself once it runs past twice its estimated time.
+    - To stop it now:
+        Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
+          Where-Object CommandLine -like '*ml.tune_job*' |
+          ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+      then stop and start the prototype (Part 4). The page then shows
+      "Auto-tune was interrupted" and Auto-tune can be started again.
 
 To remove the whole setup (Administrator PowerShell):
     powershell -ExecutionPolicy Bypass -File deploy\uninstall-hosting.ps1
