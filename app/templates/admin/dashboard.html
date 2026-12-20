@@ -393,6 +393,17 @@
           </div>
           <div class="preview-actions"><button class="btn btn-primary" id="saveSettings">Save settings</button></div>
         </div>
+        <div class="real-content card" style="margin-top:18px;">
+          <button type="button" class="tune-toggle" id="advToggle" aria-expanded="false" aria-controls="advBody">▸ Advanced Options</button>
+          <div id="advBody" hidden>
+            <div class="setting-row">
+              <div><div class="setting-label"><label for="tuneLevel">Auto-tune search</label></div>
+                <div class="setting-desc" id="tuneLevelHint">How many setting combinations Auto-tune tries for each model. Saved for everyone as soon as you change it.</div></div>
+              <select class="select-input" id="tuneLevel" aria-describedby="tuneLevelHint">
+                <option value="quick">Quick</option><option value="standard">Standard</option><option value="thorough">Thorough</option></select>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -963,6 +974,33 @@
                   try { const r = await api('POST', `/admin/api/subjects/${s.subID}/train`); closeModal(); toast(`${s.code} model version ${r.version} trained and active.`); renderModel(); }
                   catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
   });
+
+  /* ---- Advanced Options: Auto-tune search level, saved on the server (the tuning process reads it) ---- */
+  (function () {
+    const toggle = document.getElementById('advToggle'), body = document.getElementById('advBody');
+    const sel = document.getElementById('tuneLevel'), hint = document.getElementById('tuneLevelHint');
+    const NAMES = { quick: 'Quick', standard: 'Standard', thorough: 'Thorough' };
+    let info = null;
+    const showHint = () => {
+      if (!info) return;
+      const n = info.levels[sel.value], min = Math.ceil(info.estimateSec[sel.value] / 60);
+      hint.textContent = `Tries ${n} combinations per model · about ${min} min per subject`;
+    };
+    async function load() {
+      try { info = await api('GET', '/admin/api/settings/auto-tune-level'); sel.value = info.level; showHint(); }
+      catch (err) { toast(err.message, 'bad'); }
+    }
+    toggle.addEventListener('click', () => {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', open); toggle.textContent = (open ? '▾' : '▸') + ' Advanced Options';
+      body.hidden = !open; if (open) load();
+    });
+    sel.addEventListener('change', async () => {
+      try { info = await api('PUT', '/admin/api/settings/auto-tune-level', { level: sel.value }); showHint();
+            toast(`Auto-tune search set to ${NAMES[sel.value]}.`); }
+      catch (err) { toast(err.message, 'bad'); load(); }
+    });
+  })();
 
   /* ---- system settings: configuration only, kept in the browser for now (no backing entity) ---- */
   const CFG_KEY = 'emse-config';
