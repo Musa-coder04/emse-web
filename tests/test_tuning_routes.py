@@ -137,3 +137,75 @@ def test_train_manual_datasets_changed_is_409(app, admin_client, monkeypatch):
     monkeypatch.setattr(tuning, "run_manual", boom)
     r = admin_client.post(f"/admin/api/subjects/{sub_id}/train-manual", json={"settings": {}})
     assert r.status_code == 409 and r.get_json()["error"] == "Results discarded: the datasets changed."
+
+
+# ---- dataset lock: only models that were put into use freeze a dataset -------------
+from pathlib import Path  # noqa: E402
+
+from app.db_models import MlModel  # noqa: E402
+from tests.conftest import frame_to_csv, make_frame  # noqa: E402
+
+
+def _ds_id(sub_id):
+    return Dataset.query.filter_by(subID=sub_id).order_by(Dataset.dsID.desc()).first().dsID
+
+
+def _try_manual(admin_client, sub_id):
+    r = admin_client.post(f"/admin/api/subjects/{sub_id}/train-manual", json={"settings": DEFAULT_SETTINGS})
+    assert r.status_code == 200, r.json
+    return r.json["pending"]["jobID"]
+
+
+def test_trial_model_does_not_freeze_dataset(app, admin_client):
+    sub_id = make_subject(admin_client)
+    job_id = _try_manual(admin_client, sub_id)
+    ds_id = _ds_id(sub_id)
+    trial = MlModel.query.filter_by(subID=sub_id).all()
+    folder = Path(app.config["ARTIFACT_ROOT"]) / Path(trial[0].modelArtifactPath).parent
+    listed = {d["id"]: d for d in admin_client.get("/admin/api/datasets").json}
+    assert listed[ds_id]["usedByModel"] is False
+    assert listed[ds_id]["trialModels"] is True
+    r = admin_client.delete(f"/admin/api/datasets/{ds_id}")
+    assert r.status_code == 200, r.json
+    assert MlModel.query.filter_by(subID=sub_id).count() == 0      # trial models go with the data
+    job = db.session.get(TuningJob, job_id)
+    assert job.jobState == "discarded" and job.xgbModelID is None and job.rfModelID is None
+    assert folder.is_dir() and not any(folder.glob("*.json"))      # files gone, version number kept
+    assert AuditLog.query.filter_by(logAction="DELETE_DATASET").count() == 1
+
+
+def test_trial_version_number_is_not_reused(app, admin_client):
+    sub_id = make_subject(admin_client)
+    _try_manual(admin_client, sub_id)
+    admin_client.delete(f"/admin/api/datasets/{_ds_id(sub_id)}")
+    r = admin_client.post("/admin/api/datasets", json={"subID": sub_id, "fileName": "again.csv",
+                                                       "text": frame_to_csv(make_frame(seed=7)), "commit": True})
+    assert r.status_code == 200, r.json
+    _try_manual(admin_client, sub_id)
+    assert [m.modelVersion for m in MlModel.query.filter_by(subID=sub_id)] == [2, 2]
+
+
+def test_applied_model_freezes_dataset(app, admin_client):
+    sub_id = make_subject(admin_client)
+    job_id = _try_manual(admin_client, sub_id)
+    assert admin_client.post(f"/admin/api/subjects/{sub_id}/apply", json={"jobID": job_id}).status_code == 200
+    assert admin_client.delete(f"/admin/api/datasets/{_ds_id(sub_id)}").status_code == 409
+
+
+def test_retrained_model_freezes_dataset(app, admin_client):
+    sub_id = make_subject(admin_client)
+    assert admin_client.post(f"/admin/api/subjects/{sub_id}/train").status_code == 200
+    assert admin_client.delete(f"/admin/api/datasets/{_ds_id(sub_id)}").status_code == 409
+
+
+def test_new_dataset_with_only_a_trial_is_deletable_while_old_stays_frozen(app, admin_client):
+    sub_id = make_subject(admin_client)
+    old = _ds_id(sub_id)
+    assert admin_client.post(f"/admin/api/subjects/{sub_id}/train").status_code == 200   # in use: old locked
+    r = admin_client.post("/admin/api/datasets", json={"subID": sub_id, "fileName": "new.csv",
+                                                       "text": frame_to_csv(make_frame(seed=3)), "commit": True})
+    new = r.json["dsID"]
+    _try_manual(admin_client, sub_id)                                                   # trial on old + new
+    assert admin_client.delete(f"/admin/api/datasets/{new}").status_code == 200
+    assert admin_client.delete(f"/admin/api/datasets/{old}").status_code == 409
+    assert MlModel.query.filter_by(subID=sub_id, modelIsActive=True).count() >= 1       # active model untouched

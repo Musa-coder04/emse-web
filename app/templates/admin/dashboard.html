@@ -565,10 +565,10 @@
   }
 
   /* ---- datasets: admin-only CSV upload (de-identified) and manual harvest ---- */
-  // Used by a model -> Retire (it can no longer be deleted); retired -> Restore; unused -> Delete.
+  // Used by a model that was put into use -> Retire (no longer deletable); retired -> Restore; otherwise -> Delete.
   function datasetAction(d) {
     if (d.retired) return `<button class="btn btn-compact" data-retire-ds="${d.id}" data-retire="0" title="Include this dataset in training again">Restore</button>`;
-    if (d.usedByModel) return `<button class="btn btn-compact btn-warn" data-retire-ds="${d.id}" data-retire="1" title="A model was trained on this dataset, so it is kept as that model's evidence. Retire it to leave it out of later training.">Retire</button>`;
+    if (d.usedByModel) return `<button class="btn btn-compact btn-warn" data-retire-ds="${d.id}" data-retire="1" title="A model trained on this dataset has been put into use, so it is kept as that model's evidence. Retire it to leave it out of later training.">Retire</button>`;
     return `<button class="btn btn-compact btn-warn" data-del-ds="${d.id}">Delete</button>`;
   }
   const HARVEST_NAME = 'Harvest of completed enrollments';
@@ -618,7 +618,8 @@
     openModal({
       title: 'Delete dataset',
       body: `<p>Permanently delete ${esc(label)} (${esc(d.sub)}, ${d.rows} records)? This cannot be undone.</p>`
-        + (d.source === 'H' ? '<p class="cell-muted">Its enrollments become available to harvest again.</p>' : ''),
+        + (d.source === 'H' ? '<p class="cell-muted">Its enrollments become available to harvest again.</p>' : '')
+        + (d.trialModels ? '<p class="cell-muted">Unapplied models trained on it (from Auto-tune or Train with these values) are deleted too.</p>' : ''),
       buttons: [{ id: 'ddCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'ddOk', label: 'Delete', cls: 'btn-warn', onClick: async () => {
                   document.getElementById('ddOk').disabled = true;

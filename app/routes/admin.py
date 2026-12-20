@@ -1,4 +1,5 @@
 import hashlib
+from pathlib import Path
 import re
 from decimal import Decimal, InvalidOperation
 
@@ -7,7 +8,7 @@ from sqlalchemy import func
 from werkzeug.security import generate_password_hash
 
 from ..db_models import (CarryMark, Dataset, DatasetRecord, Enrollment, Lecturer, MlModel, Student,
-                         Subject, SubjectOffering, SubjectSlot, User, db)
+                         Subject, SubjectOffering, SubjectSlot, TuningJob, User, db)
 from ..records import (DEFAULT_SLOT_MAX, RecordError, norm_key, parse_csv_text, parse_value, slot_max_map,
                        to_scale_20)
 from ..services import audit, harvest, models_overview
@@ -486,14 +487,29 @@ def delete_offering(user, offer_id):
 
 
 # ---------------------------------------------------------------- datasets
+def _trial_model_ids() -> set[int]:
+    """Models from Auto-tune or "Train with these values" that were never applied.
+    They have never served a prediction, so they do not freeze their datasets."""
+    ids = set()
+    for j in TuningJob.query.filter(TuningJob.jobState != "applied"):
+        ids.update(i for i in (j.xgbModelID, j.rfModelID) if i)
+    return ids
+
+
+def _trained_on(m: MlModel) -> set[int]:
+    """ml_model.dsID records one dataset (the newest), but training uses all of a
+    subject's datasets, so the full list comes from meta.json (dataset_ids)."""
+    return {m.dsID, *(_meta_for(m).get("dataset_ids") or [])}
+
+
 def _datasets_used_by_models() -> set[int]:
-    """Every dataset any model was trained on. ml_model.dsID records one dataset
-    (the newest), but training uses all of a subject's datasets, so the full list
-    comes from each model's meta.json (dataset_ids), with dsID as a fallback."""
-    used = set()
+    """Every dataset a model that was put into use (made active by Retrain or
+    Apply, now or earlier) was trained on. Such datasets are frozen as evidence."""
+    trial, used = _trial_model_ids(), set()
     for m in MlModel.query.all():
-        used.add(m.dsID)
-        used.update(_meta_for(m).get("dataset_ids") or [])
+        if m.modelID in trial and not m.modelIsActive:
+            continue
+        used |= _trained_on(m)
     return used
 
 
@@ -501,10 +517,13 @@ def _datasets_used_by_models() -> set[int]:
 @role_required("A")
 def datasets(user):
     used = _datasets_used_by_models()
+    trial_ids = _trial_model_ids()
+    on_trials = set().union(*(_trained_on(m) for m in MlModel.query.filter(MlModel.modelID.in_(trial_ids))))
     return jsonify([{"id": d.dsID, "subID": d.subID, "sub": db.session.get(Subject, d.subID).subCode,
                      "source": d.dsSource, "file": d.dsFileName, "rows": d.dsRowCount,
                      "at": d.dsCreatedAt.isoformat() if d.dsCreatedAt else None,
-                     "usedByModel": d.dsID in used, "retired": d.dsIsRetired}
+                     "usedByModel": d.dsID in used, "trialModels": d.dsID in on_trials,
+                     "retired": d.dsIsRetired}
                     for d in Dataset.query.order_by(Dataset.dsID.desc()).all()])
 
 
@@ -529,20 +548,40 @@ def retire_dataset(user, ds_id):
 @bp.delete("/api/datasets/<int:ds_id>")
 @role_required("A")
 def delete_dataset(user, ds_id):
-    """A dataset can be deleted until a model is trained on it (then it is frozen
-    and ml_model.dsID points at it). Deleting a harvest frees its enrollments
-    for a later harvest (harvestedDsID back to NULL)."""
+    """A dataset can be deleted until a model trained on it is put into use (Retrain
+    or Apply); then it is frozen. Unapplied trial models trained on it are deleted
+    with it (rows and files; the empty version folder stays so the number is not
+    reused). Deleting a harvest frees its enrollments for a later harvest."""
     d = db.session.get(Dataset, ds_id) or abort(404)
     if ds_id in _datasets_used_by_models():
         return jsonify(error="A model was trained on this dataset, so it is frozen and kept as the model's evidence."), 409
+    trials = [m for m in MlModel.query.filter(MlModel.modelID.in_(_trial_model_ids())).all()
+              if ds_id in _trained_on(m)]
+    trial_ids = [m.modelID for m in trials]
+    folders = {Path(current_app.config["ARTIFACT_ROOT"]) / Path(m.modelArtifactPath).parent for m in trials}
+    if trial_ids:
+        TuningJob.query.filter(TuningJob.xgbModelID.in_(trial_ids)).update(
+            {"xgbModelID": None}, synchronize_session=False)
+        TuningJob.query.filter(TuningJob.rfModelID.in_(trial_ids)).update(
+            {"rfModelID": None}, synchronize_session=False)
+        MlModel.query.filter(MlModel.modelID.in_(trial_ids)).delete(synchronize_session=False)
+        db.session.flush()  # before the records: the freeze triggers look for models on this dataset
     freed = Enrollment.query.filter_by(harvestedDsID=ds_id).update({"harvestedDsID": None})
     DatasetRecord.query.filter_by(dsID=ds_id).delete(synchronize_session=False)
     audit(user.userID, "DELETE_DATASET", "dataset", ds_id,
           {"subID": d.subID, "source": d.dsSource, "fileName": d.dsFileName, "rows": d.dsRowCount,
-           "enrollmentsFreed": freed})
+           "enrollmentsFreed": freed,
+           "trialModelsRemoved": sorted({m.modelVersion for m in trials})})
     sub_id = d.subID
     db.session.delete(d)
     db.session.commit()
+    for folder in folders:  # files only after the database change is safe
+        for f in folder.glob("*"):
+            if f.is_file():
+                f.unlink()
+        if folder.is_dir():
+            (folder / "DELETED.txt").write_text(
+                f"Unapplied trial model removed with dataset {ds_id}. Folder kept so the version number is not reused.\n")
     tuning.discard_pending(sub_id, tuning.DATASETS_CHANGED)
     return jsonify(ok=True, enrollmentsFreed=freed)
 
