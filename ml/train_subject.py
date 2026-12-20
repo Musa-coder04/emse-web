@@ -5,12 +5,14 @@ Pipeline (locked decisions, see CLAUDE.md):
      student's masked copies leak into the test set.
   2. Masking augmentation on TRAIN rows only: each train row is copied once per
      checkpoint k = 1..K with CM slots after k set to NaN (cumulative cutoff).
-     One XGBoost model therefore learns every checkpoint.
+     One model therefore learns every checkpoint.
   3. Test rows are evaluated at every checkpoint k = 1..K (accuracy, macro F1,
      n rows). K = number of CM slots the data actually populates. Slots after
      K get NO metrics (nothing is fabricated for them).
-  4. Random Forest is complete-case: trained on train rows with every feature
-     present, evaluated on complete test rows at checkpoint K only.
+  4. Random Forest gets the same masked training and the same per-checkpoint
+     evaluation, so the comparison with XGBoost is fair.
+  5. Both models take their settings from ml.params (see that module); the
+     settings used are recorded in meta.json.
 
 Usage (UCI proxy):
   python ml/train_subject.py --subject POR101 --uci path/to/student-por.csv
@@ -27,36 +29,25 @@ import datetime as dt
 import hashlib
 import json
 import sys
+from collections import namedtuple
 from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, f1_score
 from sklearn.model_selection import train_test_split
-from xgboost import XGBClassifier
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from app.ml_models.features import (  # noqa: E402
-    BEHAVIOURAL_COLS, CM_COLS, N_CLASSES, TARGET_COL, TIER_LABELS,
+    BEHAVIOURAL_COLS, CM_COLS, TARGET_COL, TIER_LABELS,
     feature_names, mark_to_tier, mask_to_checkpoint,
 )
+from ml.params import DEFAULT_SETTINGS, build_estimator, sample_weight  # noqa: E402
 
 DEFAULT_ARTIFACT_ROOT = ROOT / "app" / "ml_models" / "artifacts"
-
-XGB_PARAMS = dict(
-    objective="multi:softprob", num_class=N_CLASSES, n_estimators=300,
-    max_depth=4, learning_rate=0.05, subsample=0.9, colsample_bytree=0.9,
-    eval_metric="mlogloss", tree_method="hist",
-    # Single thread: multi-threaded fit hung on this Windows/Python 3.14 setup
-    # (OpenMP), and one thread keeps results bit-for-bit reproducible per seed.
-    # Datasets are small (hundreds to thousands of rows), so it costs seconds.
-    n_jobs=1,
-)
-RF_PARAMS = dict(n_estimators=300, min_samples_leaf=2)
 
 
 # ---------------------------------------------------------------- loading
@@ -103,6 +94,35 @@ def populated_slots(df: pd.DataFrame) -> int:
 
 
 # ---------------------------------------------------------------- training
+Split = namedtuple("Split", "cols k_max X_tr X_te y_tr y_te counts")
+
+
+def make_split(df: pd.DataFrame, num_slots: int, seed: int = 42, test_size: float = 0.2,
+               min_per_tier: int = 2) -> Split:
+    """Stratified train/test split on the tier label (done before any masking)."""
+    k_max = populated_slots(df)
+    if k_max > num_slots:
+        raise ValueError(f"data has {k_max} CM slots but the subject has {num_slots}")
+    cols = feature_names(k_max)
+    X = df[cols].astype(float)
+    y = df[TARGET_COL].map(mark_to_tier).astype(int)
+    counts = y.value_counts().reindex(list(TIER_LABELS), fill_value=0)
+    if (counts < min_per_tier).any():
+        raise ValueError(f"every tier needs at least {min_per_tier} rows to stratify: {counts.to_dict()}")
+    X_tr, X_te, y_tr, y_te = train_test_split(
+        X, y, test_size=test_size, stratify=y, random_state=seed)
+    return Split(cols, k_max, X_tr, X_te, y_tr, y_te, counts)
+
+
+def fit_masked(kind: str, one_model: dict, X: pd.DataFrame, y: pd.Series, k_max: int, seed: int):
+    """Fit one model on the checkpoint-masked augmentation of (X, y)."""
+    X_aug = pd.concat([mask_to_checkpoint(X, k) for k in range(1, k_max + 1)], ignore_index=True)
+    y_aug = pd.concat([y] * k_max, ignore_index=True)
+    model = build_estimator(kind, one_model, seed)
+    model.fit(X_aug, y_aug, sample_weight=sample_weight(one_model, y_aug))
+    return model
+
+
 def _metrics(y_true, y_pred) -> dict:
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
@@ -112,68 +132,48 @@ def _metrics(y_true, y_pred) -> dict:
     }
 
 
-def train(df: pd.DataFrame, num_slots: int, seed: int = 42, test_size: float = 0.2,
-          with_baseline: bool = True):
-    """Returns (xgb_model, rf_model, meta, metrics). Nothing is written here.
-    with_baseline=False skips the Random Forest (coursework-only subjects): rf_model
-    is None and metrics["random_forest"] is empty."""
-    k_max = populated_slots(df)
-    if k_max > num_slots:
-        raise ValueError(f"data has {k_max} CM slots but the subject has {num_slots}")
-    cols = feature_names(k_max)
-    X = df[cols].astype(float)
-    y = df[TARGET_COL].map(mark_to_tier).astype(int)
+def evaluate(model, X_te: pd.DataFrame, y_te: pd.Series, k_max: int) -> dict[str, dict]:
+    """Score a model at every checkpoint 1..k_max on (masked) test rows."""
+    return {str(k): _metrics(y_te, model.predict(mask_to_checkpoint(X_te, k)))
+            for k in range(1, k_max + 1)}
 
-    counts = y.value_counts().reindex(list(TIER_LABELS), fill_value=0)
-    if (counts < 2).any():
-        raise ValueError(f"every tier needs at least 2 rows to stratify: {counts.to_dict()}")
 
-    X_tr, X_te, y_tr, y_te = train_test_split(
-        X, y, test_size=test_size, stratify=y, random_state=seed)
-
-    # Masking augmentation on train rows only.
-    X_aug = pd.concat([mask_to_checkpoint(X_tr, k) for k in range(1, k_max + 1)],
-                      ignore_index=True)
-    y_aug = pd.concat([y_tr] * k_max, ignore_index=True)
-
-    xgb = XGBClassifier(**XGB_PARAMS, random_state=seed)
-    xgb.fit(X_aug, y_aug)
-
-    xgb_metrics = {}
-    for k in range(1, k_max + 1):
-        pred = xgb.predict(mask_to_checkpoint(X_te, k))
-        xgb_metrics[str(k)] = _metrics(y_te, pred)
-
-    # Random Forest: complete-case baseline, checkpoint K only.
-    rf, rf_metrics = None, {}
-    if with_baseline:
-        tr_cc, te_cc = X_tr.notna().all(axis=1), X_te.notna().all(axis=1)
-        if tr_cc.sum() < 2 or te_cc.sum() < 1:
-            raise ValueError(
-                f"the Random Forest baseline needs complete records (CM1-CM{k_max}, absences, study time, "
-                f"past failures and engagement all filled); found {int(tr_cc.sum())} in the training split "
-                f"and {int(te_cc.sum())} in the test split")
-        rf = RandomForestClassifier(**RF_PARAMS, random_state=seed)
-        rf.fit(X_tr[tr_cc], y_tr[tr_cc])
-        rf_metrics = {str(k_max): _metrics(y_te[te_cc], rf.predict(X_te[te_cc]))}
-
-    meta = {
-        "feature_names": cols,
-        "cm_slots_trained": k_max,       # checkpoints the model has evidence for
-        "subject_num_slots": num_slots,  # subNumSlots; slots > cm_slots_trained have no metrics
+def build_meta(split: Split, df: pd.DataFrame, num_slots: int, settings: dict, xgb, rf,
+               seed: int, test_size: float) -> dict:
+    return {
+        "feature_names": split.cols,
+        "cm_slots_trained": split.k_max,  # checkpoints the model has evidence for
+        "subject_num_slots": num_slots,   # subNumSlots; slots > cm_slots_trained have no metrics
         "tier_labels": {str(k): v for k, v in TIER_LABELS.items()},
         "random_seed": seed,
         "test_size": test_size,
         "n_rows_total": int(len(df)),
-        "n_rows_train": int(len(X_tr)),
-        "n_rows_train_augmented": int(len(X_aug)),
-        "n_rows_test": int(len(X_te)),
-        "class_counts": {str(k): int(v) for k, v in counts.items()},
-        "xgb_params": XGB_PARAMS,
-        "rf_params": RF_PARAMS if with_baseline else None,
+        "n_rows_train": int(len(split.X_tr)),
+        "n_rows_train_augmented": int(len(split.X_tr) * split.k_max),
+        "n_rows_test": int(len(split.X_te)),
+        "class_counts": {str(k): int(v) for k, v in split.counts.items()},
+        "settings": settings,
+        "xgb_params": {k: v for k, v in xgb.get_params().items() if v is not None},
+        "rf_params": None if rf is None else rf.get_params(),
+        "rf_training": None if rf is None else "masked",
         "trained_at": dt.datetime.now().isoformat(timespec="seconds"),
     }
-    metrics = {"xgboost": xgb_metrics, "random_forest": rf_metrics}
+
+
+def train(df: pd.DataFrame, num_slots: int, settings: dict = DEFAULT_SETTINGS, seed: int = 42,
+          test_size: float = 0.2, with_baseline: bool = True):
+    """Returns (xgb_model, rf_model, meta, metrics). Nothing is written here.
+    with_baseline=False skips the Random Forest (coursework-only subjects): rf_model
+    is None and metrics["random_forest"] is empty."""
+    split = make_split(df, num_slots, seed, test_size)
+    xgb = fit_masked("xgb", settings["xgb"], split.X_tr, split.y_tr, split.k_max, seed)
+    rf, rf_metrics = None, {}
+    if with_baseline:
+        rf = fit_masked("rf", settings["rf"], split.X_tr, split.y_tr, split.k_max, seed)
+        rf_metrics = evaluate(rf, split.X_te, split.y_te, split.k_max)
+    metrics = {"xgboost": evaluate(xgb, split.X_te, split.y_te, split.k_max), "random_forest": rf_metrics}
+    used = {"xgb": settings["xgb"], **({"rf": settings["rf"]} if with_baseline else {})}
+    meta = build_meta(split, df, num_slots, used, xgb, rf, seed, test_size)
     return xgb, rf, meta, metrics
 
 
@@ -244,9 +244,9 @@ def main(argv=None):
         print(f"  CM{k}: acc={m['accuracy']:.3f}  macroF1={m['macro_f1']:.3f}  n={m['n_rows']}")
     for k in range(meta["cm_slots_trained"] + 1, num_slots + 1):
         print(f"  CM{k}: no data in this dataset, no metrics")
+    print("Random Forest baseline (masked test rows per checkpoint):")
     for k, m in metrics["random_forest"].items():
-        print(f"Random Forest baseline (complete case, CM{k}): "
-              f"acc={m['accuracy']:.3f}  macroF1={m['macro_f1']:.3f}  n={m['n_rows']}")
+        print(f"  CM{k}: acc={m['accuracy']:.3f}  macroF1={m['macro_f1']:.3f}  n={m['n_rows']}")
 
 
 if __name__ == "__main__":
