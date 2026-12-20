@@ -135,7 +135,7 @@ After changing code or .env, or after a "git pull":
 
 If requirements.txt changed:
     .venv\Scripts\python.exe -m pip install -r requirements.txt
-    then stop and start.
+   then stop and start.
 
 Back up by hand (before anything risky):
     powershell -ExecutionPolicy Bypass -File deploy\backup-emse.ps1
