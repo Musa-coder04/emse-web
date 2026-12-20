@@ -374,6 +374,7 @@ CREATE TABLE tuning_job (
   jobProgressTotal   INT UNSIGNED  NOT NULL DEFAULT 0,
   jobSecPerCandidate DECIMAL(8,3)  NULL COMMENT 'Measured seconds per candidate; feeds the time estimate',
   jobPid             INT           NULL,
+  jobProcStart       BIGINT UNSIGNED NULL COMMENT 'Creation time of the worker process (Windows FILETIME): a reused PID never matches',
   jobTimeoutSec      INT UNSIGNED  NULL,
   jobDatasetIDs      JSON          NOT NULL,
   xgbModelID         INT UNSIGNED  NULL,

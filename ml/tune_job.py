@@ -39,6 +39,7 @@ def run_job(job_id: int, n_per_model: int | None = None) -> None:
 
         result = search(dataset_frame(job.jobDatasetIDs), subject.subNumSlots, current_settings(subject),
                         n_per_model or LEVELS[job.jobLevel], coursework_only, progress=progress)
+        db.session.commit()  # end the read snapshot so the refresh sees the web server's writes
         db.session.refresh(job)
         if job.jobState != "running":  # reaped (timeout) while finishing
             return
@@ -47,10 +48,21 @@ def run_job(job_id: int, n_per_model: int | None = None) -> None:
             db.session.commit()
             return
         x, r = register_search_result(subject, job.jobDatasetIDs, result, current_app.config["ARTIFACT_ROOT"])
+        # Finish only if nothing changed while the models were saved: a timeout, or a dataset
+        # change that marked the job. The UPDATE sees the latest committed row, not a snapshot.
+        finished = TuningJob.query.filter(
+            TuningJob.jobID == job_id, TuningJob.jobState == "running", TuningJob.jobNote.is_(None)
+        ).update({"jobState": "done", "jobEndedAt": datetime.now(),
+                  "xgbModelID": x.modelID, "rfModelID": r.modelID if r else None,
+                  "jobSettings": result.settings,
+                  "jobSecPerCandidate": round(result.seconds_per_candidate, 3)}, synchronize_session=False)
+        if not finished:
+            TuningJob.query.filter_by(jobID=job_id, jobState="running").update(
+                {"jobState": "discarded", "jobEndedAt": datetime.now()}, synchronize_session=False)
+            db.session.commit()
+            return
+        db.session.expire_all()
         job = db.session.get(TuningJob, job_id)
-        job.jobState, job.jobEndedAt = "done", datetime.now()
-        job.xgbModelID, job.rfModelID = x.modelID, (r.modelID if r else None)
-        job.jobSettings, job.jobSecPerCandidate = result.settings, round(result.seconds_per_candidate, 3)
         audit(job.userID, "AUTO_TUNE_DONE", "tuning_job", job.jobID,
               {"subID": job.subID, "version": x.modelVersion, "settings": result.settings})
         db.session.commit()

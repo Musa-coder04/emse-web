@@ -127,3 +127,13 @@ def test_non_admin_forbidden(app, method, path):
     with client.session_transaction() as s:
         s["uid"] = lect.userID
     assert getattr(client, method)(path, json={}).status_code == 403
+
+
+def test_train_manual_datasets_changed_is_409(app, admin_client, monkeypatch):
+    from app import tuning
+    sub_id = make_subject(admin_client)
+    def boom(*a, **kw):
+        raise tuning.TuningConflict(tuning.DISCARD_MSG)
+    monkeypatch.setattr(tuning, "run_manual", boom)
+    r = admin_client.post(f"/admin/api/subjects/{sub_id}/train-manual", json={"settings": {}})
+    assert r.status_code == 409 and r.get_json()["error"] == "Results discarded: the datasets changed."

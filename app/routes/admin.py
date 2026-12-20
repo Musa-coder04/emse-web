@@ -891,7 +891,7 @@ def train_manual(user, sub_id):
     raw = (request.get_json(silent=True) or {}).get("settings")
     try:
         job = tuning.run_manual(sub, raw, user)
-    except tuning.TuningBusy as err:
+    except (tuning.TuningBusy, tuning.TuningConflict) as err:
         return jsonify(error=str(err)), 409
     except ValueError as err:
         db.session.rollback()

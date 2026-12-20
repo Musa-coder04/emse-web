@@ -98,6 +98,8 @@ def test_retrain_uses_current_settings(app, admin_client):
 def test_timeout_reaps_and_kills(app, admin_client, monkeypatch):
     killed = []
     monkeypatch.setattr(tuning, "kill_process", killed.append)
+    monkeypatch.setattr(tuning, "pid_alive", lambda pid: True)          # the worker is still there
+    monkeypatch.setattr(tuning, "process_start_time", lambda pid: 111)  # and it is the same process
     sub, user = _ctx(admin_client)
     job = tuning.start_auto_tune(sub, user)
     job.jobStartedAt = datetime.now() - timedelta(hours=1)
@@ -127,3 +129,89 @@ def test_tune_refused_for_tiny_tier(app, admin_client):
     sub, user = _ctx(admin_client, frame=df)
     with pytest.raises(ValueError, match="On Track"):
         tuning.start_auto_tune(sub, user)
+
+
+def test_timeout_does_not_kill_a_reused_pid(app, admin_client, monkeypatch):
+    killed = []
+    monkeypatch.setattr(tuning, "kill_process", killed.append)
+    monkeypatch.setattr(tuning, "process_start_time", lambda pid: 111)   # at launch
+    sub, user = _ctx(admin_client)
+    job = tuning.start_auto_tune(sub, user)
+    assert job.jobProcStart == 111
+    monkeypatch.setattr(tuning, "process_start_time", lambda pid: 222)   # PID now belongs to another program
+    job.jobStartedAt = datetime.now() - timedelta(hours=1)
+    db.session.commit()
+    assert tuning.running_job() is None and killed == [] and job.jobState == "failed"
+
+
+def test_sweep_treats_reused_pid_as_dead(app, admin_client, monkeypatch):
+    monkeypatch.setattr(tuning, "process_start_time", lambda pid: 111)
+    sub, user = _ctx(admin_client)
+    job = tuning.start_auto_tune(sub, user)
+    monkeypatch.setattr(tuning, "pid_alive", lambda pid: True)
+    monkeypatch.setattr(tuning, "process_start_time", lambda pid: 222)
+    assert tuning.sweep_interrupted() == 1 and job.jobState == "interrupted"
+
+
+def test_process_start_time_of_this_process_is_stable():
+    import os
+    a, b = tuning.process_start_time(os.getpid()), tuning.process_start_time(os.getpid())
+    assert a and a == b and tuning.process_start_time(4_000_000) is None
+
+
+# ---- races between the worker process and web requests -----------------------
+# "Another process" is simulated with a separate connection that commits on its own.
+from sqlalchemy import text  # noqa: E402
+
+from app import services  # noqa: E402
+
+
+def _elsewhere(sql, **params):
+    with db.engine.begin() as conn:
+        conn.execute(text(sql), params)
+
+
+def test_dataset_change_while_worker_registers_discards_result(app, admin_client, monkeypatch):
+    sub, user = _ctx(admin_client)
+    job_id = tuning.start_auto_tune(sub, user).jobID
+    real = services.register_search_result
+
+    def slow_register(*a, **kw):  # an upload lands while the artifacts are being saved
+        out = real(*a, **kw)
+        _elsewhere("UPDATE tuning_job SET jobNote='datasets_changed' WHERE jobID=:j", j=job_id)
+        return out
+    monkeypatch.setattr(services, "register_search_result", slow_register)
+    run_job(job_id, n_per_model=2)
+    db.session.rollback()
+    job = db.session.get(TuningJob, job_id)
+    assert job.jobState == "discarded"
+    assert AuditLog.query.filter_by(logAction="AUTO_TUNE_DONE").count() == 0
+
+
+def test_apply_after_discard_by_another_request_conflicts(app, admin_client):
+    sub, user = _ctx(admin_client)
+    active = lambda: [m.modelID for m in MlModel.query.filter_by(subID=sub.subID, modelAlgorithm="X", modelIsActive=True)]
+    active_before = active()
+    job = _manual(sub, user, max_depth=3)
+    assert job.jobState == "done"  # this request has seen it waiting...
+    _elsewhere("UPDATE tuning_job SET jobState='discarded' WHERE jobID=:j", j=job.jobID)  # ...another discards it
+    with pytest.raises(tuning.TuningConflict):
+        tuning.apply(job.jobID, sub.subID, user)
+    db.session.rollback()
+    assert active() == active_before
+    assert db.session.get(TuningJob, job.jobID).jobState == "discarded"
+
+
+def test_manual_train_discarded_when_datasets_change_during_training(app, admin_client, monkeypatch):
+    sub, user = _ctx(admin_client)
+    real = tuning.train_subject_model
+
+    def train_then_retire(subject, *a, **kw):
+        out = real(subject, *a, **kw)
+        _elsewhere("UPDATE dataset SET dsIsRetired=1 WHERE subID=:s", s=subject.subID)
+        return out
+    monkeypatch.setattr(tuning, "train_subject_model", train_then_retire)
+    with pytest.raises(tuning.TuningConflict, match="datasets changed"):
+        _manual(sub, user, max_depth=3)
+    db.session.rollback()
+    assert TuningJob.query.filter_by(jobState="done").count() == 0

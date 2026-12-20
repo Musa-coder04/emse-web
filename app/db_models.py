@@ -182,6 +182,7 @@ class TuningJob(db.Model):
     jobProgressTotal = db.Column(db.Integer, nullable=False, default=0)
     jobSecPerCandidate = db.Column(db.Numeric(8, 3))
     jobPid = db.Column(db.Integer)
+    jobProcStart = db.Column(db.BigInteger)
     jobTimeoutSec = db.Column(db.Integer)
     jobDatasetIDs = db.Column(db.JSON, nullable=False)
     xgbModelID = db.Column(db.Integer, db.ForeignKey("ml_model.modelID"))
