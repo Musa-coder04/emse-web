@@ -1,0 +1,243 @@
+"""Auto-tune and manual-train jobs: levels, estimates, starting, applying,
+discarding, timeouts and the background process.
+
+A job row (tuning_job) tracks every run. Auto-tune (kind A) runs in its own
+Python process (ml/tune_job.py) so a slow or hung search never touches the web
+process; manual training (kind M) runs inside the request. Candidate models are
+saved as inactive ml_model versions; apply() activates one.
+"""
+from __future__ import annotations
+
+import ctypes
+import math
+import subprocess
+import sys
+from datetime import datetime
+
+from flask import current_app
+
+from .config import PROJECT_DIR
+from .db_models import Dataset, MlModel, Subject, SystemSetting, TuningJob, db
+from .services import audit, current_settings, dataset_frame, train_subject_model
+
+LEVELS = {"quick": 8, "standard": 24, "thorough": 48}
+LEVEL_KEY = "autoTuneLevel"
+DEFAULT_LEVEL = "standard"
+DEFAULT_SEC_PER_CANDIDATE = 14.0
+MIN_TIMEOUT_SEC = 600
+
+BUSY = "Auto-tune is already running for {code}. Try again when it finishes."
+TIMEOUT_MSG = "Auto-tune took too long and was stopped"
+INTERRUPTED_MSG = "Auto-tune was interrupted"
+DISCARD_MSG = "Results discarded: the datasets changed."
+DATASETS_CHANGED = "datasets_changed"
+STALE_MSG = "This result is no longer available. Reload the page."
+
+
+class TuningBusy(Exception):
+    pass
+
+
+class TuningConflict(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- level and estimates
+def get_level() -> str:
+    row = db.session.get(SystemSetting, LEVEL_KEY)
+    return row.setValue if row is not None and row.setValue in LEVELS else DEFAULT_LEVEL
+
+
+def set_level(level: str, user) -> None:
+    if level not in LEVELS:
+        raise ValueError(f"Unknown Auto-tune search level {level!r}.")
+    old = get_level()
+    row = db.session.get(SystemSetting, LEVEL_KEY)
+    if row is None:
+        db.session.add(SystemSetting(setKey=LEVEL_KEY, setValue=level, userID=user.userID))
+    else:
+        row.setValue, row.userID = level, user.userID
+    audit(user.userID, "SETTING_CHANGE", "system_setting", LEVEL_KEY, {"old": old, "new": level})
+    db.session.commit()
+
+
+def sec_per_candidate() -> float:
+    avg = (db.session.query(db.func.avg(TuningJob.jobSecPerCandidate))
+           .filter(TuningJob.jobKind == "A", TuningJob.jobSecPerCandidate.isnot(None)).scalar())
+    return float(avg) if avg else DEFAULT_SEC_PER_CANDIDATE
+
+
+def total_candidates(subject, level: str) -> int:
+    from ml.tune import candidates
+    start = current_settings(subject)
+    return sum(len(candidates(kind, start[kind], LEVELS[level])) for kind in start)
+
+
+def estimate_seconds(level: str, coursework_only: bool) -> int:
+    n = LEVELS[level] * (1 if coursework_only else 2)
+    return math.ceil(n * sec_per_candidate())
+
+
+def timeout_seconds(level: str, coursework_only: bool) -> int:
+    return max(MIN_TIMEOUT_SEC, 2 * estimate_seconds(level, coursework_only))
+
+
+# ---------------------------------------------------------------- queries
+def _active_ds_ids(sub_id: int) -> list[int]:
+    return [d.dsID for d in Dataset.query.filter_by(subID=sub_id, dsIsRetired=False).order_by(Dataset.dsID)]
+
+
+def running_job() -> TuningJob | None:
+    for job in TuningJob.query.filter_by(jobState="running").order_by(TuningJob.jobID).all():
+        reap(job)
+        if job.jobState == "running":
+            return job
+    return None
+
+
+def pending_job(sub_id: int) -> TuningJob | None:
+    return (TuningJob.query.filter_by(subID=sub_id, jobState="done")
+            .order_by(TuningJob.jobID.desc()).first())
+
+
+def latest_job(sub_id: int) -> TuningJob | None:
+    return TuningJob.query.filter_by(subID=sub_id).order_by(TuningJob.jobID.desc()).first()
+
+
+# ---------------------------------------------------------------- actions
+def start_auto_tune(subject, user) -> TuningJob:
+    from ml.tune import tune_allowed
+    busy = running_job()
+    if busy is not None:
+        raise TuningBusy(BUSY.format(code=db.session.get(Subject, busy.subID).subCode))
+    ds_ids = _active_ds_ids(subject.subID)
+    if not ds_ids:
+        raise ValueError("Upload or harvest a dataset for this subject first.")
+    coursework_only = subject.subAssessType == "C"
+    ok, why = tune_allowed(dataset_frame(ds_ids), subject.subNumSlots, coursework_only)
+    if not ok:
+        raise ValueError(why)
+    discard_pending(subject.subID, None)
+    level = get_level()
+    job = TuningJob(subID=subject.subID, jobKind="A", jobState="running", jobLevel=level,
+                    jobProgressTotal=total_candidates(subject, level),
+                    jobTimeoutSec=timeout_seconds(level, coursework_only),
+                    jobDatasetIDs=ds_ids, userID=user.userID)
+    db.session.add(job)
+    db.session.commit()
+    launcher = current_app.config.get("TUNING_LAUNCHER") or launch_process
+    try:
+        job.jobPid = launcher(job.jobID)
+    except Exception as err:  # the process could not start: do not leave a "running" ghost
+        job.jobState, job.jobError, job.jobEndedAt = "failed", f"Could not start Auto-tune: {err}"[:255], datetime.now()
+        db.session.commit()
+        raise
+    audit(user.userID, "AUTO_TUNE_START", "tuning_job", job.jobID,
+          {"subID": subject.subID, "level": level, "datasets": ds_ids})
+    db.session.commit()
+    return job
+
+
+def run_manual(subject, settings_raw: dict, user) -> TuningJob:
+    from ml.params import validate_settings
+    settings = validate_settings(settings_raw, with_rf=subject.subAssessType != "C")
+    busy = running_job()
+    if busy is not None and busy.subID == subject.subID:
+        raise TuningBusy(BUSY.format(code=subject.subCode))
+    ds_ids = _active_ds_ids(subject.subID)
+    if not ds_ids:
+        raise ValueError("Upload or harvest a dataset for this subject first.")
+    discard_pending(subject.subID, None)
+    _saved, _meta, _metrics, x, r = train_subject_model(
+        subject, ds_ids, current_app.config["ARTIFACT_ROOT"], settings=settings, activate=False)
+    job = TuningJob(subID=subject.subID, jobKind="M", jobState="done", jobProgressDone=1, jobProgressTotal=1,
+                    jobDatasetIDs=ds_ids, xgbModelID=x.modelID, rfModelID=r.modelID if r else None,
+                    jobSettings=settings, userID=user.userID, jobEndedAt=datetime.now())
+    db.session.add(job)
+    db.session.flush()
+    audit(user.userID, "TRAIN_MANUAL", "tuning_job", job.jobID,
+          {"subID": subject.subID, "version": x.modelVersion, "settings": settings})
+    db.session.commit()
+    return job
+
+
+def apply(job_id: int, sub_id: int, user) -> MlModel:
+    job = db.session.get(TuningJob, job_id)
+    if job is None or job.subID != sub_id or job.jobState != "done" or job.xgbModelID is None:
+        raise TuningConflict(STALE_MSG)
+    MlModel.query.filter_by(subID=sub_id, modelAlgorithm="X", modelIsActive=True) \
+        .update({"modelIsActive": False})
+    db.session.flush()
+    model = db.session.get(MlModel, job.xgbModelID)
+    model.modelIsActive = True
+    job.jobState = "applied"
+    audit(user.userID, "APPLY_MODEL", "tuning_job", job.jobID,
+          {"subID": sub_id, "version": model.modelVersion, "settings": job.jobSettings})
+    db.session.commit()
+    return model
+
+
+def discard_pending(sub_id: int, note: str | None) -> None:
+    """Throw away the subject's waiting result. With note=DATASETS_CHANGED a
+    running Auto-tune is also marked, so its result is discarded when it ends."""
+    for job in TuningJob.query.filter_by(subID=sub_id, jobState="done").all():
+        job.jobState, job.jobNote = "discarded", note
+    if note == DATASETS_CHANGED:
+        for job in TuningJob.query.filter_by(subID=sub_id, jobState="running").all():
+            job.jobNote = note
+    db.session.commit()
+
+
+def reap(job: TuningJob) -> None:
+    """Stop a running Auto-tune that has passed its timeout."""
+    if job.jobState != "running" or not job.jobTimeoutSec or job.jobStartedAt is None:
+        return
+    if (datetime.now() - job.jobStartedAt).total_seconds() <= job.jobTimeoutSec:
+        return
+    if job.jobPid:
+        kill_process(job.jobPid)
+    job.jobState, job.jobError, job.jobEndedAt = "failed", TIMEOUT_MSG, datetime.now()
+    audit(job.userID, "AUTO_TUNE_FAILED", "tuning_job", job.jobID, {"error": TIMEOUT_MSG})
+    db.session.commit()
+
+
+def sweep_interrupted() -> int:
+    """On start-up: running jobs whose process is gone become 'interrupted'."""
+    n = 0
+    for job in TuningJob.query.filter_by(jobState="running").all():
+        if not job.jobPid or not pid_alive(job.jobPid):
+            job.jobState, job.jobError, job.jobEndedAt = "interrupted", INTERRUPTED_MSG, datetime.now()
+            n += 1
+    db.session.commit()
+    return n
+
+
+# ---------------------------------------------------------------- process control (Windows)
+def launch_process(job_id: int) -> int:
+    log_dir = PROJECT_DIR / "logs"
+    log_dir.mkdir(exist_ok=True)
+    log = open(log_dir / f"tune-{job_id}.log", "a", encoding="utf-8")
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.Popen([sys.executable, "-m", "ml.tune_job", "--job", str(job_id)],
+                            cwd=str(PROJECT_DIR), stdout=log, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, creationflags=flags)
+    log.close()
+    return proc.pid
+
+
+def pid_alive(pid: int) -> bool:
+    # Never os.kill(pid, 0) on Windows: signal 0 is CTRL_C_EVENT.
+    PROCESS_QUERY_LIMITED_INFORMATION, STILL_ACTIVE = 0x1000, 259
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+    if not handle:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def kill_process(pid: int) -> None:
+    subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)

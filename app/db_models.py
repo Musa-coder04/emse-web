@@ -157,6 +157,7 @@ class MlModel(db.Model):
     modelArtifactPath = db.Column(db.String(255), nullable=False)
     modelArtifactSha256 = db.Column(db.CHAR(64), nullable=False)
     modelRandomSeed = db.Column(db.Integer)
+    modelParams = db.Column(db.JSON(none_as_null=True))
     modelTrainedAt = db.Column(db.DateTime, server_default=db.func.now())
     evaluations = db.relationship("ModelEvaluation", cascade="all, delete-orphan")
 
@@ -168,6 +169,37 @@ class ModelEvaluation(db.Model):
     evalMetric = db.Column(db.String(30), primary_key=True)
     evalValue = db.Column(db.Numeric(8, 6), nullable=False)
     evalNRows = db.Column(db.Integer, nullable=False)
+
+
+class TuningJob(db.Model):
+    __tablename__ = "tuning_job"
+    jobID = db.Column(db.Integer, primary_key=True)
+    subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), nullable=False)
+    jobKind = db.Column(db.CHAR(1), nullable=False)  # A = Auto-tune, M = manual train
+    jobState = db.Column(db.String(12), nullable=False)
+    jobLevel = db.Column(db.String(10))
+    jobProgressDone = db.Column(db.Integer, nullable=False, default=0)
+    jobProgressTotal = db.Column(db.Integer, nullable=False, default=0)
+    jobSecPerCandidate = db.Column(db.Numeric(8, 3))
+    jobPid = db.Column(db.Integer)
+    jobTimeoutSec = db.Column(db.Integer)
+    jobDatasetIDs = db.Column(db.JSON, nullable=False)
+    xgbModelID = db.Column(db.Integer, db.ForeignKey("ml_model.modelID"))
+    rfModelID = db.Column(db.Integer, db.ForeignKey("ml_model.modelID"))
+    jobSettings = db.Column(db.JSON(none_as_null=True))
+    jobError = db.Column(db.String(255))
+    jobNote = db.Column(db.String(255))
+    userID = db.Column(db.Integer, db.ForeignKey("user.userID"), nullable=False)
+    jobStartedAt = db.Column(db.DateTime, server_default=db.func.now())
+    jobEndedAt = db.Column(db.DateTime)
+
+
+class SystemSetting(db.Model):
+    __tablename__ = "system_setting"
+    setKey = db.Column(db.String(50), primary_key=True)
+    setValue = db.Column(db.String(255), nullable=False)
+    userID = db.Column(db.Integer, db.ForeignKey("user.userID"))
+    setUpdatedAt = db.Column(db.DateTime, server_default=db.func.now())
 
 
 class Prediction(db.Model):

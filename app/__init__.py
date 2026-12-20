@@ -35,7 +35,25 @@ def create_app(config_class=Config) -> Flask:
         return resp
 
     register_cli(app)
+    if app.config.get("TUNING_STARTUP_SWEEP", True):
+        _sweep_interrupted_tuning(app)
     return app
+
+
+def _sweep_interrupted_tuning(app: Flask) -> None:
+    """Auto-tune runs whose process died with the app become 'interrupted'.
+    Never blocks start-up: a missing table (migration not run) or a down DB is logged."""
+    try:
+        with app.app_context():
+            from .tuning import sweep_interrupted
+            n = sweep_interrupted()
+            if n:
+                app.logger.warning("Marked %d Auto-tune run(s) as interrupted", n)
+    except Exception as err:  # noqa: BLE001
+        app.logger.warning("Auto-tune start-up check skipped: %s", err)
+        with app.app_context():
+            db.session.rollback()
+            db.session.remove()
 
 
 def register_cli(app: Flask) -> None:

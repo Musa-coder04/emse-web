@@ -183,7 +183,8 @@ def register_trained(sub_id: int, ds_id: int, saved: dict, meta: dict, metrics: 
         m = MlModel(subID=sub_id, dsID=ds_id, modelAlgorithm=algo, modelVersion=version,
                     modelIsActive=active, modelArtifactPath=saved[key]["path"],
                     modelArtifactSha256=saved[key]["sha256"],
-                    modelRandomSeed=meta["random_seed"])
+                    modelRandomSeed=meta["random_seed"],
+                    modelParams=(meta.get("settings") or {}).get(key))
         db.session.add(m)
         db.session.flush()
         per_cp = metrics["xgboost" if algo == "X" else "random_forest"]
@@ -197,8 +198,25 @@ def register_trained(sub_id: int, ds_id: int, saved: dict, meta: dict, metrics: 
     return rows[0], rows[1]
 
 
-def train_subject_model(subject, ds_ids: list[int], artifact_root, seed: int = 42,
-                        activate: bool = True):
+def current_settings(subject) -> dict:
+    """Settings the next training of this subject starts from: the active models'
+    modelParams, else the new-subject defaults. No "rf" for coursework-only subjects."""
+    from ml.params import DEFAULT_SETTINGS
+    out = {k: dict(v) for k, v in DEFAULT_SETTINGS.items()}
+    x = active_model(subject.subID)
+    if x is not None and x.modelParams:
+        out["xgb"] = dict(x.modelParams)
+        r = MlModel.query.filter_by(subID=subject.subID, modelAlgorithm="R",
+                                    modelVersion=x.modelVersion).first()
+        if r is not None and r.modelParams:
+            out["rf"] = dict(r.modelParams)
+    if subject.subAssessType == "C":
+        out.pop("rf", None)
+    return out
+
+
+def train_subject_model(subject, ds_ids: list[int], artifact_root, settings: dict | None = None,
+                        seed: int = 42, activate: bool = True):
     """Train, save and register a new version for the subject from its datasets.
     Coursework-only subjects (subAssessType C): no Random Forest baseline, and no
     XGBoost score at the last checkpoint, where the carry marks settle the result
@@ -207,8 +225,9 @@ def train_subject_model(subject, ds_ids: list[int], artifact_root, seed: int = 4
     from ml.train_subject import save, train
 
     coursework_only = subject.subAssessType == "C"
-    xgb, rf, meta, metrics = train(dataset_frame(list(ds_ids)), subject.subNumSlots, seed=seed,
-                                   with_baseline=not coursework_only)
+    settings = settings or current_settings(subject)
+    xgb, rf, meta, metrics = train(dataset_frame(list(ds_ids)), subject.subNumSlots, settings,
+                                   seed=seed, with_baseline=not coursework_only)
     meta["dataset_ids"] = list(ds_ids)
     if coursework_only:
         dropped = metrics["xgboost"].pop(str(subject.subNumSlots), None)
@@ -219,6 +238,18 @@ def train_subject_model(subject, ds_ids: list[int], artifact_root, seed: int = 4
     # ml_model.dsID holds one dataset; with several, the newest one is recorded.
     x, r = register_trained(subject.subID, max(ds_ids), saved, meta, metrics, activate=activate)
     return saved, meta, metrics, x, r
+
+
+def register_search_result(subject, ds_ids: list[int], result, artifact_root):
+    """Save and register an Auto-tune winner (ml.tune.SearchResult) as an inactive
+    version. Returns (xgb_row, rf_row_or_None)."""
+    from ml.train_subject import save
+    meta = {**result.meta, "dataset_ids": list(ds_ids)}
+    if subject.subAssessType == "C":
+        meta["coursework_only"] = True
+    saved = save(subject.subCode, result.xgb, result.rf, meta, result.metrics,
+                 artifact_root=artifact_root, version=next_model_version(subject, artifact_root))
+    return register_trained(subject.subID, max(ds_ids), saved, meta, result.metrics, activate=False)
 
 
 def models_overview(sub_id: int) -> dict:
