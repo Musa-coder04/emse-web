@@ -289,8 +289,10 @@
         <div class="real-content">
           <div class="card">
             <div class="card-header"><div><div class="card-title">Active Model</div><div class="card-title-sub" id="modelMeta"></div></div>
-              <button class="btn btn-primary" id="retrainBtn">Retrain Model</button></div>
+              <div class="tune-head-btns"><button class="btn" id="retrainBtn">Retrain Model</button>
+                <button class="btn btn-primary" id="autoTuneBtn">Auto-tune</button></div></div>
             <div class="cell-name" style="font-size:14px;" id="activeModelLine">XGBoost <span class="badge badge-excellent" style="margin-left:6px;">Active</span></div>
+            <div class="tune-panel" id="tunePanel"></div>
           </div>
           <div class="card" style="margin-top:18px;">
             <div class="card-header"><div><div class="card-title">Carry-mark slots</div><div class="card-title-sub">Maximum score of each carry mark. Lecturers enter marks out of this maximum; the model sees every mark rescaled to 0–20. A slot is locked once any mark has been entered in it.</div></div>
@@ -313,10 +315,10 @@
             </div>
           </div>
           <div class="card" style="margin-top:18px;">
-            <div class="card-header"><div><div class="card-title">Random Forest — baseline</div><div class="card-title-sub">Trained on complete records only. Used for evaluation; never serves predictions.</div></div></div>
+            <div class="card-header"><div><div class="card-title">Random Forest — baseline</div><div class="card-title-sub">Trained on the same masked data as XGBoost. Used for evaluation; never serves predictions.</div></div></div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Model</th><th>Accuracy</th><th>Macro F1</th><th>Status</th></tr></thead>
+                <thead><tr><th>Checkpoint</th><th>Carry marks available</th><th>Accuracy</th><th>Macro F1</th></tr></thead>
                 <tbody id="rfBody"></tbody>
               </table>
             </div>
@@ -407,6 +409,7 @@
 
 <script src="../../static/js/skeleton.js"></script>
 <script src="../../static/js/app.js"></script>
+<script src="../../static/js/tuning.js"></script>
 <script src="../../static/js/table.js"></script>
 <script src="../../static/js/tooltip.js"></script>
 <script src="../../static/js/theme.js"></script>
@@ -885,11 +888,13 @@
   /* ---- models: per subject, per checkpoint, from model_evaluation. Checkpoints the training data
      never populated show "No data" instead of a number. ---- */
   const modelSel = document.getElementById('modelSubject');
+  const tuner = initTuning({ getSubject: () => subjectById(modelSel.value), onApplied: () => renderModel() });
   const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
   async function renderModel() {
     const s = subjectById(modelSel.value), xgbBody = document.getElementById('xgbBody'), rfBody = document.getElementById('rfBody');
     const meta = document.getElementById('modelMeta'), line = document.getElementById('activeModelLine'), btn = document.getElementById('retrainBtn');
     if (!s) { meta.textContent = 'No subjects yet.'; xgbBody.innerHTML = rfBody.innerHTML = ''; btn.disabled = true; return; }
+    tuner.render();
     let m;
     try { m = await api('GET', `/admin/api/subjects/${s.subID}/models`); } catch (err) { return toast(err.message, 'bad'); }
     btn.disabled = !m.hasDatasets;
@@ -914,8 +919,13 @@
               ? '<td class="cell-muted" colspan="2"><strong>Not evaluated</strong> — coursework only: once every carry mark is in, the result is known, so predictions stop here</td>'
               : '<td class="cell-muted" colspan="2"><strong>No data</strong> — the training data has no CM' + k + '; <strong>predictions at this checkpoint are refused</strong></td>'}</tr>`;
     }).join('');
-    const b = m.baseline, bk = b && Object.keys(b.checkpoints)[0], br = bk && b.checkpoints[bk];
-    rfBody.innerHTML = br ? `<tr><td class="cell-name">Random Forest <span class="cell-muted">(complete records, ${bk}, n=${br.n_rows})</span></td><td class="cell-muted">${pct(br.accuracy)}</td><td class="cell-muted">${pct(br.macro_f1)}</td><td><span class="badge badge-scheduled">Baseline</span></td></tr>`
+    const b = m.baseline;
+    rfBody.innerHTML = b ? Array.from({ length: m.numSlots }, (_, i) => {
+      const k = i + 1, r = b.checkpoints['CM' + k];
+      return `<tr><td class="cell-name">Checkpoint ${k}${b.masked ? '' : ' <span class="badge badge-scheduled" style="margin-left:6px;">complete rows only</span>'}</td>
+        <td class="cell-muted">${k === 1 ? 'CM1' : 'CM1–CM' + k}</td>
+        ${r ? `<td class="cell-muted">${pct(r.accuracy)}</td><td class="cell-muted">${pct(r.macro_f1)}</td>` : '<td class="cell-muted" colspan="2">—</td>'}</tr>`;
+    }).join('')
       : s.assessType === 'C'
         ? '<tr><td colspan="4" class="cell-muted"><strong>No baseline:</strong> coursework-only subjects skip the Random Forest, because with every carry mark in the result is already known.</td></tr>'
         : '<tr><td colspan="4" class="cell-muted">No baseline for this version.</td></tr>';

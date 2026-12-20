@@ -1256,3 +1256,35 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
   .class-foot .table-foot { justify-content: center; }
   .class-end > .btn { flex: 1 1 0; justify-content: center; text-align: center; }
 }
+
+/* ---- Auto-tune panel (Model Configuration) ---- */
+.tune-head-btns { display: flex; gap: 8px; }
+.tune-panel { margin-top: 14px; }
+.tune-toggle { background: none; border: 0; padding: 4px 0; color: var(--text-secondary); font: 600 13px var(--font-ui); cursor: pointer; }
+.tune-toggle:hover { color: var(--text-primary); }
+.tune-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tune-fields[disabled] { opacity: .6; }
+.tune-group { margin-top: 12px; }
+.tune-group-title { font: 600 12.5px var(--font-ui); color: var(--text-primary); margin-bottom: 8px; }
+.tune-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 18px; }
+.tune-field { display: flex; flex-direction: column; gap: 4px; }
+.tune-label { font-size: 12px; color: var(--text-secondary); }
+.tune-input { background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 9px;
+  color: var(--text-primary); font: 12.5px var(--font-mono); width: 110px; }
+.tune-range { font-size: 11px; color: var(--text-muted); }
+.tune-err { font-size: 11px; color: var(--badge-weak); }
+.tune-err:empty { display: none; }
+.tune-actions { display: flex; justify-content: space-between; margin-top: 16px; }
+.tune-action { transition: opacity .3s; }
+.tune-fade-in { animation: tuneFade .3s ease; }
+@keyframes tuneFade { from { opacity: 0; } to { opacity: 1; } }
+.tune-progress { margin-top: 16px; height: 8px; border-radius: 100px; background: var(--border-subtle); overflow: hidden; transition: opacity .2s; }
+.tune-progress.tune-fade-out { opacity: 0; }
+.tune-bar { height: 100%; background: var(--accent-blue); transition: width .4s ease; }
+.tune-progress-text { font-size: 12px; margin-top: 6px; }
+.tune-scores { margin-top: 14px; }
+.tune-note { font-size: 12px; margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .tune-action, .tune-progress, .tune-bar { transition: none; }
+  .tune-fade-in { animation: none; }
+}
