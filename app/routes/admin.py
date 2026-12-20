@@ -11,6 +11,7 @@ from ..db_models import (CarryMark, Dataset, DatasetRecord, Enrollment, Lecturer
 from ..records import (DEFAULT_SLOT_MAX, RecordError, norm_key, parse_csv_text, parse_value, slot_max_map,
                        to_scale_20)
 from ..services import audit, harvest, models_overview
+from .. import tuning
 from .auth import role_required
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -521,6 +522,7 @@ def retire_dataset(user, ds_id):
     audit(user.userID, "RETIRE_DATASET" if retired else "RESTORE_DATASET", "dataset", ds_id,
           {"subID": d.subID, "source": d.dsSource, "fileName": d.dsFileName, "rows": d.dsRowCount})
     db.session.commit()
+    tuning.discard_pending(d.subID, tuning.DATASETS_CHANGED)
     return jsonify(ok=True, retired=retired)
 
 
@@ -538,8 +540,10 @@ def delete_dataset(user, ds_id):
     audit(user.userID, "DELETE_DATASET", "dataset", ds_id,
           {"subID": d.subID, "source": d.dsSource, "fileName": d.dsFileName, "rows": d.dsRowCount,
            "enrollmentsFreed": freed})
+    sub_id = d.subID
     db.session.delete(d)
     db.session.commit()
+    tuning.discard_pending(sub_id, tuning.DATASETS_CHANGED)
     return jsonify(ok=True, enrollmentsFreed=freed)
 
 
@@ -659,6 +663,7 @@ def upload_dataset(user):
           {"fileName": name, "rowsAccepted": res["good"], "rowsRejected": res["bad"],
            "slotMax": {f"CM{k}": float(v) for k, v in caps.items()}})
     db.session.commit()
+    tuning.discard_pending(sub.subID, tuning.DATASETS_CHANGED)
     return jsonify({**preview, "dsID": ds.dsID, "slotsSaved": [f"CM{k}" for k in saved], "slotsSkipped": skipped})
 
 
@@ -669,6 +674,7 @@ def run_harvest(user, sub_id):
     ds = harvest(sub_id, user.userID)
     if ds is None:
         return jsonify(harvested=0, message="No complete, unharvested records with CM1 for this subject.")
+    tuning.discard_pending(sub_id, tuning.DATASETS_CHANGED)
     return jsonify(harvested=ds.dsRowCount, dsID=ds.dsID)
 
 
@@ -751,6 +757,9 @@ def models(user, sub_id):
         ids = meta.get("dataset_ids") or [m.dsID]
         datasets_used = [d.dsFileName or f"Harvest #{d.dsID}" for d in Dataset.query.filter(Dataset.dsID.in_(ids))]
     rf = next((r for r in ov["random_forest"] if active and r["version"] == active["version"]), None)
+    if rf is not None:
+        rf_row = db.session.get(MlModel, rf["modelID"])
+        rf = {**rf, "masked": bool(rf_row.modelParams)}
     return jsonify(subject=sub.subCode, numSlots=sub.subNumSlots, active=active, baseline=rf,
                    datasets=datasets_used, history=ov,
                    hasDatasets=Dataset.query.filter_by(subID=sub_id, dsIsRetired=False).count() > 0)
@@ -783,8 +792,144 @@ def train(user, sub_id):
         saved, meta, metrics, x, r = train_subject_model(sub, ds_ids, current_app.config["ARTIFACT_ROOT"])
     except ValueError as err:
         return jsonify(error=f"Training failed: {err}"), 422
+    tuning.discard_pending(sub_id, None)
     audit(user.userID, "TRAIN_MODEL", "subject", sub_id,
           {"version": saved["version"], "xgbModelID": x.modelID,
            "rfModelID": r.modelID if r else None, "datasets": ds_ids})
     db.session.commit()
     return jsonify(version=saved["version"], cmSlotsTrained=meta["cm_slots_trained"])
+
+
+# ---------------------------------------------------------------- auto-tune
+def _scores(model_id) -> dict:
+    """{"CM1": {"accuracy", "macro_f1", "n_rows"}, ...} for one ml_model row."""
+    if not model_id:
+        return {}
+    m = db.session.get(MlModel, model_id)
+    out = {}
+    for ev in m.evaluations:
+        out.setdefault(f"CM{ev.evalCheckpoint}", {"n_rows": ev.evalNRows})[ev.evalMetric] = float(ev.evalValue)
+    return dict(sorted(out.items()))
+
+
+def _pending_json(sub: Subject, job) -> dict | None:
+    if job is None:
+        return None
+    active = tuning.active_xgb(sub.subID)
+    active_rf = None
+    if active is not None:
+        active_rf = MlModel.query.filter_by(subID=sub.subID, modelAlgorithm="R",
+                                            modelVersion=active.modelVersion).first()
+    active_ds = sorted((_meta_for(active).get("dataset_ids") or [active.dsID])) if active else None
+    return {
+        "jobID": job.jobID, "kind": job.jobKind, "settings": job.jobSettings,
+        "new": {"xgb": _scores(job.xgbModelID), "rf": _scores(job.rfModelID)},
+        "current": {"xgb": _scores(active.modelID) if active else {},
+                    "rf": _scores(active_rf.modelID) if active_rf else {}},
+        "differentData": active is not None and active_ds != sorted(job.jobDatasetIDs),
+    }
+
+
+def _last_note(sub_id: int) -> str | None:
+    job = tuning.latest_job(sub_id)
+    if job is None:
+        return None
+    if job.jobState == "discarded" and job.jobNote == tuning.DATASETS_CHANGED:
+        return tuning.DISCARD_MSG
+    if job.jobState in ("failed", "interrupted"):
+        return job.jobError or "Auto-tune failed."
+    return None
+
+
+@bp.get("/api/subjects/<int:sub_id>/tuning")
+@role_required("A")
+def tuning_status(user, sub_id):
+    from ml.params import RANGES, SUGGESTIONS
+    from ml.tune import tune_allowed
+    from ..services import current_settings, dataset_frame
+
+    sub = db.session.get(Subject, sub_id) or abort(404)
+    coursework_only = sub.subAssessType == "C"
+    running = tuning.running_job()
+    ds_ids = tuning._active_ds_ids(sub_id)
+    if not ds_ids:
+        allowed, why = False, "Upload or harvest a dataset for this subject first."
+    else:
+        allowed, why = tune_allowed(dataset_frame(ds_ids), sub.subNumSlots, coursework_only)
+    level = tuning.get_level()
+    return jsonify(
+        current=current_settings(sub), ranges=RANGES, suggestions=SUGGESTIONS,
+        withRf=not coursework_only, level=level,
+        estimateSec=tuning.estimate_seconds(level, coursework_only),
+        autoAllowed=allowed, autoBlockedReason=why,
+        running=None if running is None else {
+            "jobID": running.jobID, "subID": running.subID,
+            "subCode": db.session.get(Subject, running.subID).subCode,
+            "done": running.jobProgressDone, "total": running.jobProgressTotal, "kind": running.jobKind},
+        pending=_pending_json(sub, tuning.pending_job(sub_id)),
+        lastNote=_last_note(sub_id),
+    )
+
+
+@bp.post("/api/subjects/<int:sub_id>/auto-tune")
+@role_required("A")
+def auto_tune(user, sub_id):
+    sub = db.session.get(Subject, sub_id) or abort(404)
+    try:
+        job = tuning.start_auto_tune(sub, user)
+    except tuning.TuningBusy as err:
+        return jsonify(error=str(err)), 409
+    except ValueError as err:
+        return jsonify(error=str(err)), 422
+    return jsonify(jobID=job.jobID), 202
+
+
+@bp.post("/api/subjects/<int:sub_id>/train-manual")
+@role_required("A")
+def train_manual(user, sub_id):
+    sub = db.session.get(Subject, sub_id) or abort(404)
+    raw = (request.get_json(silent=True) or {}).get("settings")
+    try:
+        job = tuning.run_manual(sub, raw, user)
+    except tuning.TuningBusy as err:
+        return jsonify(error=str(err)), 409
+    except ValueError as err:
+        db.session.rollback()
+        return jsonify(error=str(err)), 422
+    return jsonify(pending=_pending_json(sub, job))
+
+
+@bp.post("/api/subjects/<int:sub_id>/apply")
+@role_required("A")
+def apply_model(user, sub_id):
+    db.session.get(Subject, sub_id) or abort(404)
+    try:
+        job_id = int((request.get_json(silent=True) or {}).get("jobID"))
+    except (TypeError, ValueError):
+        return jsonify(error="jobID is required."), 400
+    try:
+        model = tuning.apply(job_id, sub_id, user)
+    except tuning.TuningConflict as err:
+        return jsonify(error=str(err)), 409
+    return jsonify(version=model.modelVersion)
+
+
+def _level_json() -> dict:
+    return {"level": tuning.get_level(), "levels": tuning.LEVELS,
+            "estimateSec": {lv: tuning.estimate_seconds(lv, False) for lv in tuning.LEVELS}}
+
+
+@bp.get("/api/settings/auto-tune-level")
+@role_required("A")
+def get_tune_level(user):
+    return jsonify(_level_json())
+
+
+@bp.put("/api/settings/auto-tune-level")
+@role_required("A")
+def put_tune_level(user):
+    try:
+        tuning.set_level((request.get_json(silent=True) or {}).get("level"), user)
+    except ValueError as err:
+        return jsonify(error=str(err)), 422
+    return jsonify(_level_json())

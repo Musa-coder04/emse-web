@@ -100,6 +100,10 @@ def pending_job(sub_id: int) -> TuningJob | None:
             .order_by(TuningJob.jobID.desc()).first())
 
 
+def active_xgb(sub_id: int) -> MlModel | None:
+    return MlModel.query.filter_by(subID=sub_id, modelAlgorithm="X", modelIsActive=True).first()
+
+
 def latest_job(sub_id: int) -> TuningJob | None:
     return TuningJob.query.filter_by(subID=sub_id).order_by(TuningJob.jobID.desc()).first()
 
