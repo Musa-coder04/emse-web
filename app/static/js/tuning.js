@@ -36,7 +36,7 @@
       if (field === 'balanced') {
         return `<div class="tune-field"><span class="tune-label" id="${id}-l">${label}</span>
           <button type="button" class="toggle${v ? ' on' : ''}" role="switch" aria-checked="${!!v}" aria-labelledby="${id}-l"
-            data-kind="${kind}" data-field="${field}"></button><span class="tune-range">${v ? 'On' : 'Off'}</span></div>`;
+            data-kind="${kind}" data-field="${field}"></button></div>`;
       }
       const opts = st.suggestions[kind][field].filter(x => x != null).map(x => `<option value="${x}">`).join('');
       return `<div class="tune-field"><label class="tune-label" for="${id}">${label}</label>
@@ -115,7 +115,7 @@
       snap.forEach(([k, f, v]) => {
         const el = root.querySelector(`[data-kind="${k}"][data-field="${f}"]`); if (!el) return;
         if (el.classList.contains('toggle')) {
-          el.classList.toggle('on', v); el.setAttribute('aria-checked', v); el.nextElementSibling.textContent = v ? 'On' : 'Off';
+          el.classList.toggle('on', v); el.setAttribute('aria-checked', v);
         } else { el.value = v; }
       });
     }
@@ -184,7 +184,7 @@
       if (t.id === 'tuneRetry') { e.preventDefault(); autoBtn.click(); return; }
       if (t.classList.contains('toggle') && t.dataset.field === 'balanced' && !t.closest('fieldset').disabled) {
         const flip = () => { t.classList.toggle('on'); const on = t.classList.contains('on');
-          t.setAttribute('aria-checked', on); t.nextElementSibling.textContent = on ? 'On' : 'Off'; };
+          t.setAttribute('aria-checked', on); };
         flip(); onEdit(t, flip); return;
       }
       if (t.id !== 'tuneAction') return;
