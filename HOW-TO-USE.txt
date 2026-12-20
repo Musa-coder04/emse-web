@@ -1,6 +1,41 @@
 EMSE PROTOTYPE - HOW TO USE
 ===========================
 
+QUICK START  (copy the lines; details are in Parts 1-5 below)
+---------------------------------------------------------------------------
+The paths below are where things sit on the original laptop. Change them
+to where YOUR folders are: the project folder (C:\Users\Musa\emse-web)
+and the MySQL folder (C:\Users\Musa\mysql-portable\...). If MySQL is in a
+different place, also tell the set-up scripts where it is:
+    rebuild.ps1 and create-app-user.ps1:  -MySqlBin "<your MySQL folder>\mysql-8.4.11-winx64\bin"
+    install-hosting.ps1:                  -MySqlDir "<your MySQL folder>"
+
+Open PowerShell and go to the project folder first:
+    cd C:\Users\Musa\emse-web
+
+ALREADY SET UP? Start or check the server:
+    Start-ScheduledTask -TaskName "EMSE prototype"   # start (it also starts by itself at boot)
+    Get-Content logs\emse.log -Tail 30               # see what it is doing
+    ipconfig                                         # IPv4 Address -> give users http://<that address>:8000
+    Stop-ScheduledTask -TaskName "EMSE prototype"    # stop
+
+FIRST TIME ON THIS LAPTOP ONLY (in this order):
+    python -m venv .venv
+    .venv\Scripts\python.exe -m pip install -r requirements.txt
+    # In a SECOND PowerShell window, leave this running:
+    C:\Users\Musa\mysql-portable\mysql-8.4.11-winx64\bin\mysqld.exe --defaults-file=C:\Users\Musa\mysql-portable\my.ini
+    # Back in the first window. WARNING: the next line DELETES the whole database:
+    powershell -ExecutionPolicy Bypass -File database\rebuild.ps1
+    powershell -ExecutionPolicy Bypass -File database\create-app-user.ps1
+    # In an ADMINISTRATOR PowerShell (right-click Start > Terminal (Admin)):
+    cd C:\Users\Musa\emse-web
+    powershell -ExecutionPolicy Bypass -File deploy\install-hosting.ps1
+    Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Private   # trusted Wi-Fi only
+    powercfg /change standby-timeout-ac 0                                       # never sleep on charger
+Then open http://127.0.0.1:8000 and log in. Demo accounts use Passw0rd! -
+change them before real users log in (Part 1, step 9).
+
+
 How to host the EMSE prototype on this laptop so others on the same Wi-Fi
 can use it. More detail (backups, restore, access from outside the Wi-Fi)
 is in deploy\HOSTING.md.
