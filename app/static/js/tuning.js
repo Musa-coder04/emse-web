@@ -9,12 +9,22 @@
   const MODEL = { xgb: 'XGBoost', rf: 'Random Forest' };
   const CONFIRM = 'Auto-tune picked these values. Changing one discards its results. Change anyway?';
   const DIFFERENT = 'Current model was trained on earlier data; scores are not directly comparable';
-  const LEARN_MORE = `
-    <p><strong>Class balancing</strong> — gives the smaller tiers (usually At Risk and On Track) more weight so the model does not just predict Monitor. Usually On.</p>
-    <p><strong>Learning rate</strong> (XGBoost, 0.001–1) — how big each correction step is. Lower learns more carefully and is steadier on small data, but needs more trees.</p>
-    <p><strong>Tree depth</strong> (1–10 XGBoost, 1–30 or no limit RF) — how many questions each tree may ask. Deeper fits more detail but can memorise noise.</p>
-    <p><strong>Min child weight</strong> (XGBoost, 1–20) / <strong>Min samples per leaf</strong> (RF, 1–20) — the smallest group a tree may single out. Higher is more cautious.</p>
-    <p>Change a value, click Train with these values, and compare the scores before applying.</p>`;
+  const help = (name, who, what, tips) => `<section class="tune-help"><h4>${name} <span>${who}</span></h4>
+    <p>${what}</p><ul>${tips.map(([k, v]) => `<li><strong>${k}:</strong> ${v}</li>`).join('')}</ul></section>`;
+  const LEARN_MORE = `<p>These values control how the model learns from past students. Not sure what to pick? Use Auto-tune.</p>`
+    + help('Class balancing', 'both models', 'Decides how much attention each tier gets while the model learns.', [
+      ['On', 'tiers with few students count more, so the model gets better at spotting them. It may make a few more mistakes on the biggest tier.'],
+      ['Off', 'every student counts the same, so the biggest tier has the most influence.']])
+    + help('Learning rate', 'XGBoost', 'How big a step the model takes each time it corrects its mistakes.', [
+      ['Lower', 'learns slowly and carefully. Too low and it learns too little.'],
+      ['Higher', 'learns quickly, but can jump to wrong conclusions.']])
+    + help('Tree depth', 'both models', 'How many questions in a row the model may ask about a student before deciding, such as "Is CM1 below 10?"', [
+      ['Lower', 'keeps to simple, general patterns.'],
+      ['Higher', 'finds finer patterns, but may memorise past students instead of learning from them.']])
+    + help('Min child weight / Min samples per leaf', 'XGBoost / Random Forest', 'Roughly how many similar students are needed before the model makes a rule about them.', [
+      ['Lower', 'can make rules for very small groups, even ones that happened by chance.'],
+      ['Higher', 'only trusts patterns shared by more students.']])
+    + `<p>To try your own values, change them, click <strong>Train with these values</strong>, and compare the scores. Nothing changes for lecturers until you click <strong>Apply Model</strong>.</p>`;
   const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fmt = v => (v == null ? '' : String(v));

@@ -1260,6 +1260,12 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 }
 
 /* ---- Auto-tune panel (Model Configuration) ---- */
+.tune-help { margin: 18px 0; padding-top: 16px; border-top: 1px solid var(--border-subtle); line-height: 1.55; }
+.tune-help + p { padding-top: 16px; border-top: 1px solid var(--border-subtle); line-height: 1.55; }
+.tune-help h4 { font-size: 13.5px; color: var(--text-primary); margin-bottom: 4px; }
+.tune-help h4 span { font-size: 11.5px; font-weight: 400; color: var(--text-muted); margin-left: 6px; }
+.tune-help ul { margin: 8px 0 0 18px; }
+.tune-help li + li { margin-top: 5px; }
 .tune-head-btns { display: flex; gap: 8px; }
 .tune-panel { margin-top: 14px; }
 .tune-toggle { background: none; border: 0; padding: 4px 0; color: var(--text-secondary); font: 600 13px var(--font-ui); cursor: pointer; }
