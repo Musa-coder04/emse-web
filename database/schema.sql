@@ -164,8 +164,9 @@ CREATE TABLE subject_slot (
 -- (harvest datasets have a NULL hash, and NULLs do not collide).
 -- dsFileName is the display name for the admin upload list. It is not an
 -- identity (the hash is); store a sanitized base name, not a path.
--- dsIsRetired is how an old dataset is "removed" once a model was trained
--- on it (it can no longer be deleted): retraining skips it, while the
+-- dsIsRetired is how an old dataset is "removed" once a model trained on
+-- it was put into use (it can no longer be deleted; unapplied trial models
+-- do not block deletion): retraining skips it, while the
 -- models already trained on it keep pointing at it. It can be restored.
 -- ---------------------------------------------------------------------
 CREATE TABLE dataset (
@@ -315,7 +316,8 @@ CREATE TABLE carry_mark (
 -- dataset's subject. modelActiveKey is 1 when active, NULL otherwise, so
 -- the unique key allows only one active model per (subject, algorithm).
 -- Serving rule: only XGBoost ('X') may be active, so only XGBoost serves
--- predictions. Random Forest ('R') is the complete-case baseline and is
+-- predictions. Random Forest ('R') is the baseline, trained on the same
+-- masked data as XGBoost, and is
 -- used for evaluation only (ck_model_serving). Together with the unique
 -- key this means at most one active XGBoost model per subject.
 -- ---------------------------------------------------------------------
@@ -509,7 +511,8 @@ BEGIN
   END IF;
 END$$
 
--- A dataset is frozen once any model has been trained on it.
+-- A dataset's records are frozen while any ml_model row points at it (dsID).
+-- To delete a dataset, the application first removes its unapplied trial models.
 CREATE TRIGGER trg_dataset_record_frozen_bi
 BEFORE INSERT ON dataset_record
 FOR EACH ROW
