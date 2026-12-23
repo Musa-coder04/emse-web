@@ -15,8 +15,8 @@
   const f32 = () => new Float32Array(MAXN);
   const nx = f32(), ny = f32(), vx = f32(), vy = f32(), R0 = f32(), ST = f32(), SP = f32(), px = f32(), py = f32(), pp = f32(), ac = f32(), md = f32(), AL = f32(), RD = f32();
   const B = new Float32Array(MAXN * 3);
-  const ox = f32(), oy = f32(); // how far the cursor has pushed each dot so far
-  const DRIFT_MS = 180; // dots ease towards their pushed place, about half a second to get there
+  const ox = f32(), oy = f32(); // how far the cursor holds each brain dot off its spot
+  const PUSH = 30, DRIFT_SPEED = 12; // px, and px per second: the same speed however close the cursor is
   let W = 0, H = 0, D = 1, N = MAXN, n0 = 60;
 
   /* Originals: one dot per 6000 px² (45 to 180), bouncing like the dashboard network.
@@ -234,7 +234,8 @@
       if (i < n0) { if (nx[i] < 0 || nx[i] > W) vx[i] *= -1; if (ny[i] < 0 || ny[i] > H) vy[i] *= -1; nx[i] = Math.max(0, Math.min(W, nx[i])); ny[i] = Math.max(0, Math.min(H, ny[i])); }
       else { nx[i] = (nx[i] + W) % W; ny[i] = (ny[i] + H) % H; }
     }
-    const ease = 1 - Math.exp(-dt / DRIFT_MS);
+    const step = DRIFT_SPEED * dt / 1000;
+    const free = mo === 0; // no brain on screen (pages 1-2): a pushed dot stays where it ends up
     for (let i = 0; i < N; i++) {
       const k = i * 3, isO = i < n0, par = isO ? i : i % n0, m = Math.min(1, Math.max(0, mo * 1.5 - ST[i] * .5)), e = m * m * (3 - 2 * m);
       let ax = nx[i], ay = ny[i], le = 1;
@@ -244,8 +245,12 @@
       const x1 = x * cY + z * sY, z1 = -x * sY + z * cY, y2 = y * cX - z1 * sX, z2 = y * sX + z1 * cX, p = 3.4 / Math.max(.4, 3.4 - z2);
       let sx = lm(ax, cx + x1 * base * p, e), sy = lm(ay, cy - y2 * base * p, e);
       let tx = 0, ty = 0;
-      if (mm) { const dx = sx - mxp, dy = sy - myp, d = Math.hypot(dx, dy), rr = 170; md[i] = d; if (d < rr && d > .01) { const f = (1 - d / rr) ** 2 * 26; tx = dx / d * f; ty = dy / d * f; } }
-      sx += ox[i] += (tx - ox[i]) * ease; sy += oy[i] += (ty - oy[i]) * ease;
+      if (mm) { const dx = sx - mxp, dy = sy - myp, d = Math.hypot(dx, dy), rr = 150; md[i] = d; if (d < rr && d > .01) {
+        const ux = dx / d, uy = dy / d;
+        if (free) { nx[i] += ux * step; ny[i] += uy * step; } else { tx = ux * PUSH; ty = uy * PUSH; }
+      } }
+      const gx = tx - ox[i], gy = ty - oy[i], g = Math.hypot(gx, gy), slow = g > step ? step / g : 1;
+      sx += ox[i] += gx * slow; sy += oy[i] += gy * slow;
       px[i] = sx; py[i] = sy; pp[i] = p;
       const ba = Math.min(1, Math.max(.12, .3 + .55 * (p - .7)));
       AL[i] = isO ? lm(dk ? .85 : .75, ba, e) : lm((dk ? .85 : .75) * .6, ba, e) * ss(0, .3, le);
@@ -288,7 +293,7 @@
       for (let i = 0; i < N; i++) {
         if (i >= n0 && i % 4) continue;
         const d = md[i];
-        if (d < 170 && AL[i] > .25) { ctx.globalAlpha = (1 - d / 170) * .55 * cl * Math.min(1, AL[i] * 1.5); ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(mxp, myp); ctx.stroke(); }
+        if (d < 150 && AL[i] > .25) { ctx.globalAlpha = (1 - d / 150) * .55 * cl * Math.min(1, AL[i] * 1.5); ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(mxp, myp); ctx.stroke(); }
       }
     }
     /* 4. dots, then the lit region on top */
