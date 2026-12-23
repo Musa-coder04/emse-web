@@ -81,16 +81,23 @@ no firewall rule for 3306. Keep it that way.
 
 ## 4. Beyond the LAN
 
-Not set up. Plain HTTP on port 8000 is fine on a network you trust, but over the internet
-passwords and student marks would travel unencrypted, and the laptop would be open to scanning.
-Options, roughly safest first (pick one before anything is changed):
+For demos, a Cloudflare quick tunnel gives a public `https://` address that works from any
+network. It needs no account, router change or project change. With the app running:
 
-- **Private mesh VPN** (e.g. Tailscale or ZeroTier): only invited devices can reach the laptop,
-  traffic is encrypted, nothing is open to the public internet. Each user installs the client.
-- **HTTPS tunnel** (e.g. Cloudflare Tunnel, ngrok): a public `https://` URL, no router change; the
-  laptop makes an outgoing connection. Anyone with the URL reaches the login page, so this
-  needs the proxy settings in the prototype (ProxyFix, secure cookies) and ideally an access rule
-  in front (e.g. Cloudflare Access with allowed emails).
+    cloudflared tunnel --url http://localhost:8000
+
+Open the `https://….trycloudflare.com` address it prints. `Ctrl+C` closes the tunnel, and the
+next run gets a new address. There is no uptime guarantee, so test it before presenting.
+
+Anyone with the address reaches the login page, and there is no limit on login attempts.
+Use demo data only, and close the tunnel after the demo.
+
+For longer use, pick one of these instead:
+
+- **Private mesh VPN** (e.g. Tailscale or ZeroTier): only invited devices can reach the laptop.
+  Each user installs the client.
+- **Named Cloudflare Tunnel**: a fixed address on your own domain. Add the proxy settings
+  (ProxyFix, secure cookies) and an access rule (e.g. Cloudflare Access with allowed emails).
 - **Router port forwarding**: not recommended; exposes the laptop directly, no HTTPS.
 
 ## 5. Backups
