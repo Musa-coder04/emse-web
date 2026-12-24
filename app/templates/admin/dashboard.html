@@ -787,7 +787,7 @@
                      numSlots: Number(el.querySelector('#sbSlots').value), assessType: el.querySelector('#sbAssess').value,
                      slotMax: [...el.querySelectorAll('#sbMax input')].map(i => Number(i.value.trim())) };
       const fmax = el.querySelector('#sbFinalMax').value.trim();
-      const fmaxOk = v => { const n = Number(v); return v !== '' && Number.isFinite(n) && n > 0 && n <= 999.99 && Math.round(n * 100) === n * 100; };
+      const fmaxOk = v => { const n = Number(v); return v !== '' && Number.isFinite(n) && n > 0 && n <= 999.99 && Math.abs(Math.round(n * 100) - n * 100) < 1e-6; };
       if (!fmaxOk(fmax)) return say('Final mark maximum must be above 0 and at most 999.99.');
       body.finalMax = Number(fmax);
       if (!body.code) return say('Enter a subject code.');
@@ -972,9 +972,9 @@
     const s = subjectById(modelSel.value); if (!s) return;
     const msg = document.getElementById('slotsMsg'), vals = [...document.querySelectorAll('#slotsBody input[data-slot]')].map(i => i.value.trim());
     const fmax = document.getElementById('finalMaxInput').value.trim();
-    const fmaxOk = v => { const n = Number(v); return v !== '' && Number.isFinite(n) && n > 0 && n <= 999.99 && Math.round(n * 100) === n * 100; };
+    const fmaxOk = v => { const n = Number(v); return v !== '' && Number.isFinite(n) && n > 0 && n <= 999.99 && Math.abs(Math.round(n * 100) - n * 100) < 1e-6; };
     if (!fmaxOk(fmax)) { msg.innerHTML = '<div class="preview-error">Final mark maximum must be above 0 and at most 999.99.</div>'; return; }
-    const bad = vals.findIndex(v => { const n = Number(v); return v === '' || !Number.isFinite(n) || n <= 0 || n > 100 || Math.round(n * 100) !== n * 100; });
+    const bad = vals.findIndex(v => { const n = Number(v); return v === '' || !Number.isFinite(n) || n <= 0 || n > 100 || Math.abs(Math.round(n * 100) - n * 100) >= 1e-6; });
     if (bad >= 0) { msg.innerHTML = `<div class="preview-error">CM${bad + 1} maximum must be above 0 and at most 100.</div>`; return; }
     try {
       const r = await api('PUT', `/admin/api/subjects/${s.subID}/slots`, { max: vals.map(Number), finalMax: Number(fmax) });

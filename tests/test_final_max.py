@@ -181,3 +181,26 @@ def test_harvest_converts_final_rounding_down(app, admin_client):
     db.session.commit()
     ds = harvest(sub_id, admin_client.admin_id)
     assert DatasetRecord.query.filter_by(dsID=ds.dsID).one().recFinalMark == D("14.99")
+
+
+def test_patch_subject_final_max_locked(app, admin_client):
+    s = _new_subject(admin_client)
+    _lect, _off, e = _class_with_lecturer(app, s["subID"])
+    e.enrFinalMark, e.enrStatus = D("80"), "C"
+    db.session.commit()
+    body = {"code": s["code"], "name": s["name"], "numSlots": 2}
+    assert admin_client.patch(f"/admin/api/subjects/{s['subID']}", json={**body, "finalMax": 100}).status_code == 200
+    r = admin_client.patch(f"/admin/api/subjects/{s['subID']}", json={**body, "finalMax": 200})
+    assert r.status_code == 409 and "locked" in r.json["error"]
+
+
+def test_upload_save_final_max_skipped_when_locked(app, admin_client):
+    sub_id = _new_subject(admin_client)["subID"]
+    _lect, _off, e = _class_with_lecturer(app, sub_id)
+    e.enrFinalMark, e.enrStatus = D("80"), "C"
+    db.session.commit()
+    r = _upload(admin_client, sub_id, make_frame(n=40), finalMax=20, saveAsSubjectMax=True)
+    assert r.status_code == 200 and "Final mark" not in r.json["slotsSaved"]
+    assert any(x.startswith("Final mark (locked") for x in r.json["slotsSkipped"])
+    db.session.expire_all()
+    assert db.session.get(Subject, sub_id).subFinalMax == D("100")

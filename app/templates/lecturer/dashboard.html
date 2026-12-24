@@ -422,7 +422,7 @@
     const v = Number(raw);
     if (raw === '' || !Number.isFinite(v)) return null;
     const slot = /^cm([1-5])$/.exec(key), cap = slot ? cmMax(code, Number(slot[1])) : key === 'finalMark' ? SUBJECTS[code].finalMax : undefined;
-    if (cap !== undefined) return (v >= 0 && v <= cap && Math.round(v * 100) === v * 100) ? v : null;
+    if (cap !== undefined) return (v >= 0 && v <= cap && Math.abs(Math.round(v * 100) - v * 100) < 1e-6) ? v : null;
     const [lo, hi] = INT_RULES[key];
     return (Number.isInteger(v) && v >= lo && v <= hi) ? v : null;
   }
