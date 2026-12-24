@@ -28,7 +28,7 @@ def subjects(user):
             "semester": e.offering.offerSemester,
             "cm": [num(cms.get(k)) for k in range(1, sub.subNumSlots + 1)], "max": slot_maxes(sub),
             "absences": e.enrAbsences, "study": e.enrStudyTime, "fail": e.enrPastFailures,
-            "eng": e.enrEngagement, "final": num(e.enrFinalMark), "status": e.enrStatus,
+            "act": e.enrActivities, "final": num(e.enrFinalMark), "status": e.enrStatus,
             "group": e.offering.offerGroup, "assessType": sub.subAssessType,
             "closed": e.offering.offerClosedAt is not None,
             "prediction": None if p is None else {

@@ -51,7 +51,7 @@ OFFERINGS = [
 ]
 
 # (studNo, subject, semester, group): (raw carry marks, absences, study time, past failures,
-#  engagement, final mark or None, withdrawn?)
+#  activities, final mark or None, withdrawn?)
 ENROLLMENTS = {
     # CS101 A: three slots, all out of 20
     ("2023145001", "CS101", SEM_NOW, "A"): ([15.5, 16], 1, 3, 0, 1, None, False),
@@ -110,14 +110,14 @@ def _synthetic_records(num_slots: int, n: int, seed: int) -> list[dict]:
         absences = max(0, int(rnd.gauss(12 - ability * 0.55, 2.5)))
         study = min(4, max(1, round(ability / 5 + rnd.uniform(-0.8, 0.8))))
         fails = rnd.choice([0, 0, 0, 1, 2]) if ability < 10 else rnd.choice([0, 0, 0, 0, 1])
-        eng = 1 if rnd.random() < min(0.95, ability / 18) else 0
+        act = 1 if rnd.random() < min(0.95, ability / 18) else 0
         cms = [min(20, max(0, round(ability + rnd.gauss(0, 2.2), 1))) for _ in range(num_slots)]
         if rnd.random() < 0.1:  # incomplete record: keep CM1..CMj only
             j = rnd.randint(1, num_slots)
             cms = cms[:j] + [None] * (num_slots - j)
         trend = 0.15 * (cms[-1] - cms[0]) if cms[-1] is not None else 0
-        final = ability + trend + 0.6 * (study - 2.5) - 0.25 * absences + 0.6 * eng - 0.8 * fails + rnd.gauss(0, 1.6)
-        out.append({"cms": cms, "absences": absences, "study": study, "fails": fails, "eng": eng,
+        final = ability + trend + 0.6 * (study - 2.5) - 0.25 * absences + 0.6 * act - 0.8 * fails + rnd.gauss(0, 1.6)
+        out.append({"cms": cms, "absences": absences, "study": study, "fails": fails, "act": act,
                     "final": min(20, max(0, round(final, 1)))})
     return out
 
@@ -138,7 +138,7 @@ def _seed_dataset(sub: Subject, admin: User, seed: int) -> Dataset | None:
         db.session.add(DatasetRecord(dsID=ds.dsID, recNo=i, recCm1=d(cm[0]), recCm2=d(cm[1]), recCm3=d(cm[2]),
                                      recCm4=d(cm[3]), recCm5=d(cm[4]), recAbsences=r["absences"],
                                      recStudyTime=r["study"], recPastFailures=r["fails"],
-                                     recEngagement=r["eng"], recFinalMark=d(r["final"])))
+                                     recActivities=r["act"], recFinalMark=d(r["final"])))
     return ds
 
 
@@ -174,7 +174,7 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
             db.session.flush()
         offers[(code, sem, group)] = off
 
-    for (no, code, sem, group), (cms, ab, st, fail, eng, final, withdrawn) in ENROLLMENTS.items():
+    for (no, code, sem, group), (cms, ab, st, fail, act, final, withdrawn) in ENROLLMENTS.items():
         u = _user(f"{no}@emse.local", STUDENT_NAMES[no], "S")
         if not db.session.get(Student, u.userID):
             db.session.add(Student(userID=u.userID, studNo=no))
@@ -183,7 +183,7 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
         if db.session.get(Enrollment, (u.userID, off.offerID)):
             continue
         e = Enrollment(userID=u.userID, offerID=off.offerID, enrAbsences=ab, enrStudyTime=st,
-                       enrPastFailures=fail, enrEngagement=eng,
+                       enrPastFailures=fail, enrActivities=act,
                        enrFinalMark=None if final is None else Decimal(str(final)),
                        enrStatus="W" if withdrawn else ("O" if final is None else "C"))
         db.session.add(e)

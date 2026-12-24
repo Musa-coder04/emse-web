@@ -100,7 +100,7 @@ class DatasetRecord(db.Model):
     recAbsences = db.Column(db.SmallInteger)
     recStudyTime = db.Column(db.SmallInteger)
     recPastFailures = db.Column(db.SmallInteger)
-    recEngagement = db.Column(db.SmallInteger)
+    recActivities = db.Column(db.SmallInteger)
     recFinalMark = db.Column(db.Numeric(4, 2), nullable=False)
 
 
@@ -122,7 +122,7 @@ class Enrollment(db.Model):
     enrAbsences = db.Column(db.SmallInteger)
     enrStudyTime = db.Column(db.SmallInteger)
     enrPastFailures = db.Column(db.SmallInteger)
-    enrEngagement = db.Column(db.SmallInteger)
+    enrActivities = db.Column(db.SmallInteger)
     enrFinalMark = db.Column(db.Numeric(5, 2))  # as typed, 0 to subject.subFinalMax
     enrStatus = db.Column(db.CHAR(1), nullable=False, default="O")  # O ongoing, W withdrawn, C complete
     harvestedDsID = db.Column(db.Integer, db.ForeignKey("dataset.dsID"))

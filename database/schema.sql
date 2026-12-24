@@ -24,7 +24,7 @@
 --            predTier       0 = At Risk   1 = Monitor   2 = On Track
 --                           (same as the class index the models output;
 --                            final mark 0-9 -> 0, 10-14 -> 1, 15-20 -> 2)
---            enrEngagement / recEngagement   1 = yes   0 = no
+--            enrActivities / recActivities   1 = yes   0 = no
 --            userIsActive   1 = active   0 = disabled
 -- =====================================================================
 
@@ -214,7 +214,7 @@ CREATE TABLE dataset_record (
   recAbsences     SMALLINT UNSIGNED NULL,
   recStudyTime    TINYINT UNSIGNED  NULL,
   recPastFailures TINYINT UNSIGNED  NULL,
-  recEngagement   TINYINT UNSIGNED  NULL
+  recActivities   TINYINT UNSIGNED  NULL
     COMMENT '1 = yes, 0 = no',
   recFinalMark    DECIMAL(4,2)      NOT NULL,
   PRIMARY KEY (dsID, recNo),
@@ -225,7 +225,7 @@ CREATE TABLE dataset_record (
     AND recCm4 BETWEEN 0 AND 20
     AND recCm5 BETWEEN 0 AND 20
     AND recFinalMark BETWEEN 0 AND 20),
-  CONSTRAINT ck_rec_engagement CHECK (recEngagement IN (0, 1)),
+  CONSTRAINT ck_rec_activities CHECK (recActivities IN (0, 1)),
   CONSTRAINT fk_rec_dataset
     FOREIGN KEY (dsID) REFERENCES dataset (dsID) ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -263,7 +263,7 @@ CREATE TABLE subject_offering (
 -- harvestedDsID: the dataset this enrollment was harvested into
 -- (NULL = not harvested yet). At most one harvest per enrollment.
 -- Dropping a dataset frees its enrollments (SET NULL) for re-harvest.
--- enrEngagement: 1 = took part in engagement activities, 0 = did not.
+-- enrActivities: 1 = takes part in extra-curricular activities, 0 = does not.
 -- ---------------------------------------------------------------------
 CREATE TABLE enrollment (
   userID          INT UNSIGNED      NOT NULL,
@@ -271,8 +271,8 @@ CREATE TABLE enrollment (
   enrAbsences     SMALLINT UNSIGNED NULL,
   enrStudyTime    TINYINT UNSIGNED  NULL,
   enrPastFailures TINYINT UNSIGNED  NULL,
-  enrEngagement   TINYINT UNSIGNED  NULL
-    COMMENT '1 = took part in engagement activities, 0 = did not',
+  enrActivities   TINYINT UNSIGNED  NULL
+    COMMENT '1 = takes part in extra-curricular activities, 0 = does not',
   enrFinalMark    DECIMAL(5,2)      NULL
     COMMENT 'Actual final mark as typed, 0 to subject.subFinalMax (trigger); NOT NULL means the record is complete',
   enrStatus       CHAR(1)           NOT NULL DEFAULT 'O'
@@ -283,7 +283,7 @@ CREATE TABLE enrollment (
   KEY ix_enrollment_offering (offerID),
   KEY ix_enrollment_harvest (harvestedDsID),
   CONSTRAINT ck_enr_final CHECK (enrFinalMark >= 0),
-  CONSTRAINT ck_enr_engagement CHECK (enrEngagement IN (0, 1)),
+  CONSTRAINT ck_enr_activities CHECK (enrActivities IN (0, 1)),
   CONSTRAINT ck_enr_status CHECK (
        (enrStatus = 'C' AND enrFinalMark IS NOT NULL)
     OR (enrStatus IN ('O', 'W') AND enrFinalMark IS NULL)),

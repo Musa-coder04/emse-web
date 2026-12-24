@@ -45,7 +45,7 @@ def _row(e: Enrollment, slots: int) -> dict:
         "userID": e.userID, "name": e.student.user.userFullName, "matric": e.student.studNo,
         "cm": [num(cms.get(k)) for k in range(1, slots + 1)],
         "absences": e.enrAbsences, "study": e.enrStudyTime, "fail": e.enrPastFailures,
-        "eng": e.enrEngagement, "final": num(e.enrFinalMark), "status": e.enrStatus,
+        "act": e.enrActivities, "final": num(e.enrFinalMark), "status": e.enrStatus,
         "predTier": None if p is None else p.predTier,
         "predCheckpoint": None if p is None else p.predCheckpoint,
     }
@@ -103,7 +103,7 @@ def offering(user, offer_id):
 @role_required("L")
 def update_record(user, offer_id, user_id):
     """Full record edit from the modal. Body: {"cm": [..one per slot, null clears..],
-    "absences", "studyTime", "pastFailures", "engagement", "finalMark" (null clears),
+    "absences", "studyTime", "pastFailures", "activities", "finalMark" (null clears),
     "withdrawn": true|false}. A final mark makes the student complete."""
     off = _own_open_offering(user, offer_id)
     e = _enrollment(off, user_id)
@@ -221,7 +221,7 @@ def predict_class(user, offer_id):
 # ---------------------------------------------------------------- CSV upload
 CSV_KEYS = {"studno": "studNo", "cm1": "cm1", "cm2": "cm2", "cm3": "cm3", "cm4": "cm4", "cm5": "cm5",
             "absences": "absences", "studytime": "studyTime", "pastfailures": "pastFailures",
-            "engagement": "engagement", "finalmark": "finalMark",
+            "activities": "activities", "engagement": "activities", "finalmark": "finalMark",  # engagement: old name
             # other names lecturers' own spreadsheets use (matched after norm_key)
             "matricno": "studNo", "matricnumber": "studNo", "studentno": "studNo", "studentid": "studNo",
             "carrymark1": "cm1", "carrymark2": "cm2", "carrymark3": "cm3", "carrymark4": "cm4",
@@ -229,7 +229,7 @@ CSV_KEYS = {"studno": "studNo", "cm1": "cm1", "cm2": "cm2", "cm3": "cm3", "cm4":
 
 
 FIELD_LABEL = {"absences": "Absences", "studyTime": "Study time", "pastFailures": "Past failures",
-               "engagement": "Engagement", "finalMark": "Final mark"}
+               "activities": "Activities", "finalMark": "Final mark"}
 
 
 def _shown(v):

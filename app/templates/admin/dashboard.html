@@ -815,7 +815,7 @@
                <label class="inline-field check-line" style="margin-top:10px;"><input type="checkbox" id="dsSaveMax">Also save these as this subject's maximums (any that already have marks keep theirs)</label></div>
              <div id="dsExample"></div>
              <div class="field"><label>CSV file</label><input type="file" id="dsFile" class="file-input" accept=".csv,text/csv"></div>
-             <div class="preview-note"><strong>*</strong> required, the other columns are optional. studyTime is 1–4, engagement 0 or 1. Marks are checked against the maximums above and stored rescaled to 0–20 (the final mark is rounded down, so its tier never changes). Rows above a maximum are rejected. <strong>No names or student numbers.</strong></div>
+             <div class="preview-note"><strong>*</strong> required, the other columns are optional. studyTime is 1–4, activities 0 or 1. Marks are checked against the maximums above and stored rescaled to 0–20 (the final mark is rounded down, so its tier never changes). Rows above a maximum are rejected. <strong>No names or student numbers.</strong></div>
              <div class="data-notice" role="note"><strong>Training data must be de-identified</strong> and used only to train EMSE's models. Check the file has no names, numbers or emails before uploading.</div>
              <div id="dsPreview"></div>`,
       buttons: [{ id: 'dsCancel', label: 'Cancel', onClick: closeModal },
@@ -839,7 +839,7 @@
       if (!caps.length) return;
       const cms = caps.map((_, i) => `cm${i + 1}`);
       el.querySelector('#dsExample').innerHTML = csvExample({ title: 'Your file should look like this', file: 'dataset-template.csv',
-        cols: [...cms, 'absences', 'studyTime', 'pastFailures', 'engagement', 'finalMark'], required: ['cm1', 'finalMark'],
+        cols: [...cms, 'absences', 'studyTime', 'pastFailures', 'activities', 'finalMark'], required: ['cm1', 'finalMark'],
         rows: [[...caps.map(m => Math.round((Number(m) || 20) * 0.7)), 2, 3, 0, 1, Math.round(fmax() * 0.7)], [...caps.map(m => Math.round((Number(m) || 20) * 0.45)), 6, 2, 1, 0, Math.round(fmax() * 0.45)]] });
     }
     const fmax = () => Number(el.querySelector('#dsFinalMax').value.trim()) || 20;

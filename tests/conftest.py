@@ -30,7 +30,7 @@ def make_frame(n: int = 200, slots: int = 2, seed: int = 0) -> pd.DataFrame:
     df["absences"] = rng.integers(0, 11, n).astype(float)
     df["study_time"] = rng.integers(1, 5, n).astype(float)
     df["past_failures"] = rng.integers(0, 3, n).astype(float)
-    df["engagement"] = rng.integers(0, 2, n).astype(float)
+    df["activities"] = rng.integers(0, 2, n).astype(float)
     df["final_mark"] = final
     return df
 

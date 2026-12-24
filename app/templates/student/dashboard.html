@@ -262,7 +262,7 @@
      so it shows as "—" here. */
   const STUDY_LABEL = { 1: '< 2 h', 2: '2–5 h', 3: '5–10 h', 4: '> 10 h' };
   const TIER_LABEL = { 'at-risk': 'At Risk', 'monitor': 'Monitor', 'on-track': 'On Track', 'pending': 'Not predicted', 'withdrawn': 'Withdrawn' };
-  const FEATURE_LABEL = { absences: 'Absences', study_time: 'Study Time', past_failures: 'Past Failures', engagement: 'Engagement' };
+  const FEATURE_LABEL = { absences: 'Absences', study_time: 'Study Time', past_failures: 'Past Failures', activities: 'Activities' };
   let subjectsData = [];
   const attendancePct = s => (s.sessions && s.absences != null ? Math.max(0, (s.sessions - s.absences) / s.sessions * 100) : null);
   const label = s => `${s.code} — ${s.name}`;
@@ -299,7 +299,7 @@
   try { if (localStorage.getItem(STYLE_KEY) === 'stats') perfMode = 'stats'; } catch (e) { /* storage unavailable */ }
   const withAlpha = (hex, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); if (!m) return hex; const n = parseInt(m[1], 16); return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`; };
   // One axis per model input: every carry mark of the subject (CM1..CMn) plus absences (shown as presence),
-  // study time, past failures (shown as clean record) and engagement. Missing values leave a gap.
+  // study time, past failures (shown as clean record) and activities. Missing values leave a gap.
   function statProfile(s) {
     const labels = [], values = [], raw = [];
     s.cm.forEach((v, i) => {
@@ -308,12 +308,12 @@
       raw.push(v === null ? 'Not entered yet' : `${v} out of ${s.max[i]} (${(v / s.max[i] * 100).toFixed(0)}%)`);
     });
     const pres = attendancePct(s);
-    labels.push('Presence', 'Study time', 'Clean record', 'Engagement');
-    values.push(pres, s.study ? s.study / 4 * 100 : null, s.fail == null ? null : Math.max(0, 100 - s.fail * 100 / 3), s.eng == null ? null : (s.eng ? 100 : 0));
+    labels.push('Presence', 'Study time', 'Clean record', 'Activities');
+    values.push(pres, s.study ? s.study / 4 * 100 : null, s.fail == null ? null : Math.max(0, 100 - s.fail * 100 / 3), s.act == null ? null : (s.act ? 100 : 0));
     raw.push(pres == null ? `Attendance not available (${dash(s.absences)} absences)` : `${pres.toFixed(1)}% attendance (${s.absences} absence${s.absences === 1 ? '' : 's'})`,
              s.study ? STUDY_LABEL[s.study] + ' per week' : 'Not recorded',
              s.fail == null ? 'Not recorded' : `${s.fail} past failure${s.fail === 1 ? '' : 's'}`,
-             s.eng == null ? 'Not recorded' : s.eng ? 'Takes part in activities' : 'No activities');
+             s.act == null ? 'Not recorded' : s.act ? 'Takes part in activities' : 'No extra-curricular activities');
     return { labels, values, raw };
   }
   function drawPerf() {
@@ -379,7 +379,7 @@
     if (f === 'absences') return s.absences == null ? 'not recorded' : `${s.absences} absence${s.absences === 1 ? '' : 's'}`;
     if (f === 'study_time') return s.study ? `${STUDY_LABEL[s.study]} a week` : 'not recorded';
     if (f === 'past_failures') return s.fail == null ? 'not recorded' : `${s.fail} past failure${s.fail === 1 ? '' : 's'}`;
-    if (f === 'engagement') return s.eng == null ? 'not recorded' : s.eng ? 'takes part in activities' : 'no extra activities';
+    if (f === 'activities') return s.act == null ? 'not recorded' : s.act ? 'takes part in activities' : 'no extra activities';
     return '';
   }
   function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.6 ? 'strong' : r >= 0.25 ? 'moderate' : 'slight'; }
@@ -395,7 +395,7 @@
         if (v != null && v / s.max[k] * 100 < pct) out.push(`Your <b>CM${k + 1} was ${v} / ${s.max[k]}</b>, below ${pct}%. Ask your lecturer for feedback on it so the next one goes better.`); }
       else if (f === 'absences' && s.absences) out.push(`<b>Attend every remaining class.</b> Your ${s.absences} absence${s.absences === 1 ? ' is' : 's are'} pulling your prediction down.`);
       else if (f === 'study_time' && s.study && s.study < 4) out.push(`<b>Study more each week:</b> from ${STUDY_LABEL[s.study]} up to <b>${STUDY_LABEL[s.study + 1]}</b>.`);
-      else if (f === 'engagement' && s.eng === 0) out.push(`<b>Join class activities</b> such as tutorials, discussions or study groups.`);
+      else if (f === 'activities' && s.act === 0) out.push(`<b>Try an extra-curricular activity</b> such as a club, society or sport.`);
     });
     if (scores.some(x => x.f === 'past_failures' && x.v < 0) && out.length) out.push('Past failures cannot change, so put your effort into the steps above.');
     if (!next) out.unshift('<b>Keep doing what you are doing.</b> The factors under "Helping you" are what keep you On Track.');

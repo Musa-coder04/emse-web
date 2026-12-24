@@ -14,9 +14,9 @@ DEFAULT_SLOT_MAX = Decimal("20")   # subject_slot has no row for the slot
 DEFAULT_FINAL_MAX = Decimal("20")  # the training scale; also used when no subject is known
 TWO_DP = Decimal("0.01")
 
-INT_RULES = {"absences": (0, 999), "studyTime": (1, 4), "pastFailures": (0, 9), "engagement": (0, 1)}
+INT_RULES = {"absences": (0, 999), "studyTime": (1, 4), "pastFailures": (0, 9), "activities": (0, 1)}
 ENR_COLUMN = {"absences": "enrAbsences", "studyTime": "enrStudyTime",
-              "pastFailures": "enrPastFailures", "engagement": "enrEngagement"}
+              "pastFailures": "enrPastFailures", "activities": "enrActivities"}
 
 
 class RecordError(ValueError):

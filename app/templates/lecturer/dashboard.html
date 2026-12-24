@@ -288,7 +288,7 @@
                 <div class="dropzone-sub">or <span style="color:var(--accent-blue);font-weight:600;">browse files</span></div>
               </div>
               <input type="file" id="csvInput" accept=".csv,text/csv" hidden>
-              <div class="dropzone-meta"><strong>*</strong> required. Matric No also works for studNo. Add students with the class list first, then upload marks. Each carry mark must be within its maximum; studyTime 1–4, engagement 0 or 1, finalMark within the subject's final mark maximum · A blank cell leaves the value unchanged · Max 5 MB</div>
+              <div class="dropzone-meta"><strong>*</strong> required. Matric No also works for studNo. Add students with the class list first, then upload marks. Each carry mark must be within its maximum; studyTime 1–4, activities 0 or 1, finalMark within the subject's final mark maximum · A blank cell leaves the value unchanged · Max 5 MB</div>
               <div class="data-notice" role="note"><strong>Student records are personal data.</strong> Upload only records of students in a class you teach, keep the file private, and delete your local copy once it is uploaded. Prototype note: student consent is not recorded yet.</div>
               <div id="uploadPreview"></div>
             </div>
@@ -382,7 +382,7 @@
      Data comes from /lecturer/api/bootstrap. SUBJECTS and classData are keyed by the offering's display
      key (subject code, plus the semester if the same subject is taught twice).
      Row = one enrollment: cm[] (one entry per subject slot, null = not entered), absences, study (1-4),
-     fail (past failures), eng (0/1), final (0 to the subject's final mark maximum), pred (tier key). Attendance is derived:
+     fail (past failures), act (0/1), final (0 to the subject's final mark maximum), pred (tier key). Attendance is derived:
      (totalSessions - absences) / totalSessions. It is display-only and never a model input.
      Total sessions has no column in schema.sql yet (open question), so it is kept in this browser. */
   const SUBJECTS = {}, classData = {};
@@ -400,7 +400,7 @@
   const STATUS_BADGE = { O: 'badge-scheduled', W: 'badge-weak', C: 'badge-good' };
 
   function loadSessions(id) { try { const v = Number(localStorage.getItem(SESSIONS_KEY(id))); return Number.isInteger(v) && v > 0 ? v : 14; } catch (e) { return 14; } }
-  function toRow(r) { return { userID: r.userID, name: r.name, matric: r.matric, cm: r.cm, absences: r.absences, study: r.study, fail: r.fail, eng: r.eng, final: r.final, status: r.status, pred: tierKey(r.predTier), predCheckpoint: r.predCheckpoint }; }
+  function toRow(r) { return { userID: r.userID, name: r.name, matric: r.matric, cm: r.cm, absences: r.absences, study: r.study, fail: r.fail, act: r.act, final: r.final, status: r.status, pred: tierKey(r.predTier), predCheckpoint: r.predCheckpoint }; }
   function storeOffering(o) {
     SUBJECTS[o.key] = { offerID: o.offerID, code: o.code, name: o.name, semester: o.semester, group: o.group, slots: o.slots, max: o.max, finalMax: o.finalMax,
                         sessions: (SUBJECTS[o.key] && SUBJECTS[o.key].sessions) || loadSessions(o.offerID), lastRun: o.lastRun ? fmtDate(new Date(o.lastRun)) : null,
@@ -416,7 +416,7 @@
     renderRows(); renderMarks(); renderHistory(); renderReportCards(); refreshDashboard();
   }
 
-  const INT_RULES = { absences: [0, 999], studyTime: [1, 4], pastFailures: [0, 9], engagement: [0, 1] };
+  const INT_RULES = { absences: [0, 999], studyTime: [1, 4], pastFailures: [0, 9], activities: [0, 1] };
   const cmMax = (code, k) => (SUBJECTS[code].max || [])[k - 1];     // each slot has its own maximum
   function validValue(key, raw, code) {
     const v = Number(raw);
@@ -552,7 +552,7 @@
           ${num('rf_abs', `Absences (max ${SUBJECTS[code].sessions})`, s.absences, `max="${SUBJECTS[code].sessions}"`)}
           ${sel('rf_study', 'Study time', Object.entries(STUDY_LABEL), s.study)}
           ${num('rf_fail', 'Past failures (0–9)', s.fail, 'max="9"')}
-          ${sel('rf_eng', 'Engagement activities', [[1, 'Yes'], [0, 'No']], s.eng)}
+          ${sel('rf_act', 'Extra-curricular activities', [[1, 'Yes'], [0, 'No']], s.act)}
           ${num('rf_final', `Final mark (0–${SUBJECTS[code].finalMax})`, s.final, `max="${SUBJECTS[code].finalMax}"`)}
           <div class="form-row"><label class="form-label" for="rf_status">Status</label><select class="select-input" id="rf_status" style="width:100%;">
             <option value="O" ${s.status !== 'W' ? 'selected' : ''}>Ongoing (Complete once a final mark is entered)</option>
@@ -562,7 +562,7 @@
     });
     async function save() {
       const g = id => el.querySelector('#' + id).value.trim();
-      const out = { cm: [], absences: null, study: null, fail: null, eng: null, final: null };
+      const out = { cm: [], absences: null, study: null, fail: null, act: null, final: null };
       const fail = why => { el.querySelector('#rfMsg').innerHTML = `<div class="preview-error">${esc(why)}</div>`; };
       for (let k = 1; k <= slots; k++) {
         const raw = g('rf_cm' + k); if (raw === '') { out.cm.push(null); continue; }
@@ -575,14 +575,14 @@
       if (out.absences !== null && out.absences > SUBJECTS[code].sessions) return fail(`Absences cannot exceed total sessions (${SUBJECTS[code].sessions}).`);
       if (!opt('rf_study', 'studyTime', 'study')) return fail('Study time must be 1–4.');
       if (!opt('rf_fail', 'pastFailures', 'fail')) return fail('Past failures must be a whole number from 0 to 9.');
-      if (!opt('rf_eng', 'engagement', 'eng')) return fail('Engagement must be Yes or No.');
+      if (!opt('rf_act', 'activities', 'act')) return fail('Extra-curricular activities must be Yes or No.');
       if (!opt('rf_final', 'finalMark', 'final')) return fail(`Final mark must be a number from 0 to ${SUBJECTS[code].finalMax}.`);
       const withdrawn = g('rf_status') === 'W';
       if (withdrawn && out.final !== null) return fail('A withdrawn student has no final mark. Clear the final mark or set the status to ongoing.');
       const btn = el.querySelector('#rfSave'); btn.disabled = true;
       try {
         const row = await api('PATCH', `/lecturer/api/offerings/${SUBJECTS[code].offerID}/students/${s.userID}`,
-          { cm: out.cm, absences: out.absences, studyTime: out.study, pastFailures: out.fail, engagement: out.eng, finalMark: out.final, withdrawn });
+          { cm: out.cm, absences: out.absences, studyTime: out.study, pastFailures: out.fail, activities: out.act, finalMark: out.final, withdrawn });
         classData[code][i] = toRow(row);
       } catch (err) { btn.disabled = false; return fail(err.message); }
       renderRows(); renderMarks(); refreshDashboard(); closeModal(); toast(`Record for ${s.name} saved.`);
@@ -754,7 +754,7 @@
     box.innerHTML = csvExample({ title: '1. Class list (adds students)', file: 'class-list-template.csv',
         cols: ['studNo'], required: ['studNo'], rows: [['2024000001'], ['2024000002']] })
       + csvExample({ title: '2. Marks (students already in the class)', file: `${sub.code}-marks-template.csv`,
-        cols: ['studNo', ...caps.map((_, i) => `cm${i + 1}`), 'absences', 'studyTime', 'pastFailures', 'engagement', 'finalMark'], required: ['studNo'],
+        cols: ['studNo', ...caps.map((_, i) => `cm${i + 1}`), 'absences', 'studyTime', 'pastFailures', 'activities', 'finalMark'], required: ['studNo'],
         rows: [['2024000001', ...caps.map(m => Math.round(m * 0.7)), 2, 3, 0, 1, ''], ['2024000002', ...caps.map(m => Math.round(m * 0.45)), 6, 2, 1, 0, '']] });
   }
   function resetUpload() {
@@ -876,12 +876,12 @@
       const a = attendancePct(r.absences, sub.sessions);
       return `<tr><td>${esc(r.name)}</td><td>${esc(r.matric)}</td>${r.cm.map(v => `<td>${fmt1(v)}</td>`).join('')}
         <td>${r.absences == null ? '—' : r.absences}</td><td>${a == null ? '—' : a.toFixed(1) + '%'}</td><td>${r.study ? STUDY_LABEL[r.study] : '—'}</td>
-        <td>${r.fail == null ? '—' : r.fail}</td><td>${r.eng == null ? '—' : r.eng ? 'Yes' : 'No'}</td><td>${badgeLabel[r.pred]}</td></tr>`;
+        <td>${r.fail == null ? '—' : r.fail}</td><td>${r.act == null ? '—' : r.act ? 'Yes' : 'No'}</td><td>${badgeLabel[r.pred]}</td></tr>`;
     }).join('');
     return `<h1>${esc(sub.code)} — ${esc(sub.name)} (group ${esc(sub.group)})</h1>
       <div class="meta">EMSE class report · Sem ${esc(sub.semester)} · ${esc(lecturer)} · Generated ${fmtDate()}</div>
       <div class="tiers"><span>At Risk: ${tiers['at-risk']}</span><span>Monitor: ${tiers['monitor']}</span><span>On Track: ${tiers['on-track']}</span><span>Not predicted: ${tiers.pending}</span><span>Total sessions: ${sub.sessions}</span></div>
-      <table><thead><tr><th>Student</th><th>Matric No.</th>${Array.from({ length: sub.slots }, (_, i) => `<th>CM${i + 1} (/${sub.max[i]})</th>`).join('')}<th>Absences</th><th>Attendance</th><th>Study time</th><th>Past fail.</th><th>Engagement</th><th>Predicted</th></tr></thead><tbody>${body}</tbody></table>
+      <table><thead><tr><th>Student</th><th>Matric No.</th>${Array.from({ length: sub.slots }, (_, i) => `<th>CM${i + 1} (/${sub.max[i]})</th>`).join('')}<th>Absences</th><th>Attendance</th><th>Study time</th><th>Past fail.</th><th>Activities</th><th>Predicted</th></tr></thead><tbody>${body}</tbody></table>
       <div class="meta" style="margin-top:12px;">Predictions support early intervention and are not final grades. Attendance is derived from absences and total sessions.</div>`;
   }
 

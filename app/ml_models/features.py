@@ -10,7 +10,7 @@ import pandas as pd
 
 MAX_SLOTS = 5
 CM_COLS = [f"CM{i}" for i in range(1, MAX_SLOTS + 1)]
-BEHAVIOURAL_COLS = ["absences", "study_time", "past_failures", "engagement"]
+BEHAVIOURAL_COLS = ["absences", "study_time", "past_failures", "activities"]
 TARGET_COL = "final_mark"
 
 # predTier codes in schema.sql (same as the model's class index).

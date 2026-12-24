@@ -54,7 +54,7 @@ DEFAULT_ARTIFACT_ROOT = ROOT / "app" / "ml_models" / "artifacts"
 def load_uci(path: str | Path) -> pd.DataFrame:
     """UCI student-por/mat CSV -> EMSE column names.
     G1 -> CM1, G2 -> CM2, G3 -> final_mark (terminal-outcome proxy).
-    VERIFY: engagement is mapped from UCI 'activities' (extra-curricular yes/no)."""
+    activities comes from UCI 'activities' (extra-curricular yes/no)."""
     raw = pd.read_csv(path, sep=None, engine="python")
     return pd.DataFrame({
         "CM1": raw["G1"].astype(float),
@@ -62,14 +62,14 @@ def load_uci(path: str | Path) -> pd.DataFrame:
         "absences": raw["absences"].astype(float),
         "study_time": raw["studytime"].astype(float),
         "past_failures": raw["failures"].astype(float),
-        "engagement": (raw["activities"].str.strip().str.lower() == "yes").astype(float),
+        "activities": (raw["activities"].str.strip().str.lower() == "yes").astype(float),
         TARGET_COL: raw["G3"].astype(float),
     })
 
 
 def load_records_csv(path: str | Path) -> pd.DataFrame:
     """CSV already using EMSE names: CM1..CM5, absences, study_time,
-    past_failures, engagement, final_mark (missing CM columns are allowed)."""
+    past_failures, activities, final_mark (missing CM columns are allowed)."""
     df = pd.read_csv(path)
     missing = [c for c in BEHAVIOURAL_COLS + [TARGET_COL, "CM1"] if c not in df.columns]
     if missing:

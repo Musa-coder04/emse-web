@@ -58,7 +58,7 @@ def run_prediction(enrollment: Enrollment, actor_id: int) -> Prediction:
         "absences": enrollment.enrAbsences,
         "study_time": enrollment.enrStudyTime,
         "past_failures": enrollment.enrPastFailures,
-        "engagement": enrollment.enrEngagement,
+        "activities": enrollment.enrActivities,
     }
     model = predictor.load_model(current_app.config["ARTIFACT_ROOT"],
                                  model_row.modelArtifactPath, model_row.modelArtifactSha256)
@@ -134,7 +134,7 @@ def harvest(sub_id: int, admin_id: int) -> Dataset | None:
             recCm1=cms.get(1), recCm2=cms.get(2), recCm3=cms.get(3),
             recCm4=cms.get(4), recCm5=cms.get(5),
             recAbsences=e.enrAbsences, recStudyTime=e.enrStudyTime,
-            recPastFailures=e.enrPastFailures, recEngagement=e.enrEngagement,
+            recPastFailures=e.enrPastFailures, recActivities=e.enrActivities,
             recFinalMark=final_to_scale_20(e.enrFinalMark, fmax)))  # typed mark -> 0-20, rounded down
         e.harvestedDsID = ds.dsID
     audit(admin_id, "HARVEST_DATASET", "dataset", ds.dsID, {"subID": sub_id, "rows": len(rows)})
@@ -150,10 +150,10 @@ def dataset_frame(ds_ids: list[int]) -> pd.DataFrame:
         "CM1": as_float(r.recCm1), "CM2": as_float(r.recCm2), "CM3": as_float(r.recCm3),
         "CM4": as_float(r.recCm4), "CM5": as_float(r.recCm5),
         "absences": as_float(r.recAbsences), "study_time": as_float(r.recStudyTime),
-        "past_failures": as_float(r.recPastFailures), "engagement": as_float(r.recEngagement),
+        "past_failures": as_float(r.recPastFailures), "activities": as_float(r.recActivities),
         TARGET_COL: as_float(r.recFinalMark),
     } for r in recs], columns=CM_COLS + ["absences", "study_time", "past_failures",
-                                         "engagement", TARGET_COL], dtype=float)
+                                         "activities", TARGET_COL], dtype=float)
 
 
 def next_model_version(subject, artifact_root) -> int:

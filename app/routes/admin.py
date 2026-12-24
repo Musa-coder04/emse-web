@@ -595,7 +595,8 @@ def delete_dataset(user, ds_id):
 
 
 DS_KEYS = {"cm1": "cm1", "cm2": "cm2", "cm3": "cm3", "cm4": "cm4", "cm5": "cm5", "absences": "absences",
-           "studytime": "studyTime", "pastfailures": "pastFailures", "engagement": "engagement",
+           "studytime": "studyTime", "pastfailures": "pastFailures", "activities": "activities",
+           "engagement": "activities",  # old name, still accepted
            "finalmark": "finalMark"}
 DS_IDENTIFYING = {"studno", "name", "fullname", "email", "matric", "matricno", "lectno"}
 
@@ -720,7 +721,7 @@ def upload_dataset(user):
             dsID=ds.dsID, recNo=rec_no, recCm1=v["cm1"], recCm2=v.get("cm2"), recCm3=v.get("cm3"),
             recCm4=v.get("cm4"), recCm5=v.get("cm5"), recAbsences=v.get("absences"),
             recStudyTime=v.get("studyTime"), recPastFailures=v.get("pastFailures"),
-            recEngagement=v.get("engagement"), recFinalMark=v["finalMark"]))
+            recActivities=v.get("activities"), recFinalMark=v["finalMark"]))
     saved, skipped = {}, []
     if data.get("saveAsSubjectMax"):
         current = {p["slot"]: p for p in _slots_payload(sub)}
