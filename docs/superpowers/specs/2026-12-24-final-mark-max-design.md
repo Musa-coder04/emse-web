@@ -51,7 +51,14 @@ existing subjects, marks, datasets or models changing.
 - **Admin training CSV upload:** a "Final mark is out of" field next to the
   carry-mark maximums, defaulting to the subject's maximum (the UCI files
   need 20). Option "save as the subject's maximum" covers it too, like the
-  carry-mark maximums.
+  carry-mark maximums (skipped and reported if the maximum is already locked).
+  Rows whose final mark is above the stated maximum are listed in the
+  upload preview with the reason and left out, as rows with a carry mark
+  above its maximum are today.
+- **Uploading a dataset does not lock the maximum.** Training data is saved
+  on 0–20, so a later change to the subject's maximum cannot reinterpret it.
+  Only lecturers' final marks lock it, which keeps it in step with the
+  carry-mark maximums (locked only by carry marks lecturers enter).
 - Student and lecturer pages already describe tiers as percentages
   (student page TARGET_PCT 50/75); only labels that say "0–20" change.
 
