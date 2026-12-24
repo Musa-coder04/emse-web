@@ -295,7 +295,7 @@
             <div class="tune-panel" id="tunePanel"></div>
           </div>
           <div class="card" style="margin-top:18px;">
-            <div class="card-header"><div><div class="card-title">Carry-mark slots</div><div class="card-title-sub">Maximum score of each carry mark. Lecturers enter marks out of this maximum; the model sees every mark rescaled to 0–20. A slot is locked once any mark has been entered in it.</div></div>
+            <div class="card-header"><div><div class="card-title">Carry-mark slots and final mark</div><div class="card-title-sub">Maximum score of each carry mark and of the final mark. Lecturers enter marks out of these maximums; the model sees every mark rescaled to 0–20, and the tier comes from the final mark's percentage (below 50% At Risk, below 75% Monitor, otherwise On Track). Each one locks once a lecturer has entered a mark in it.</div></div>
               <button class="btn btn-primary" id="saveSlots">Save maximums</button></div>
             <div class="table-wrap">
               <table>
@@ -768,6 +768,8 @@
                <div class="preview-note">Coursework only: <strong>predictions stop once every carry mark is in</strong>, because the marks already settle the result.</div></div>
              <div class="field"><label>Maximum score of each carry mark</label><div id="sbMax" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
                <div class="preview-note">Lecturers enter marks out of these. <strong>A slot that already has marks keeps its maximum.</strong></div></div>
+             <div class="field"><label for="sbFinalMax">Final mark is out of</label><input class="cm-input" id="sbFinalMax" inputmode="decimal" min="1" value="${s ? s.finalMax : 100}" ${s && s.finalLocked ? 'disabled title="Locked: final marks already entered"' : ''}>
+               <div class="preview-note">The tier comes from the percentage: below 50% At Risk, below 75% Monitor, otherwise On Track. ${s && s.finalLocked ? '<strong>Locked: final marks have been entered.</strong>' : '<strong>Locked once a lecturer enters a final mark.</strong>'}</div></div>
              <div id="sbMsg"></div>`,
       buttons: [{ id: 'sbCancel', label: 'Cancel', onClick: closeModal }, { id: 'sbSave', label: s ? 'Save' : 'Create subject', cls: 'btn-primary', onClick: save }],
     });
@@ -784,6 +786,10 @@
       const body = { code: el.querySelector('#sbCode').value.trim(), name: el.querySelector('#sbName').value.trim(),
                      numSlots: Number(el.querySelector('#sbSlots').value), assessType: el.querySelector('#sbAssess').value,
                      slotMax: [...el.querySelectorAll('#sbMax input')].map(i => Number(i.value.trim())) };
+      const fmax = el.querySelector('#sbFinalMax').value.trim();
+      const fmaxOk = v => { const n = Number(v); return v !== '' && Number.isFinite(n) && n > 0 && n <= 999.99 && Math.round(n * 100) === n * 100; };
+      if (!fmaxOk(fmax)) return say('Final mark maximum must be above 0 and at most 999.99.');
+      body.finalMax = Number(fmax);
       if (!body.code) return say('Enter a subject code.');
       if (!body.name) return say('Enter a subject name.');
       const bad = body.slotMax.findIndex(v => !Number.isFinite(v) || v <= 0 || v > 100);
@@ -804,11 +810,12 @@
     const el = openModal({
       title: 'Upload training dataset', wide: true,
       body: `<div class="field"><label>Subject</label><select class="select-input" id="dsSub" style="width:100%;">${subjectOptions()}</select></div>
-             <div class="field"><label>Each carry mark in this file is out of</label><div id="dsMax" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
-               <label class="inline-field check-line" style="margin-top:10px;"><input type="checkbox" id="dsSaveMax">Also save these as this subject's carry-mark slot maximums (slots that already have marks keep theirs)</label></div>
+             <div class="field"><label>Each carry mark in this file is out of</label><div id="dsMax" style="display:flex; flex-wrap:wrap; gap:10px;"></div></div>
+             <div class="field"><label for="dsFinalMax">Final mark in this file is out of</label><input class="cm-input" id="dsFinalMax" inputmode="decimal" min="1" aria-label="Final mark out of">
+               <label class="inline-field check-line" style="margin-top:10px;"><input type="checkbox" id="dsSaveMax">Also save these as this subject's maximums (any that already have marks keep theirs)</label></div>
              <div id="dsExample"></div>
              <div class="field"><label>CSV file</label><input type="file" id="dsFile" class="file-input" accept=".csv,text/csv"></div>
-             <div class="preview-note"><strong>*</strong> required, the other columns are optional. studyTime is 1–4, engagement 0 or 1. Carry marks are checked against the maximums above and stored rescaled to 0–20; <strong>finalMark must be 0–20. No names or student numbers.</strong></div>
+             <div class="preview-note"><strong>*</strong> required, the other columns are optional. studyTime is 1–4, engagement 0 or 1. Marks are checked against the maximums above and stored rescaled to 0–20 (the final mark is rounded down, so its tier never changes). Rows above a maximum are rejected. <strong>No names or student numbers.</strong></div>
              <div class="data-notice" role="note"><strong>Training data must be de-identified</strong> and used only to train EMSE's models. Check the file has no names, numbers or emails before uploading.</div>
              <div id="dsPreview"></div>`,
       buttons: [{ id: 'dsCancel', label: 'Cancel', onClick: closeModal },
@@ -822,6 +829,7 @@
       try {
         const r = await api('GET', `/admin/api/subjects/${sub()}/slots`);
         box.innerHTML = r.slots.map(x => `<label class="inline-field">CM${x.slot} <input class="cm-input" data-slot="${x.slot}" inputmode="decimal" min="1" value="${x.max}" aria-label="CM${x.slot} out of"></label>`).join('');
+        el.querySelector('#dsFinalMax').value = r.finalMax;
       } catch (err) { box.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; }
       drawExample();
     }
@@ -832,9 +840,11 @@
       const cms = caps.map((_, i) => `cm${i + 1}`);
       el.querySelector('#dsExample').innerHTML = csvExample({ title: 'Your file should look like this', file: 'dataset-template.csv',
         cols: [...cms, 'absences', 'studyTime', 'pastFailures', 'engagement', 'finalMark'], required: ['cm1', 'finalMark'],
-        rows: [[...caps.map(m => Math.round((Number(m) || 20) * 0.7)), 2, 3, 0, 1, 14], [...caps.map(m => Math.round((Number(m) || 20) * 0.45)), 6, 2, 1, 0, 9]] });
+        rows: [[...caps.map(m => Math.round((Number(m) || 20) * 0.7)), 2, 3, 0, 1, Math.round(fmax() * 0.7)], [...caps.map(m => Math.round((Number(m) || 20) * 0.45)), 6, 2, 1, 0, Math.round(fmax() * 0.45)]] });
     }
+    const fmax = () => Number(el.querySelector('#dsFinalMax').value.trim()) || 20;
     el.querySelector('#dsMax').addEventListener('change', () => { drawExample(); refresh(); });
+    el.querySelector('#dsFinalMax').addEventListener('change', () => { drawExample(); refresh(); });
     const show = r => {
       btn.disabled = !!r.error || !r.good;
       prev.innerHTML = r.error ? `<div class="preview-error">${esc(r.error)}</div>`
@@ -842,16 +852,17 @@
     };
     async function refresh() {
       if (!file) return;
-      try { show(await api('POST', '/admin/api/datasets', { subID: sub(), fileName: file.name, text, slotMax: maxes(), commit: false })); }
+      try { show(await api('POST', '/admin/api/datasets', { subID: sub(), fileName: file.name, text, slotMax: maxes(), finalMax: el.querySelector('#dsFinalMax').value.trim(), commit: false })); }
       catch (err) { show({ error: err.message }); }
     }
     async function commit() {
       btn.disabled = true;
       try {
-        const r = await api('POST', '/admin/api/datasets', { subID: sub(), fileName: file.name, text, slotMax: maxes(), saveAsSubjectMax: el.querySelector('#dsSaveMax').checked, commit: true });
+        const r = await api('POST', '/admin/api/datasets', { subID: sub(), fileName: file.name, text, slotMax: maxes(), finalMax: el.querySelector('#dsFinalMax').value.trim(), saveAsSubjectMax: el.querySelector('#dsSaveMax').checked, commit: true });
         if (r.error) return show(r);
         closeModal(); await loadDatasets(); renderModel(); renderSlots();
-        const extra = (r.slotsSaved.length ? ` Slot maximums saved for ${r.slotsSaved.join(', ')}.` : '')
+        if (r.slotsSaved.length) await refreshSubjects();
+        const extra = (r.slotsSaved.length ? ` Maximums saved for ${r.slotsSaved.join(', ')}.` : '')
           + (r.slotsSkipped.length ? ` Not changed: ${r.slotsSkipped.join(', ')}.` : '');
         toast(`Dataset added to ${subjectById(sub()).code} with ${r.good} records.${extra}`, r.slotsSkipped.length ? 'bad' : undefined);
       } catch (err) { toast(err.message, 'bad'); btn.disabled = false; }
@@ -951,17 +962,24 @@
     try { r = await api('GET', `/admin/api/subjects/${s.subID}/slots`); } catch (err) { return toast(err.message, 'bad'); }
     body.innerHTML = r.slots.map(x => `<tr><td class="cell-name">CM${x.slot}</td>
       <td><input class="cm-input" data-slot="${x.slot}" inputmode="decimal" min="1" value="${x.max}" aria-label="CM${x.slot} maximum" ${x.locked ? 'disabled title="Locked: carry marks already entered"' : ''}></td>
-      <td class="cell-muted">${x.marks}${x.locked ? ' · locked' : ''}</td></tr>`).join('');
-    btn.disabled = r.slots.every(x => x.locked);
+      <td class="cell-muted">${x.marks}${x.locked ? ' · locked' : ''}</td></tr>`).join('')
+      + `<tr><td class="cell-name">Final mark</td>
+      <td><input class="cm-input" id="finalMaxInput" inputmode="decimal" min="1" value="${r.finalMax}" aria-label="Final mark maximum" ${r.finalLocked ? 'disabled title="Locked: final marks already entered"' : ''}></td>
+      <td class="cell-muted">${r.finalMarks}${r.finalLocked ? ' · locked' : ''}</td></tr>`;
+    btn.disabled = r.slots.every(x => x.locked) && r.finalLocked;
   }
   document.getElementById('saveSlots').addEventListener('click', async () => {
     const s = subjectById(modelSel.value); if (!s) return;
-    const msg = document.getElementById('slotsMsg'), vals = [...document.querySelectorAll('#slotsBody input')].map(i => i.value.trim());
+    const msg = document.getElementById('slotsMsg'), vals = [...document.querySelectorAll('#slotsBody input[data-slot]')].map(i => i.value.trim());
+    const fmax = document.getElementById('finalMaxInput').value.trim();
+    const fmaxOk = v => { const n = Number(v); return v !== '' && Number.isFinite(n) && n > 0 && n <= 999.99 && Math.round(n * 100) === n * 100; };
+    if (!fmaxOk(fmax)) { msg.innerHTML = '<div class="preview-error">Final mark maximum must be above 0 and at most 999.99.</div>'; return; }
     const bad = vals.findIndex(v => { const n = Number(v); return v === '' || !Number.isFinite(n) || n <= 0 || n > 100 || Math.round(n * 100) !== n * 100; });
     if (bad >= 0) { msg.innerHTML = `<div class="preview-error">CM${bad + 1} maximum must be above 0 and at most 100.</div>`; return; }
     try {
-      const r = await api('PUT', `/admin/api/subjects/${s.subID}/slots`, { max: vals.map(Number) });
-      toast(r.changed ? `Saved ${r.changed} slot maximum${r.changed === 1 ? '' : 's'} for ${s.code}.` : 'No changes to save.');
+      const r = await api('PUT', `/admin/api/subjects/${s.subID}/slots`, { max: vals.map(Number), finalMax: Number(fmax) });
+      toast(r.changed ? `Saved ${r.changed} maximum${r.changed === 1 ? '' : 's'} for ${s.code}.` : 'No changes to save.');
+      await refreshSubjects();
       renderSlots();
     } catch (err) { msg.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; }
   });

@@ -288,7 +288,7 @@
                 <div class="dropzone-sub">or <span style="color:var(--accent-blue);font-weight:600;">browse files</span></div>
               </div>
               <input type="file" id="csvInput" accept=".csv,text/csv" hidden>
-              <div class="dropzone-meta"><strong>*</strong> required. Matric No also works for studNo. Add students with the class list first, then upload marks. Each carry mark must be within its maximum; studyTime 1–4, engagement 0 or 1, finalMark 0–20 · A blank cell leaves the value unchanged · Max 5 MB</div>
+              <div class="dropzone-meta"><strong>*</strong> required. Matric No also works for studNo. Add students with the class list first, then upload marks. Each carry mark must be within its maximum; studyTime 1–4, engagement 0 or 1, finalMark within the subject's final mark maximum · A blank cell leaves the value unchanged · Max 5 MB</div>
               <div class="data-notice" role="note"><strong>Student records are personal data.</strong> Upload only records of students in a class you teach, keep the file private, and delete your local copy once it is uploaded. Prototype note: student consent is not recorded yet.</div>
               <div id="uploadPreview"></div>
             </div>
@@ -382,7 +382,7 @@
      Data comes from /lecturer/api/bootstrap. SUBJECTS and classData are keyed by the offering's display
      key (subject code, plus the semester if the same subject is taught twice).
      Row = one enrollment: cm[] (one entry per subject slot, null = not entered), absences, study (1-4),
-     fail (past failures), eng (0/1), final (0-20), pred (tier key). Attendance is derived:
+     fail (past failures), eng (0/1), final (0 to the subject's final mark maximum), pred (tier key). Attendance is derived:
      (totalSessions - absences) / totalSessions. It is display-only and never a model input.
      Total sessions has no column in schema.sql yet (open question), so it is kept in this browser. */
   const SUBJECTS = {}, classData = {};
@@ -402,7 +402,7 @@
   function loadSessions(id) { try { const v = Number(localStorage.getItem(SESSIONS_KEY(id))); return Number.isInteger(v) && v > 0 ? v : 14; } catch (e) { return 14; } }
   function toRow(r) { return { userID: r.userID, name: r.name, matric: r.matric, cm: r.cm, absences: r.absences, study: r.study, fail: r.fail, eng: r.eng, final: r.final, status: r.status, pred: tierKey(r.predTier), predCheckpoint: r.predCheckpoint }; }
   function storeOffering(o) {
-    SUBJECTS[o.key] = { offerID: o.offerID, code: o.code, name: o.name, semester: o.semester, group: o.group, slots: o.slots, max: o.max,
+    SUBJECTS[o.key] = { offerID: o.offerID, code: o.code, name: o.name, semester: o.semester, group: o.group, slots: o.slots, max: o.max, finalMax: o.finalMax,
                         sessions: (SUBJECTS[o.key] && SUBJECTS[o.key].sessions) || loadSessions(o.offerID), lastRun: o.lastRun ? fmtDate(new Date(o.lastRun)) : null,
                         assessType: o.assessType, closedAt: o.closedAt };
     classData[o.key] = o.students.map(toRow);
@@ -421,7 +421,7 @@
   function validValue(key, raw, code) {
     const v = Number(raw);
     if (raw === '' || !Number.isFinite(v)) return null;
-    const slot = /^cm([1-5])$/.exec(key), cap = slot ? cmMax(code, Number(slot[1])) : key === 'finalMark' ? 20 : undefined;
+    const slot = /^cm([1-5])$/.exec(key), cap = slot ? cmMax(code, Number(slot[1])) : key === 'finalMark' ? SUBJECTS[code].finalMax : undefined;
     if (cap !== undefined) return (v >= 0 && v <= cap && Math.round(v * 100) === v * 100) ? v : null;
     const [lo, hi] = INT_RULES[key];
     return (Number.isInteger(v) && v >= lo && v <= hi) ? v : null;
@@ -553,7 +553,7 @@
           ${sel('rf_study', 'Study time', Object.entries(STUDY_LABEL), s.study)}
           ${num('rf_fail', 'Past failures (0–9)', s.fail, 'max="9"')}
           ${sel('rf_eng', 'Engagement activities', [[1, 'Yes'], [0, 'No']], s.eng)}
-          ${num('rf_final', 'Final mark (0–20)', s.final, 'max="20"')}
+          ${num('rf_final', `Final mark (0–${SUBJECTS[code].finalMax})`, s.final, `max="${SUBJECTS[code].finalMax}"`)}
           <div class="form-row"><label class="form-label" for="rf_status">Status</label><select class="select-input" id="rf_status" style="width:100%;">
             <option value="O" ${s.status !== 'W' ? 'selected' : ''}>Ongoing (Complete once a final mark is entered)</option>
             <option value="W" ${s.status === 'W' ? 'selected' : ''}>Withdrawn</option></select></div>
@@ -576,7 +576,7 @@
       if (!opt('rf_study', 'studyTime', 'study')) return fail('Study time must be 1–4.');
       if (!opt('rf_fail', 'pastFailures', 'fail')) return fail('Past failures must be a whole number from 0 to 9.');
       if (!opt('rf_eng', 'engagement', 'eng')) return fail('Engagement must be Yes or No.');
-      if (!opt('rf_final', 'finalMark', 'final')) return fail('Final mark must be a number from 0 to 20.');
+      if (!opt('rf_final', 'finalMark', 'final')) return fail(`Final mark must be a number from 0 to ${SUBJECTS[code].finalMax}.`);
       const withdrawn = g('rf_status') === 'W';
       if (withdrawn && out.final !== null) return fail('A withdrawn student has no final mark. Clear the final mark or set the status to ongoing.');
       const btn = el.querySelector('#rfSave'); btn.disabled = true;
