@@ -6,15 +6,26 @@ A Flask web app that predicts each student's performance tier in a subject from 
 
 ## Tiers
 
-The final mark is out of 20, and the tier comes from it:
+The tier comes from the final mark as a share of the subject's final mark maximum:
 
-| Tier     | Final mark | Share of 20 |
-|----------|-----------:|-------------|
-| At Risk  | 0–9        | under 50%   |
-| Monitor  | 10–14      | 50% to under 75% |
-| On Track | 15–20      | 75% and over |
+| Tier     | Share of the maximum | Out of 20 | Out of 100 |
+|----------|----------------------|----------:|-----------:|
+| At Risk  | under 50%            | 0–9.99    | 0–49.99    |
+| Monitor  | 50% to under 75%     | 10–14.99  | 50–74.99   |
+| On Track | 75% and over         | 15–20     | 75–100     |
 
 While a student has no final mark, the app shows the predicted tier. Once the lecturer enters the final mark, it shows the actual tier from the same rule.
+
+## Mark scales
+
+Each subject has its own maximum for every carry mark (`subject_slot.slotMax`, up to 100) and for the final mark (`subject.subFinalMax`, up to 999.99). The admin sets them on Model Configuration or in the subject form.
+
+- **Entered as typed.** Lecturers enter marks out of these maximums, and the database stores them unchanged: 150 out of 200 stays 150. Triggers refuse a mark above its maximum.
+- **One scale for the model.** Before training or predicting, every carry mark becomes a share of its own maximum on a 0–20 scale: 24/30, 16/20 and 8/10 all become 16.0. The model never sees the original maximum, so data entered on different scales counts the same. Training datasets (`dataset_record`) are stored on this 0–20 scale.
+- **Final mark for training.** When an admin uploads a training CSV or harvests finished classes, the final mark is converted the same way but rounded **down** to 2 decimals, so it never crosses a tier boundary: 74.99/100 becomes 14.99 (Monitor), never 15.00 (On Track). The admin states what the file's final mark is out of; rows above it are rejected and listed.
+- **Locks.** A maximum can't change once a lecturer has entered a mark in it, because that would change the meaning of marks already stored. Uploading a training dataset doesn't lock anything, since datasets are already converted to 0–20.
+- **Per subject, several datasets.** Each dataset belongs to one subject, and a subject can have several (its first upload, later uploads and harvests), each with its own maximums. A subject's model trains only on its own datasets that aren't retired.
+- **Limitation.** Converting to a share fixes different scales, not different assessments. If CM1 was a hard test in the training data and an easy quiz in a real class, a student scoring the same percentage on each didn't perform equally, and the model can't tell. Harvesting each finished class, retiring the starting dataset once there is enough of the subject's own data, and retraining reduce this over time.
 
 ## How the model works
 
