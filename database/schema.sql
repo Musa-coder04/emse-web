@@ -123,10 +123,13 @@ CREATE TABLE subject (
     COMMENT 'Number of carry-mark slots (1-5); locked once marks or a model exist',
   subAssessType CHAR(1)      NOT NULL DEFAULT 'E'
     COMMENT 'E = final exam + coursework, C = coursework only (no prediction at the last checkpoint: the carry marks already settle the result)',
+  subFinalMax DECIMAL(5,2)     NOT NULL DEFAULT 100.00
+    COMMENT 'Final mark maximum (above 0, up to 999.99); final marks are stored out of it. Locked once a final mark exists',
   PRIMARY KEY (subID),
   UNIQUE KEY uq_subject_code (subCode),
   CONSTRAINT ck_subject_slots CHECK (subNumSlots BETWEEN 1 AND 5),
-  CONSTRAINT ck_subject_assess CHECK (subAssessType IN ('E', 'C'))
+  CONSTRAINT ck_subject_assess CHECK (subAssessType IN ('E', 'C')),
+  CONSTRAINT ck_subject_final_max CHECK (subFinalMax > 0)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -270,8 +273,8 @@ CREATE TABLE enrollment (
   enrPastFailures TINYINT UNSIGNED  NULL,
   enrEngagement   TINYINT UNSIGNED  NULL
     COMMENT '1 = took part in engagement activities, 0 = did not',
-  enrFinalMark    DECIMAL(4,2)      NULL
-    COMMENT 'Actual final mark 0-20; NOT NULL means the record is complete',
+  enrFinalMark    DECIMAL(5,2)      NULL
+    COMMENT 'Actual final mark as typed, 0 to subject.subFinalMax (trigger); NOT NULL means the record is complete',
   enrStatus       CHAR(1)           NOT NULL DEFAULT 'O'
     COMMENT 'O = ongoing, W = withdrawn, C = complete (final mark entered)',
   harvestedDsID   INT UNSIGNED      NULL
@@ -279,7 +282,7 @@ CREATE TABLE enrollment (
   PRIMARY KEY (userID, offerID),
   KEY ix_enrollment_offering (offerID),
   KEY ix_enrollment_harvest (harvestedDsID),
-  CONSTRAINT ck_enr_final CHECK (enrFinalMark BETWEEN 0 AND 20),
+  CONSTRAINT ck_enr_final CHECK (enrFinalMark >= 0),
   CONSTRAINT ck_enr_engagement CHECK (enrEngagement IN (0, 1)),
   CONSTRAINT ck_enr_status CHECK (
        (enrStatus = 'C' AND enrFinalMark IS NOT NULL)
@@ -622,6 +625,43 @@ BEGIN
        SELECT 1 FROM carry_mark cm JOIN subject_offering so ON so.offerID = cm.offerID
         WHERE so.subID = OLD.subID AND cm.cmSlot = OLD.cmSlot) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'slot maximum is locked: carry marks already exist in this slot';
+  END IF;
+END$$
+
+-- Final mark: at most the subject's maximum (subFinalMax).
+CREATE TRIGGER trg_enrollment_final_max_bi
+BEFORE INSERT ON enrollment
+FOR EACH ROW
+BEGIN
+  IF NEW.enrFinalMark IS NOT NULL AND NEW.enrFinalMark > (
+       SELECT s.subFinalMax FROM subject_offering so JOIN subject s ON s.subID = so.subID
+        WHERE so.offerID = NEW.offerID) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'final mark is above the subject''s final mark maximum';
+  END IF;
+END$$
+
+CREATE TRIGGER trg_enrollment_final_max_bu
+BEFORE UPDATE ON enrollment
+FOR EACH ROW
+BEGIN
+  IF NEW.enrFinalMark IS NOT NULL AND NEW.enrFinalMark > (
+       SELECT s.subFinalMax FROM subject_offering so JOIN subject s ON s.subID = so.subID
+        WHERE so.offerID = NEW.offerID) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'final mark is above the subject''s final mark maximum';
+  END IF;
+END$$
+
+-- The final mark maximum cannot change once any final mark exists for the
+-- subject (a new maximum would reinterpret the marks already entered).
+-- Dataset uploads do not lock it: training data is stored on 0-20.
+CREATE TRIGGER trg_subject_final_max_lock
+BEFORE UPDATE ON subject
+FOR EACH ROW
+BEGIN
+  IF NEW.subFinalMax <> OLD.subFinalMax AND EXISTS (
+       SELECT 1 FROM enrollment e JOIN subject_offering so ON so.offerID = e.offerID
+        WHERE so.subID = OLD.subID AND e.enrFinalMark IS NOT NULL) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'final mark maximum is locked: final marks have been entered';
   END IF;
 END$$
 

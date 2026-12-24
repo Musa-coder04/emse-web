@@ -64,6 +64,7 @@ class Subject(db.Model):
     subName = db.Column(db.String(150), nullable=False)
     subNumSlots = db.Column(db.SmallInteger, nullable=False)
     subAssessType = db.Column(db.CHAR(1), nullable=False, default="E")  # E exam + coursework, C coursework only
+    subFinalMax = db.Column(db.Numeric(5, 2), nullable=False, default=100)  # final mark is out of this
 
 
 class SubjectSlot(db.Model):
@@ -122,7 +123,7 @@ class Enrollment(db.Model):
     enrStudyTime = db.Column(db.SmallInteger)
     enrPastFailures = db.Column(db.SmallInteger)
     enrEngagement = db.Column(db.SmallInteger)
-    enrFinalMark = db.Column(db.Numeric(4, 2))
+    enrFinalMark = db.Column(db.Numeric(5, 2))  # as typed, 0 to subject.subFinalMax
     enrStatus = db.Column(db.CHAR(1), nullable=False, default="O")  # O ongoing, W withdrawn, C complete
     harvestedDsID = db.Column(db.Integer, db.ForeignKey("dataset.dsID"))
 

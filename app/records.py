@@ -6,11 +6,12 @@ from __future__ import annotations
 import csv
 import io
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_DOWN, Decimal, InvalidOperation
 
 from .db_models import CarryMark, Enrollment, SubjectSlot
 
 DEFAULT_SLOT_MAX = Decimal("20")   # subject_slot has no row for the slot
+DEFAULT_FINAL_MAX = Decimal("20")  # the training scale; also used when no subject is known
 TWO_DP = Decimal("0.01")
 
 INT_RULES = {"absences": (0, 999), "studyTime": (1, 4), "pastFailures": (0, 9), "engagement": (0, 1)}
@@ -47,17 +48,32 @@ def to_scale_20(mark, slot_max_value) -> Decimal:
     return (Decimal(mark) / Decimal(slot_max_value) * 20).quantize(TWO_DP)
 
 
-def parse_value(key: str, raw, subject=None, cm_caps: dict[int, Decimal] | None = None):
+def final_max(subject) -> Decimal:
+    """The subject's final mark maximum (subject.subFinalMax)."""
+    return Decimal(subject.subFinalMax)
+
+
+def final_to_scale_20(mark, max_value) -> Decimal:
+    """Final mark -> 0-20 for training data, rounded DOWN to 2 decimals.
+    10 and 15 (the tier cut-offs) are exact 2-decimal values, so rounding down
+    never changes the tier: 74.99/100 -> 14.99 (Monitor), never 15.00."""
+    return (Decimal(mark) / Decimal(max_value) * 20).quantize(TWO_DP, rounding=ROUND_DOWN)
+
+
+def parse_value(key: str, raw, subject=None, cm_caps: dict[int, Decimal] | None = None,
+                final_cap: Decimal | None = None):
     """Return the cleaned value, None for blank, or raise RecordError.
     cmN is checked against cm_caps[N] if given (training CSV upload, where the
     admin states each slot's maximum), else the subject's slot maximum, else 20.
-    finalMark is always 0-20."""
+    finalMark is checked against final_cap if given (training CSV upload), else
+    the subject's final mark maximum, else 20."""
     if raw is None or (isinstance(raw, str) and raw.strip() == ""):
         return None
     m = re.fullmatch(r"cm([1-5])", key)
     if m or key == "finalMark":
         if not m:
-            cap = DEFAULT_SLOT_MAX
+            cap = final_cap if final_cap is not None else (
+                final_max(subject) if subject is not None else DEFAULT_FINAL_MAX)
         elif cm_caps is not None:
             cap = cm_caps[int(m.group(1))]
         elif subject is not None:
