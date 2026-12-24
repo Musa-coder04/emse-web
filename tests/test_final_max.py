@@ -78,3 +78,106 @@ def test_db_locks_final_max_after_marks(app):
     db.session.rollback()
     db.session.execute(text("UPDATE subject SET subName='renamed' WHERE subID=:s"), {"s": sub.subID})
     db.session.commit()   # other columns stay editable
+
+
+# ---- endpoints -------------------------------------------------------------------
+from app.db_models import CarryMark, DatasetRecord, Lecturer  # noqa: E402
+from app.services import harvest  # noqa: E402
+from tests.conftest import frame_to_csv, make_frame  # noqa: E402
+
+
+def _new_subject(admin_client, code="FMX", **extra):
+    r = admin_client.post("/admin/api/subjects", json={"code": code, "name": "Final max", "numSlots": 2, **extra})
+    assert r.status_code == 201, r.json
+    return r.json
+
+
+def _upload(admin_client, sub_id, frame, **extra):
+    return admin_client.post("/admin/api/datasets", json={"subID": sub_id, "fileName": "f.csv",
+                                                          "text": frame_to_csv(frame), "commit": True, **extra})
+
+
+def test_create_subject_final_max_default_and_custom(app, admin_client):
+    assert _new_subject(admin_client)["finalMax"] == 100
+    assert _new_subject(admin_client, code="FMY", finalMax=200)["finalMax"] == 200
+    r = admin_client.post("/admin/api/subjects", json={"code": "FMZ", "name": "z", "numSlots": 2, "finalMax": 0})
+    assert r.status_code == 400
+
+
+def test_upload_converts_final_out_of_100(app, admin_client):
+    sub_id = _new_subject(admin_client)["subID"]
+    df = make_frame(n=40)
+    df["final_mark"] = df["final_mark"] * 5                      # the file is out of 100
+    df.loc[0, "final_mark"] = 74.99
+    df.loc[1, "final_mark"] = 120                                # above the maximum: rejected
+    r = _upload(admin_client, sub_id, df, finalMax=100)
+    assert r.status_code == 200, r.json
+    assert r.json["bad"] == 1 and "finalMark" in r.json["reasons"][0] and "100" in r.json["reasons"][0]
+    recs = DatasetRecord.query.filter_by(dsID=r.json["dsID"]).order_by(DatasetRecord.recNo).all()
+    assert recs[0].recFinalMark == D("14.99")
+    assert all(rec.recFinalMark <= 20 for rec in recs)
+
+
+def test_upload_defaults_to_subject_final_max(app, admin_client):
+    sub_id = _new_subject(admin_client, finalMax=20)["subID"]
+    r = _upload(admin_client, sub_id, make_frame(n=40))          # 0-20 file, subject out of 20
+    assert r.status_code == 200 and r.json["bad"] == 0
+    rec = DatasetRecord.query.filter_by(dsID=r.json["dsID"]).first()
+    assert 0 <= rec.recFinalMark <= 20
+
+
+def test_upload_can_save_final_max_to_subject(app, admin_client):
+    sub_id = _new_subject(admin_client)["subID"]
+    r = _upload(admin_client, sub_id, make_frame(n=40), finalMax=20, saveAsSubjectMax=True)
+    assert r.status_code == 200 and "Final mark" in r.json["slotsSaved"]
+    assert db.session.get(Subject, sub_id).subFinalMax == D("20")
+
+
+def _class_with_lecturer(app, sub_id):
+    lu = User(userEmail="l@x.test", userFullName="Lect", userPasswordHash="x", userRole="L", userMustChangePassword=False)
+    su = User(userEmail="s@x.test", userFullName="Stud", userPasswordHash="x", userRole="S")
+    db.session.add_all([lu, su]); db.session.flush()
+    db.session.add_all([Lecturer(userID=lu.userID, lectNo="L1"), Student(userID=su.userID, studNo="S1")])
+    off = SubjectOffering(subID=sub_id, lectUserID=lu.userID, offerSemester="2026-1", offerGroup="A")
+    db.session.add(off); db.session.flush()
+    e = Enrollment(userID=su.userID, offerID=off.offerID)
+    db.session.add(e); db.session.commit()
+    client = app.test_client()
+    with client.session_transaction() as s:
+        s["uid"] = lu.userID
+    return client, off, e
+
+
+def test_lecturer_final_mark_uses_subject_max(app, admin_client):
+    sub_id = _new_subject(admin_client, finalMax=200)["subID"]
+    lect, off, e = _class_with_lecturer(app, sub_id)
+    url = f"/lecturer/api/offerings/{off.offerID}/students/{e.userID}"
+    bad = lect.patch(url, json={"finalMark": 201})
+    assert bad.status_code == 400 and "200" in bad.json["error"]
+    assert lect.patch(url, json={"finalMark": 150}).status_code == 200
+    db.session.expire_all()
+    assert db.session.get(Enrollment, (e.userID, e.offerID)).enrFinalMark == D("150")
+
+
+def test_slots_final_max_locks_after_final_marks(app, admin_client):
+    sub_id = _new_subject(admin_client)["subID"]
+    put = lambda fm: admin_client.put(f"/admin/api/subjects/{sub_id}/slots", json={"max": [20, 20], "finalMax": fm})
+    assert put(150).status_code == 200
+    got = admin_client.get(f"/admin/api/subjects/{sub_id}/slots").json
+    assert got["finalMax"] == 150 and got["finalLocked"] is False
+    _lect, _off, e = _class_with_lecturer(app, sub_id)
+    e.enrFinalMark, e.enrStatus = D("120"), "C"
+    db.session.commit()
+    r = put(100)
+    assert r.status_code == 409 and "locked" in r.json["error"]
+    assert admin_client.get(f"/admin/api/subjects/{sub_id}/slots").json["finalLocked"] is True
+
+
+def test_harvest_converts_final_rounding_down(app, admin_client):
+    sub_id = _new_subject(admin_client)["subID"]
+    _lect, _off, e = _class_with_lecturer(app, sub_id)
+    e.carry_marks.append(CarryMark(userID=e.userID, offerID=e.offerID, cmSlot=1, cmMark=D("15")))
+    e.enrFinalMark, e.enrStatus = D("74.99"), "C"
+    db.session.commit()
+    ds = harvest(sub_id, admin_client.admin_id)
+    assert DatasetRecord.query.filter_by(dsID=ds.dsID).one().recFinalMark == D("14.99")

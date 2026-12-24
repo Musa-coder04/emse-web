@@ -58,6 +58,7 @@ def _offering_payload(off: SubjectOffering, key: str) -> dict:
     sub = off.subject
     return {"offerID": off.offerID, "key": key, "code": sub.subCode, "name": sub.subName,
             "semester": off.offerSemester, "group": off.offerGroup, "slots": sub.subNumSlots, "max": slot_maxes(sub),
+            "finalMax": float(sub.subFinalMax),
             "lastRun": last.isoformat() if last else None, "assessType": sub.subAssessType,
             "closedAt": off.offerClosedAt.isoformat() if off.offerClosedAt else None,
             "students": [_row(e, sub.subNumSlots) for e in rows]}
@@ -124,7 +125,7 @@ def update_record(user, offer_id, user_id):
         if data.get("withdrawn") is False:
             set_withdrawn(e, False)
         if "finalMark" in data:
-            set_final_mark(e, parse_value("finalMark", data["finalMark"]))
+            set_final_mark(e, parse_value("finalMark", data["finalMark"], sub))
         if data.get("withdrawn") is True:
             set_withdrawn(e, True)
     except RecordError as err:

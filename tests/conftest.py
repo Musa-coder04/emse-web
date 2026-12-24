@@ -121,7 +121,8 @@ def make_subject(admin_client, code: str = "POR101", assess: str = "E", slots: i
                  frame: pd.DataFrame | None = None) -> int:
     """Create a subject and upload one dataset for it through the admin API; returns subID."""
     r = admin_client.post("/admin/api/subjects",
-                          json={"code": code, "name": f"{code} test", "numSlots": slots, "assessType": assess})
+                          json={"code": code, "name": f"{code} test", "numSlots": slots, "assessType": assess,
+                                "finalMax": 20})  # make_frame's final marks are 0-20
     assert r.status_code == 201, r.json
     sub_id = r.json["subID"]
     df = make_frame(slots=slots) if frame is None else frame

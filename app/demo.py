@@ -154,7 +154,8 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
     for code, name, slots, assess in SUBJECTS:
         sub = Subject.query.filter_by(subCode=code).first()
         if sub is None:
-            sub = Subject(subCode=code, subName=name, subNumSlots=slots, subAssessType=assess)
+            sub = Subject(subCode=code, subName=name, subNumSlots=slots, subAssessType=assess,
+                          subFinalMax=20)  # demo final marks are 0-20
             db.session.add(sub)
             db.session.flush()
             for k, v in SLOT_MAX.get(code, {}).items():

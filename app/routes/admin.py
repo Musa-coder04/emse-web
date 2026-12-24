@@ -9,8 +9,8 @@ from werkzeug.security import generate_password_hash
 
 from ..db_models import (CarryMark, Dataset, DatasetRecord, Enrollment, Lecturer, MlModel, Student,
                          Subject, SubjectOffering, SubjectSlot, TuningJob, User, db)
-from ..records import (DEFAULT_SLOT_MAX, RecordError, norm_key, parse_csv_text, parse_value, slot_max_map,
-                       to_scale_20)
+from ..records import (DEFAULT_SLOT_MAX, RecordError, final_to_scale_20, norm_key, parse_csv_text, parse_value,
+                       slot_max_map, to_scale_20)
 from ..services import audit, harvest, models_overview
 from .. import tuning
 from .auth import role_required
@@ -202,7 +202,8 @@ def _subject_json(s: Subject, ready: int = 0) -> dict:
     u = _subject_usage(s.subID)
     lock = _slots_lock_reason(u)
     return {"subID": s.subID, "code": s.subCode, "name": s.subName, "slots": s.subNumSlots, "assessType": s.subAssessType,
-            "max": [float(v) for v in slot_max_map(s).values()], "readyToHarvest": ready,
+            "max": [float(v) for v in slot_max_map(s).values()], "finalMax": float(s.subFinalMax),
+            "finalLocked": _final_marks_count(s.subID) > 0, "readyToHarvest": ready,
             "usage": u, "slotsLocked": lock is not None, "slotsLockReason": lock,
             "deletable": not (u["offerings"] or u["datasets"] or u["models"])}
 
@@ -262,7 +263,8 @@ def create_subject(user):
     data = request.get_json(force=True) or {}
     try:
         code, name, slots, assess = _clean_subject_fields(data, None)
-        sub = Subject(subCode=code, subName=name, subNumSlots=slots, subAssessType=assess)
+        fmax = _clean_final_max(data.get("finalMax")) if data.get("finalMax") is not None else Decimal("100")
+        sub = Subject(subCode=code, subName=name, subNumSlots=slots, subAssessType=assess, subFinalMax=fmax)
         db.session.add(sub)
         db.session.flush()
         caps = _upload_caps(sub, data.get("slotMax")) if data.get("slotMax") is not None else {}
@@ -273,7 +275,8 @@ def create_subject(user):
     _write_slot_maxes(sub, {k: v for k, v in caps.items() if v != DEFAULT_SLOT_MAX}, current, user,
                       source="subject created")
     audit(user.userID, "CREATE_SUBJECT", "subject", sub.subID,
-          {"subCode": code, "subName": name, "subNumSlots": slots, "subAssessType": assess})
+          {"subCode": code, "subName": name, "subNumSlots": slots, "subAssessType": assess,
+           "subFinalMax": float(fmax)})
     db.session.commit()
     return jsonify(_subject_json(sub)), 201
 
@@ -289,11 +292,14 @@ def update_subject(user, sub_id):
     sub = db.session.get(Subject, sub_id) or abort(404)
     data = request.get_json(force=True) or {}
     old = {"subCode": sub.subCode, "subName": sub.subName, "subNumSlots": sub.subNumSlots,
-           "subAssessType": sub.subAssessType}
+           "subAssessType": sub.subAssessType, "subFinalMax": float(sub.subFinalMax)}
     try:
         code, name, slots, assess = _clean_subject_fields(data, sub)
+        fmax = _clean_final_max(data["finalMax"]) if data.get("finalMax") is not None else Decimal(sub.subFinalMax)
     except RecordError as err:
         return jsonify(error=str(err)), 400
+    if fmax != Decimal(sub.subFinalMax) and _final_marks_count(sub_id):
+        return jsonify(error=FINAL_LOCKED), 409
     if slots != sub.subNumSlots:
         reason = _slots_lock_reason(_subject_usage(sub_id))
         if reason:
@@ -308,6 +314,7 @@ def update_subject(user, sub_id):
             SubjectSlot.query.filter(SubjectSlot.subID == sub_id, SubjectSlot.cmSlot > slots) \
                 .delete(synchronize_session=False)
     sub.subCode, sub.subName, sub.subNumSlots, sub.subAssessType = code, name, slots, assess
+    sub.subFinalMax = fmax
     sub._emse_slot_max = None
     db.session.flush()
     if data.get("slotMax") is not None:
@@ -325,7 +332,8 @@ def update_subject(user, sub_id):
                     return jsonify(error=f"CM{k} already has carry marks, so its maximum is locked."), 409
                 changes[k] = v
         _write_slot_maxes(sub, changes, current, user, source="subject edited")
-    new = {"subCode": code, "subName": name, "subNumSlots": slots, "subAssessType": assess}
+    new = {"subCode": code, "subName": name, "subNumSlots": slots, "subAssessType": assess,
+           "subFinalMax": float(fmax)}
     if new != old:
         audit(user.userID, "EDIT_SUBJECT", "subject", sub.subID,
               {k: {"old": old[k], "new": new[k]} for k in new if new[k] != old[k]})
@@ -592,6 +600,26 @@ DS_KEYS = {"cm1": "cm1", "cm2": "cm2", "cm3": "cm3", "cm4": "cm4", "cm5": "cm5",
 DS_IDENTIFYING = {"studno", "name", "fullname", "email", "matric", "matricno", "lectno"}
 
 
+FINAL_LOCKED = "The final mark maximum is locked because final marks have been entered."
+
+
+def _clean_final_max(raw) -> Decimal:
+    """Final mark maximum from a form or request: above 0, at most 999.99, 2 decimals."""
+    try:
+        d = Decimal(str(raw).strip())
+    except InvalidOperation:
+        raise RecordError("Final mark maximum must be a number.")
+    if not d.is_finite() or d <= 0 or d > Decimal("999.99") or d != d.quantize(Decimal("0.01")):
+        raise RecordError("Final mark maximum must be above 0 and at most 999.99 (max 2 decimals).")
+    return d
+
+
+def _final_marks_count(sub_id: int) -> int:
+    """Final marks lecturers have entered for the subject (these lock its maximum)."""
+    return (Enrollment.query.join(SubjectOffering)
+            .filter(SubjectOffering.subID == sub_id, Enrollment.enrFinalMark.isnot(None)).count())
+
+
 def _upload_caps(sub, raw):
     """Per-slot maximum the admin states for this CSV, e.g. [20, 20, 50, 100].
     Missing -> the subject's own slot maxima. Returns {slot: Decimal} or raises RecordError."""
@@ -611,7 +639,7 @@ def _upload_caps(sub, raw):
     return caps
 
 
-def _analyze_dataset(sub, header, rows, caps):
+def _analyze_dataset(sub, header, rows, caps, final_cap):
     out = {"records": [], "good": 0, "bad": 0, "reasons": [], "error": None}
     keys = [norm_key(h) for h in header]
     ident = [h for h, k in zip(header, keys) if k in DS_IDENTIFYING]
@@ -629,7 +657,7 @@ def _analyze_dataset(sub, header, rows, caps):
     for idx, r in enumerate(rows):
         rec = {c: (r[i].strip() if i < len(r) else "") for i, c in enumerate(cols) if c}
         try:
-            vals = {k: parse_value(k, v, cm_caps=caps) for k, v in rec.items()}
+            vals = {k: parse_value(k, v, cm_caps=caps, final_cap=final_cap) for k, v in rec.items()}
             if vals.get("cm1") is None:
                 raise RecordError("cm1 is required")
             if vals.get("finalMark") is None:
@@ -645,6 +673,7 @@ def _analyze_dataset(sub, header, rows, caps):
         for k in range(1, 6):
             if vals.get(f"cm{k}") is not None:
                 vals[f"cm{k}"] = to_scale_20(vals[f"cm{k}"], caps[k])
+        vals["finalMark"] = final_to_scale_20(vals["finalMark"], final_cap)  # rounded down: tier kept
         out["good"] += 1
         out["records"].append(vals)
     return out
@@ -659,16 +688,20 @@ def upload_dataset(user):
     (subject_slot), in the same transaction, for every slot that is not locked;
     locked slots that differ are skipped and reported.
     slotMax is what each CM column in THIS file is out of (defaults to the
-    subject's slot maxima). Marks are checked against it and rescaled to 0-20;
-    finalMark must already be 0-20."""
+    subject's slot maxima). Marks are checked against it and rescaled to 0-20.
+    finalMax is what finalMark in THIS file is out of (defaults to the subject's
+    final mark maximum); it is converted to 0-20, rounded down. saveAsSubjectMax
+    covers it too. Uploading never locks the subject's maximums."""
     data = request.get_json(force=True)
     sub = db.session.get(Subject, int(data.get("subID") or 0)) or abort(404)
     text = data.get("text") or ""
     try:
         caps = _upload_caps(sub, data.get("slotMax"))
+        final_cap = (_clean_final_max(data["finalMax"]) if data.get("finalMax") is not None
+                     else Decimal(sub.subFinalMax))
     except RecordError as err:
         return jsonify(good=0, bad=0, reasons=[], error=str(err))
-    res = _analyze_dataset(sub, *parse_csv_text(text), caps)
+    res = _analyze_dataset(sub, *parse_csv_text(text), caps, final_cap)
     preview = {"good": res["good"], "bad": res["bad"], "reasons": res["reasons"][:50], "error": res["error"]}
     if res["error"] or not data.get("commit"):
         return jsonify(preview)
@@ -698,12 +731,21 @@ def upload_dataset(user):
                 else:
                     saved[k] = v
         _write_slot_maxes(sub, saved, current, user, source=f"dataset upload {name}")
+        saved = [f"CM{k}" for k in saved]
+        if final_cap != Decimal(sub.subFinalMax):
+            if _final_marks_count(sub.subID):
+                skipped.append(f"Final mark (locked: {float(sub.subFinalMax):g} kept)")
+            else:
+                _write_final_max(sub, final_cap, user, source=f"dataset upload {name}")
+                saved.append("Final mark")
+    else:
+        saved = []
     audit(user.userID, "UPLOAD_DATASET", "dataset", ds.dsID,
           {"fileName": name, "rowsAccepted": res["good"], "rowsRejected": res["bad"],
-           "slotMax": {f"CM{k}": float(v) for k, v in caps.items()}})
+           "slotMax": {f"CM{k}": float(v) for k, v in caps.items()}, "finalMax": float(final_cap)})
     db.session.commit()
     tuning.discard_pending(sub.subID, tuning.DATASETS_CHANGED)
-    return jsonify({**preview, "dsID": ds.dsID, "slotsSaved": [f"CM{k}" for k in saved], "slotsSkipped": skipped})
+    return jsonify({**preview, "dsID": ds.dsID, "slotsSaved": saved, "slotsSkipped": skipped})
 
 
 @bp.post("/api/subjects/<int:sub_id>/harvest")
@@ -732,7 +774,17 @@ def _slots_payload(sub: Subject) -> list[dict]:
 @role_required("A")
 def get_slots(user, sub_id):
     sub = db.session.get(Subject, sub_id) or abort(404)
-    return jsonify(subject=sub.subCode, slots=_slots_payload(sub))
+    n = _final_marks_count(sub.subID)
+    return jsonify(subject=sub.subCode, slots=_slots_payload(sub),
+                   finalMax=float(sub.subFinalMax), finalMarks=n, finalLocked=n > 0)
+
+
+def _write_final_max(sub, value: Decimal, user, source: str) -> None:
+    """Set the subject's final mark maximum and audit it. No commit.
+    Callers must already have refused the change when final marks exist."""
+    audit(user.userID, "EDIT_FINAL_MAX", "subject", sub.subID,
+          {"source": source, "old": float(sub.subFinalMax), "new": float(value)})
+    sub.subFinalMax = value
 
 
 def _write_slot_maxes(sub, changes: dict, current: dict, user, source: str) -> None:
@@ -756,11 +808,24 @@ def _write_slot_maxes(sub, changes: dict, current: dict, user, source: str) -> N
 @bp.put("/api/subjects/<int:sub_id>/slots")
 @role_required("A")
 def put_slots(user, sub_id):
-    """Body: {"max": [20, 20, 50, 100]} (one per slot). A slot that already has
-    carry marks is locked: its max cannot change, since that would reinterpret
-    the marks already entered. Max must be above 0 and at most 100, 2 decimals."""
+    """Body: {"max": [20, 20, 50, 100], "finalMax": 100} (one per slot; finalMax
+    optional). A slot that already has carry marks is locked: its max cannot
+    change, since that would reinterpret the marks already entered. Max must be
+    above 0 and at most 100, 2 decimals. The final mark maximum works the same
+    way: locked once any final mark exists, above 0 and at most 999.99."""
     sub = db.session.get(Subject, sub_id) or abort(404)
-    wanted = (request.get_json(force=True) or {}).get("max")
+    body = request.get_json(force=True) or {}
+    wanted = body.get("max")
+    fmax = None
+    if body.get("finalMax") is not None:
+        try:
+            fmax = _clean_final_max(body["finalMax"])
+        except RecordError as err:
+            return jsonify(error=str(err)), 400
+        if fmax == Decimal(sub.subFinalMax):
+            fmax = None
+        elif _final_marks_count(sub.subID):
+            return jsonify(error=FINAL_LOCKED), 409
     if not isinstance(wanted, list) or len(wanted) != sub.subNumSlots:
         return jsonify(error=f"Send one maximum per slot ({sub.subNumSlots})."), 400
     current = {p["slot"]: p for p in _slots_payload(sub)}
@@ -777,9 +842,12 @@ def put_slots(user, sub_id):
                 return jsonify(error=f"CM{k} already has {current[k]['marks']} carry mark{'s' if current[k]['marks'] != 1 else ''}, so its maximum is locked."), 409
             changes[k] = v
     _write_slot_maxes(sub, changes, current, user, source="slots page")
+    if fmax is not None:
+        _write_final_max(sub, fmax, user, source="slots page")
     db.session.commit()
     sub._emse_slot_max = None
-    return jsonify(changed=len(changes), slots=_slots_payload(sub))
+    return jsonify(changed=len(changes) + (fmax is not None), slots=_slots_payload(sub),
+                   finalMax=float(sub.subFinalMax))
 
 
 # ---------------------------------------------------------------- models

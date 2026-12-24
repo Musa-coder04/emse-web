@@ -14,7 +14,7 @@ from .db_models import (
 from .ml_models import predictor
 from .ml_models.features import CM_COLS, TARGET_COL
 
-from .records import slot_max_map, to_scale_20
+from .records import final_max, final_to_scale_20, slot_max_map, to_scale_20
 
 
 def audit(user_id: int, action: str, entity_type=None, entity_id=None, detail=None):
@@ -124,7 +124,8 @@ def harvest(sub_id: int, admin_id: int) -> Dataset | None:
     ds = Dataset(subID=sub_id, uploadedBy=admin_id, dsSource="H", dsRowCount=len(rows))
     db.session.add(ds)
     db.session.flush()
-    maxes = slot_max_map(rows[0].offering.subject)
+    subject = rows[0].offering.subject
+    maxes, fmax = slot_max_map(subject), final_max(subject)
     for rec_no, e in enumerate(rows, start=1):
         # dataset_record is on the 0-20 scale, like every training dataset.
         cms = {cm.cmSlot: to_scale_20(cm.cmMark, maxes[cm.cmSlot]) for cm in e.carry_marks}
@@ -134,7 +135,7 @@ def harvest(sub_id: int, admin_id: int) -> Dataset | None:
             recCm4=cms.get(4), recCm5=cms.get(5),
             recAbsences=e.enrAbsences, recStudyTime=e.enrStudyTime,
             recPastFailures=e.enrPastFailures, recEngagement=e.enrEngagement,
-            recFinalMark=e.enrFinalMark))
+            recFinalMark=final_to_scale_20(e.enrFinalMark, fmax)))  # typed mark -> 0-20, rounded down
         e.harvestedDsID = ds.dsID
     audit(admin_id, "HARVEST_DATASET", "dataset", ds.dsID, {"subID": sub_id, "rows": len(rows)})
     db.session.commit()
