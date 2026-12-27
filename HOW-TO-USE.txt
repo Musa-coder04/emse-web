@@ -117,6 +117,24 @@ Do these once, in order. Skip any step you have already done.
 
 
 ---------------------------------------------------------------------------
+STARTING PASSWORDS
+---------------------------------------------------------------------------
+
+Accounts created by the admin's CSV import start with their ID number
+plus their role:
+
+   Student    studNo@student     e.g.  2024000001@student
+   Lecturer   lectNo@lecturer    e.g.  L1001@lecturer
+
+- The ID must match the CSV file exactly (L1001 and l1001 are different).
+  The part after the @ is all lowercase.
+- Everyone must choose a new password at their first login.
+- These passwords are easy to guess for anyone who knows the ID number, so
+  ask people to log in and change theirs soon after you create the accounts.
+- Demo accounts are different: they all use Passw0rd! .
+
+
+---------------------------------------------------------------------------
 PART 2 - EVERY TIME YOU TURN ON THE LAPTOP
 ---------------------------------------------------------------------------
 
