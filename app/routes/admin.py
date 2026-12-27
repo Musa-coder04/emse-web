@@ -16,7 +16,7 @@ from ..db_models import (CarryMark, Dataset, DatasetRecord, Enrollment, Lecturer
 from ..records import (DEFAULT_SLOT_MAX, RecordError, final_to_scale_20, norm_key, parse_csv_text, parse_value,
                        slot_max_map, to_scale_20)
 from ..services import audit, harvest, models_overview
-from .. import tuning
+from .. import steps, tuning
 from .auth import role_required
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -125,10 +125,27 @@ HASH_WORKERS = min(4, os.cpu_count() or 1)
 _hash_sec = None
 
 
-def _hash_passwords(passwords: list[str]) -> list[str]:
-    """Hashes in the same order as the passwords."""
+HASH_SHARE = 95   # percent of an import's time spent hashing; saving the accounts is the rest
+
+
+def _hash_passwords(passwords: list[str], note=steps.silent) -> list[str]:
+    """Hashes in the same order as the passwords. Notes progress about 20 times."""
+    out, n = [], len(passwords)
+    every = max(1, n // 20)
     with ThreadPoolExecutor(HASH_WORKERS) as pool:
-        return list(pool.map(generate_password_hash, passwords))
+        for h in pool.map(generate_password_hash, passwords):
+            out.append(h)
+            if len(out) % every == 0 or len(out) == n:
+                note(f"{len(out)} of {n} passwords secured", pct=HASH_SHARE * len(out) // n)
+    return out
+
+
+@bp.get("/api/steps/<key>")
+@role_required("A")
+def read_steps(user, key):
+    """Process log of a slow job, from line number ?after= on."""
+    lines = steps.read(key, max(0, request.args.get("after", 0, type=int)))
+    return jsonify(found=lines is not None, lines=lines or [])
 
 
 def _import_estimate(n: int) -> int:
@@ -141,7 +158,7 @@ def _import_estimate(n: int) -> int:
         start = time.perf_counter()
         generate_password_hash("timing only")
         _hash_sec = time.perf_counter() - start
-    return math.ceil(math.ceil(n / HASH_WORKERS) * _hash_sec * 1.2 + n * 0.07)  # 0.07 s: saving one account
+    return math.ceil(math.ceil(n / HASH_WORKERS) * _hash_sec * 1.2 + n * 0.07)  # 0.07 s: measured overhead per account
 
 
 USER_KEYS = {"email": "email", "fullname": "name", "role": "role", "studno": "studNo", "lectno": "lectNo"}
@@ -182,25 +199,34 @@ def _analyze_accounts(header, rows):
 @bp.post("/api/users/import")
 @role_required("A")
 def import_users(user):
-    """Body: {"fileName", "text", "commit"}. Preview first, then commit."""
+    """Body: {"fileName", "text", "commit", "steps"}. Preview first, then commit.
+    steps: key of the process log to write while the accounts are created."""
     data = request.get_json(force=True)
     res = _analyze_accounts(*parse_csv_text(data.get("text") or ""))
     preview = {"new": len(res["rows"]), "rejected": res["rejected"],
                "reasons": res["reasons"][:50], "error": res["error"]}
     if res["error"] or not data.get("commit"):
         return jsonify({**preview, "estimateSec": _import_estimate(len(res["rows"]))})
-    hashes = _hash_passwords([default_password(r["no"], r["role"]) for r in res["rows"]])
-    for r, pw_hash in zip(res["rows"], hashes):
-        u = User(userEmail=r["email"], userFullName=r["name"], userRole=r["role"],
-                 userPasswordHash=pw_hash,
-                 userMustChangePassword=True, userIsActive=True)
-        db.session.add(u)
-        db.session.flush()
-        db.session.add(Student(userID=u.userID, studNo=r["no"]) if r["role"] == "S"
-                       else Lecturer(userID=u.userID, lectNo=r["no"]))
-    audit(user.userID, "IMPORT_ACCOUNTS", "user", None,
-          {"fileName": data.get("fileName"), "rowsAccepted": len(res["rows"]), "rowsRejected": res["rejected"]})
-    db.session.commit()
+    n = len(res["rows"])
+    with steps.logging(data.get("steps"), expected=()) as note:
+        note(f"File checked: {n} new, {res['rejected']} rejected", pct=0)
+        note(f"Securing {n} temporary password{'' if n == 1 else 's'}, {HASH_WORKERS} at a time…")
+        hashes = _hash_passwords([default_password(r["no"], r["role"]) for r in res["rows"]], note)
+        note("Adding the accounts to the database…")
+        for i, (r, pw_hash) in enumerate(zip(res["rows"], hashes), start=1):
+            u = User(userEmail=r["email"], userFullName=r["name"], userRole=r["role"],
+                     userPasswordHash=pw_hash,
+                     userMustChangePassword=True, userIsActive=True)
+            db.session.add(u)
+            db.session.flush()
+            db.session.add(Student(userID=u.userID, studNo=r["no"]) if r["role"] == "S"
+                           else Lecturer(userID=u.userID, lectNo=r["no"]))
+            if i % max(1, n // 10) == 0:
+                note(pct=HASH_SHARE + (99 - HASH_SHARE) * i // n)
+        audit(user.userID, "IMPORT_ACCOUNTS", "user", None,
+              {"fileName": data.get("fileName"), "rowsAccepted": len(res["rows"]), "rowsRejected": res["rejected"]})
+        db.session.commit()
+        note(f"Done: {n} account{'' if n == 1 else 's'} saved", pct=100)
     return jsonify({**preview, "committed": len(res["rows"])})
 
 
@@ -927,14 +953,16 @@ def train(user, sub_id):
             return jsonify(error="Every dataset of this subject is retired. Restore one or add a new dataset first."), 400
         return jsonify(error="Upload or harvest a dataset for this subject first."), 400
     try:
-        saved, meta, metrics, x, r = train_subject_model(sub, ds_ids, current_app.config["ARTIFACT_ROOT"])
+        with steps.logging((request.get_json(silent=True) or {}).get("steps")) as note:
+            saved, meta, metrics, x, r = train_subject_model(sub, ds_ids, current_app.config["ARTIFACT_ROOT"], note=note)
+            tuning.discard_pending(sub_id, None)
+            audit(user.userID, "TRAIN_MODEL", "subject", sub_id,
+                  {"version": saved["version"], "xgbModelID": x.modelID,
+                   "rfModelID": r.modelID if r else None, "datasets": ds_ids})
+            db.session.commit()
+            note(f"Version {saved['version']} is now in use")
     except ValueError as err:
         return jsonify(error=f"Training failed: {err}"), 422
-    tuning.discard_pending(sub_id, None)
-    audit(user.userID, "TRAIN_MODEL", "subject", sub_id,
-          {"version": saved["version"], "xgbModelID": x.modelID,
-           "rfModelID": r.modelID if r else None, "datasets": ds_ids})
-    db.session.commit()
     return jsonify(version=saved["version"], cmSlotsTrained=meta["cm_slots_trained"])
 
 
@@ -1027,9 +1055,11 @@ def auto_tune(user, sub_id):
 @role_required("A")
 def train_manual(user, sub_id):
     sub = db.session.get(Subject, sub_id) or abort(404)
-    raw = (request.get_json(silent=True) or {}).get("settings")
+    data = request.get_json(silent=True) or {}
     try:
-        job = tuning.run_manual(sub, raw, user)
+        with steps.logging(data.get("steps"), (ValueError, tuning.TuningBusy, tuning.TuningConflict)) as note:
+            job = tuning.run_manual(sub, data.get("settings"), user, note=note)
+            note("Finished. Lecturers are not affected until you click Apply Model")
     except (tuning.TuningBusy, tuning.TuningConflict) as err:
         return jsonify(error=str(err)), 409
     except ValueError as err:

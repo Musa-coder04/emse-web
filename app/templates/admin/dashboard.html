@@ -292,6 +292,7 @@
               <div class="tune-head-btns"><button class="btn" id="retrainBtn">Retrain Model</button>
                 <button class="btn btn-primary" id="autoTuneBtn">Auto-tune</button></div></div>
             <div class="cell-name" style="font-size:14px;" id="activeModelLine">XGBoost <span class="badge badge-excellent" style="margin-left:6px;">Active</span></div>
+            <button type="button" class="link-btn last-log" id="lastLogBtn" hidden>View last training log</button>
             <div class="tune-panel" id="tunePanel"></div>
           </div>
           <div class="card" style="margin-top:18px;">
@@ -545,15 +546,17 @@
     const prev = el.querySelector('#impPreview'), btn = el.querySelector('#impCommit');
     async function commit() {
       btn.disabled = true;
-      const done = showBusy({ title: `Creating ${count} account${count === 1 ? '' : 's'}…`, estimateSec: estimate,
+      const steps = newStepsKey();
+      const done = showBusy({ steps, title: `Creating ${count} account${count === 1 ? '' : 's'}…`, estimateSec: estimate,
         reason: 'Every temporary password is scrambled before it is saved, so nobody can read it, not even in the database. That is what takes the time.',
         tips: ['Each person will be asked to choose their own password the first time they log in.',
                'Accounts are saved all together at the end. If something goes wrong, none are created and you can safely try again.',
                'Next step: lecturers add these students to a class by uploading a list of student numbers.'] });
       try {
-        let r;
-        try { r = await api('POST', '/admin/api/users/import', Object.assign({}, body, { commit: true })); }
-        finally { await done(); }
+        let r, failed;
+        try { r = await api('POST', '/admin/api/users/import', Object.assign({}, body, { commit: true, steps })); }
+        catch (err) { failed = err; throw err; }
+        finally { await done(failed); }
         if (r.error) { prev.innerHTML = `<div class="preview-error">${esc(r.error)}</div>`; return; }
         closeModal(); await Promise.all([loadUsers(), loadOverview()]);
         toast(`${r.committed} account${r.committed === 1 ? '' : 's'} created` + (r.rejected ? `, ${r.rejected} rejected` : ''));
@@ -927,6 +930,7 @@
   const modelSel = document.getElementById('modelSubject');
   const tuner = initTuning({ getSubject: () => subjectById(modelSel.value), onApplied: () => renderModel() });
   const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
+  document.getElementById('lastLogBtn').addEventListener('click', () => lastLog.view(subjectById(modelSel.value)));
   async function renderModel() {
     const s = subjectById(modelSel.value), xgbBody = document.getElementById('xgbBody'), rfBody = document.getElementById('rfBody');
     const meta = document.getElementById('modelMeta'), line = document.getElementById('activeModelLine'), btn = document.getElementById('retrainBtn');
@@ -1004,8 +1008,8 @@
       buttons: [{ id: 'rtCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'rtOk', label: 'Retrain', cls: 'btn-primary', onClick: async () => {
                   closeModal();
-                  try { const r = await withTrainingScreen(s, `Training a new ${s.code} model…`, () => api('POST', `/admin/api/subjects/${s.subID}/train`)); toast(`${s.code} model version ${r.version} trained and active.`); renderModel(); }
-                  catch (err) { toast(err.message, 'bad'); } } }] });
+                  try { const r = await withTrainingScreen(s, `Training a new ${s.code} model…`, steps => api('POST', `/admin/api/subjects/${s.subID}/train`, { steps })); toast(`${s.code} model version ${r.version} trained and active.`); renderModel(); }
+                  catch (err) { if (!err.shown) toast(err.message, 'bad'); } } }] });
   });
 
   /* ---- Advanced Options: Auto-tune search level, saved on the server (the tuning process reads it) ---- */

@@ -161,16 +161,20 @@ def build_meta(split: Split, df: pd.DataFrame, num_slots: int, settings: dict, x
 
 
 def train(df: pd.DataFrame, num_slots: int, settings: dict = DEFAULT_SETTINGS, seed: int = 42,
-          test_size: float = 0.2, with_baseline: bool = True):
+          test_size: float = 0.2, with_baseline: bool = True, note=lambda text: None):
     """Returns (xgb_model, rf_model, meta, metrics). Nothing is written here.
     with_baseline=False skips the Random Forest (coursework-only subjects): rf_model
-    is None and metrics["random_forest"] is empty."""
+    is None and metrics["random_forest"] is empty. note(text) is called as each step starts."""
     split = make_split(df, num_slots, seed, test_size)
+    note(f"Set aside {len(split.X_te)} records for testing; learning from the other {len(split.X_tr)}")
+    note("Training XGBoost…")
     xgb = fit_masked("xgb", settings["xgb"], split.X_tr, split.y_tr, split.k_max, seed)
     rf, rf_metrics = None, {}
     if with_baseline:
+        note("Training the Random Forest baseline…")
         rf = fit_masked("rf", settings["rf"], split.X_tr, split.y_tr, split.k_max, seed)
         rf_metrics = evaluate(rf, split.X_te, split.y_te, split.k_max)
+    note("Testing on the records that were set aside…")
     metrics = {"xgboost": evaluate(xgb, split.X_te, split.y_te, split.k_max), "random_forest": rf_metrics}
     used = {"xgb": settings["xgb"], **({"rf": settings["rf"]} if with_baseline else {})}
     meta = build_meta(split, df, num_slots, used, xgb, rf, seed, test_size)

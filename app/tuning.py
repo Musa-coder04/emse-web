@@ -16,6 +16,7 @@ from datetime import datetime
 
 from flask import current_app
 
+from . import steps
 from .config import PROJECT_DIR
 from .db_models import Dataset, MlModel, Subject, SystemSetting, TuningJob, db
 from .services import audit, current_settings, dataset_frame, train_subject_model
@@ -137,6 +138,7 @@ def start_auto_tune(subject, user) -> TuningJob:
                     jobDatasetIDs=ds_ids, userID=user.userID)
     db.session.add(job)
     db.session.commit()
+    steps.open_log(f"tune-{job.jobID}")(f"Auto-tune started for {subject.subCode} ({level} search)")
     launcher = current_app.config.get("TUNING_LAUNCHER") or launch_process
     try:
         job.jobPid = launcher(job.jobID)
@@ -151,7 +153,7 @@ def start_auto_tune(subject, user) -> TuningJob:
     return job
 
 
-def run_manual(subject, settings_raw: dict, user) -> TuningJob:
+def run_manual(subject, settings_raw: dict, user, note=steps.silent) -> TuningJob:
     from ml.params import validate_settings
     settings = validate_settings(settings_raw, with_rf=subject.subAssessType != "C")
     busy = running_job()
@@ -162,7 +164,7 @@ def run_manual(subject, settings_raw: dict, user) -> TuningJob:
         raise ValueError("Upload or harvest a dataset for this subject first.")
     discard_pending(subject.subID, None)
     _saved, _meta, _metrics, x, r = train_subject_model(
-        subject, ds_ids, current_app.config["ARTIFACT_ROOT"], settings=settings, activate=False)
+        subject, ds_ids, current_app.config["ARTIFACT_ROOT"], settings=settings, activate=False, note=note)
     changed = _active_ds_ids(subject.subID, latest=True) != ds_ids  # uploaded/retired while training
     job = TuningJob(subID=subject.subID, jobKind="M", jobState="discarded" if changed else "done",
                     jobNote=DATASETS_CHANGED if changed else None, jobProgressDone=1, jobProgressTotal=1,
@@ -225,6 +227,7 @@ def reap(job: TuningJob) -> None:
     job.jobState, job.jobError, job.jobEndedAt = "failed", TIMEOUT_MSG, datetime.now()
     audit(job.userID, "AUTO_TUNE_FAILED", "tuning_job", job.jobID, {"error": TIMEOUT_MSG})
     db.session.commit()
+    steps.open_log(f"tune-{job.jobID}", fresh=False)(f"Stopped: {TIMEOUT_MSG}", bad=True)
 
 
 def sweep_interrupted() -> int:
@@ -233,6 +236,7 @@ def sweep_interrupted() -> int:
     for job in TuningJob.query.filter_by(jobState="running").all():
         if not _is_ours(job):
             job.jobState, job.jobError, job.jobEndedAt = "interrupted", INTERRUPTED_MSG, datetime.now()
+            steps.open_log(f"tune-{job.jobID}", fresh=False)(f"Stopped: {INTERRUPTED_MSG}", bad=True)
             n += 1
     db.session.commit()
     return n

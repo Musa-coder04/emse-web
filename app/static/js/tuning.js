@@ -44,7 +44,8 @@
   window.initTuning = function ({ getSubject, onApplied }) {
     const root = document.getElementById('tunePanel');
     const autoBtn = document.getElementById('autoTuneBtn');
-    let sub = null, st = null, open = false, timer = null, confirmed = false, showingResults = false;
+    let sub = null, st = null, open = false, timer = null, confirmed = false, showingResults = false, log = null, logJob = 0;
+    const lastLogBtn = document.getElementById('lastLogBtn');
 
     function values() { return st.pending && showingResults ? st.pending.settings : st.current; }
     function kinds() { return st.withRf ? ['xgb', 'rf'] : ['xgb']; }
@@ -96,12 +97,30 @@
             <button type="button" class="btn btn-primary tune-action" id="tuneAction" ${running ? 'disabled' : ''}>${apply ? 'Apply Model' : 'Train with these values'}</button></div>
           <div id="tuneFoot">${running ? progressHtml() : apply ? scoresHtml() : st.lastNote ? noteHtml() : ''}</div>
         </div>`;
+      if (running) {
+        if (logJob !== st.running.jobID) {
+          if (log) log.stop();
+          logJob = st.running.jobID; log = processLog('tune-' + logJob); lastLog.set(sub.subID, 'tune-' + logJob);
+        }
+        document.getElementById('tuneFoot').append(log.el);
+      } else if (log) { log.stop(); log = null; logJob = 0; }
+      lastLogBtn.hidden = !!running || !lastLog.get(sub.subID);
       const busyElsewhere = st.running && st.running.subID !== sub.subID;
       autoBtn.disabled = !!st.running || !st.autoAllowed;
       autoBtn.title = busyElsewhere ? `Auto-tune is already running for ${st.running.subCode}. Try again when it finishes.`
         : !st.autoAllowed ? (st.autoBlockedReason || '') : '';
     }
 
+    // Update the bar in place while tuning, so the open log keeps its scroll position and focus.
+    function paintProgress() {
+      const foot = document.getElementById('tuneFoot');
+      if (!open || !log || logJob !== st.running.jobID || !foot || !foot.contains(log.el)) return paint();
+      const fresh = document.createElement('div'); fresh.innerHTML = progressHtml();
+      const bar = foot.querySelector('.tune-progress'), now = fresh.querySelector('.tune-progress');
+      bar.setAttribute('aria-valuenow', now.getAttribute('aria-valuenow'));
+      bar.firstElementChild.style.width = now.firstElementChild.style.width;
+      foot.querySelector('.tune-progress-text').innerHTML = fresh.querySelector('.tune-progress-text').innerHTML;
+    }
     function progressHtml() {
       const r = st.running, w = r.total ? Math.round(100 * r.done / r.total) : 0;
       return `<div class="tune-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${r.total}" aria-valuenow="${r.done}">
@@ -156,7 +175,7 @@
       const was = st && st.running && st.running.subID === sub.subID;
       try { await load(); } catch (err) { return toast(err.message, 'bad'); }
       const now = st.running && st.running.subID === sub.subID;
-      if (now) { open = true; paint(); timer = setTimeout(poll, 2000); return; }
+      if (now) { if (!was) open = true; paintProgress(); timer = setTimeout(poll, 2000); return; }
       if (was && st.pending) {
         const bar = document.querySelector('.tune-progress');
         if (bar && !reduced()) { bar.classList.add('tune-fade-out'); await new Promise(r => setTimeout(r, 200)); }
@@ -238,9 +257,9 @@
       t.disabled = true;
       try {
         const r = await withTrainingScreen(sub, `Training ${sub.code} with your values…`,
-          () => api('POST', `/admin/api/subjects/${sub.subID}/train-manual`, { settings }));
+          steps => api('POST', `/admin/api/subjects/${sub.subID}/train-manual`, { settings, steps }));
         st.pending = r.pending; st.lastNote = null; showResults();
-      } catch (err) { const snap = snapshot(); toast(err.message, 'bad'); paint(); restore(snap); }
+      } catch (err) { const snap = snapshot(); if (!err.shown) toast(err.message, 'bad'); paint(); restore(snap); }
     });
     const inputOf = slider => document.getElementById(slider.id.slice(0, -2));
     root.addEventListener('input', e => {   // slider and number follow each other
@@ -269,7 +288,8 @@
       async render() {
         clearTimeout(timer);
         sub = getSubject(); st = null; confirmed = false;
-        if (!sub) { root.innerHTML = ''; autoBtn.disabled = true; return; }
+        if (log) { log.stop(); log = null; logJob = 0; }
+        if (!sub) { root.innerHTML = ''; autoBtn.disabled = true; lastLogBtn.hidden = true; return; }
         await poll();
       },
     };

@@ -35,6 +35,7 @@ class Config:
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
 
     # ml_model.modelArtifactPath is stored relative to this folder.
+    STEP_LOG_DIR = PROJECT_DIR / "logs" / "steps"  # process logs behind "Show more" (app/steps.py)
     ARTIFACT_ROOT = Path(os.environ.get("EMSE_ARTIFACT_ROOT", APP_DIR / "ml_models" / "artifacts"))
 
     # Default password for imported accounts: ID + symbol + role, e.g. 2023145048@student.

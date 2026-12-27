@@ -84,6 +84,7 @@ def app(db_url, tmp_path):
         TESTING = True
         SQLALCHEMY_DATABASE_URI = db_url
         ARTIFACT_ROOT = tmp_path / "artifacts"
+        STEP_LOG_DIR = tmp_path / "steps"
         TUNING_STARTUP_SWEEP = False
         TUNING_LAUNCHER = launcher
 

@@ -191,35 +191,104 @@ function openModal({ title, body, buttons, wide }) {
 function closeModal() { const m = document.getElementById('appModal'); if (m) m.remove(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('busyModal')) closeModal(); });
 
+/* ---------- PROCESS LOG behind "Show more" ----------
+   The steps the server really went through (app/steps.py), fetched once a second.
+   newStepsKey() names a log: send it to the server as `steps`, then give it to processLog. */
+const newStepsKey = () => 'run-' + [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+function processLog(key, { open = false, live = true, toggle = true, onPct } = {}) {
+  const el = document.createElement('div');
+  el.className = 'steps';
+  el.innerHTML = `${toggle ? '<button type="button" class="steps-toggle"></button>' : ''}
+    <div class="steps-fold"><div class="steps-clip"><div class="steps-box" role="log" tabindex="0" aria-label="Process log"></div></div></div>`;
+  const btn = el.querySelector('.steps-toggle'), fold = el.querySelector('.steps-fold'), box = el.querySelector('.steps-box');
+  let next = 0, timer = 0, stopped = false, busy = null, atEnd = true;
+  const toEnd = () => { if (atEnd) box.scrollTop = box.scrollHeight; };
+  function setOpen(v) {
+    open = v; fold.classList.toggle('open', v); fold.inert = !v;
+    if (btn) { btn.textContent = v ? '▾ Show less' : '▸ Show more'; btn.setAttribute('aria-expanded', v); }
+    toEnd();
+  }
+  // Follow new lines, unless the reader has scrolled up.
+  box.addEventListener('scroll', () => { atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24; });
+  if (btn) btn.addEventListener('click', () => setOpen(!open));
+  async function fetchNew() {
+    const r = await api('GET', `/admin/api/steps/${key}?after=${next}`);
+    next += r.lines.length;
+    r.lines.forEach(l => {
+      if (l.pct !== null && onPct) onPct(l.pct);
+      if (!l.text) return;
+      box.insertAdjacentHTML('beforeend', `<div class="steps-line${l.bad ? ' bad' : ''}"><time>${esc(l.t)}</time><span>${esc(l.text)}</span></div>`);
+    });
+    if (r.lines.length) toEnd();
+    return r.found;
+  }
+  // One request at a time, or the same lines would be added twice. Resolves to false when there is no log.
+  const refresh = () => (busy = busy || fetchNew().catch(() => false).finally(() => { busy = null; }));
+  async function loop() { await refresh(); if (!stopped) timer = setTimeout(loop, 1000); }
+  setOpen(open);
+  if (live) loop();
+  return {
+    el, refresh, isOpen: () => open,
+    async finish() { stopped = true; clearTimeout(timer); if (busy) await busy; await refresh(); },
+    stop() { stopped = true; clearTimeout(timer); },
+    empty: () => !box.children.length,
+    show: () => setOpen(true),
+  };
+}
+/* The newest training or Auto-tune log of each subject, so it can be read after the screen has closed. */
+const lastLog = {
+  get(subID) { try { return localStorage.getItem('emse-last-log-' + subID); } catch (e) { return null; } },
+  set(subID, key) { try { localStorage.setItem('emse-last-log-' + subID, key); } catch (e) { /* storage blocked */ } },
+  async view(sub) {
+    const log = processLog(this.get(sub.subID), { open: true, live: false, toggle: false });
+    const found = await log.refresh();
+    const el = openModal({ title: `Last training log: ${sub.code}`, wide: true, body: '<div id="lastLogBody"></div>',
+      buttons: [{ id: 'llOk', label: 'Close', cls: 'btn-primary', onClick: closeModal }] });
+    if (found) el.querySelector('#lastLogBody').append(log.el);
+    else el.querySelector('#lastLogBody').textContent = 'This log is no longer available. Logs are kept for 7 days.';
+  },
+};
+
 /* ---------- WAITING SCREEN for slow server work ----------
-   const done = showBusy({ title, reason, estimateSec, tips }); ... await done();
+   const done = showBusy({ title, reason, estimateSec, tips, steps }); ... await done(error);
+   steps: key of the process log, adds "Show more". If the log is open when the work ends, or the
+   work failed, the screen stays until Close is clicked, so the log can be read.
    Says what is running, why it takes time and roughly how long is left. It cannot be closed, and
    the page behind it is locked, so nobody starts the same job twice. After 5 seconds the tips
    start to rotate. The bar is an estimate, so it stops at 95% until the server really answers. */
 const waitText = sec => sec < 55 ? `about ${Math.max(5, Math.ceil(sec / 5) * 5)} seconds`
   : `about ${Math.round(sec / 60) || 1} minute${Math.round(sec / 60) > 1 ? 's' : ''}`;
-function showBusy({ title, reason, estimateSec, tips = [] }) {
+function showBusy({ title, reason, estimateSec, tips = [], steps }) {
   const el = document.createElement('div'), start = Date.now(), back = document.activeElement;
   el.className = 'modal-backdrop'; el.id = 'busyModal';
   el.innerHTML = `<div class="modal card busy-card" role="dialog" aria-modal="true" aria-labelledby="busyTitle" aria-describedby="busyReason" tabindex="-1">
     <div class="spinner" aria-hidden="true"></div>
     <div class="busy-title" id="busyTitle">${esc(title)}</div>
     <div class="busy-reason" id="busyReason">${esc(reason)}</div>
-    ${estimateSec ? '<div class="busy-track" aria-hidden="true"><div class="busy-bar"></div></div>' : ''}
+    ${estimateSec || steps ? '<div class="busy-track" aria-hidden="true"><div class="busy-bar"></div></div>' : ''}
     <div class="busy-time"></div>
     <div class="busy-tip" aria-live="polite"></div>
-    <div class="busy-keep">Please keep this page open.</div></div>`;
+    <div class="busy-keep">Please keep this page open.</div>
+    <button type="button" class="btn btn-primary busy-close" hidden>Close</button></div>`;
   const locked = [...document.body.children].filter(n => !n.inert && n.tagName !== 'SCRIPT');
   locked.forEach(n => { n.inert = true; });
   document.body.appendChild(el);
   el.firstElementChild.focus();
   const time = el.querySelector('.busy-time'), bar = el.querySelector('.busy-bar'), tip = el.querySelector('.busy-tip');
-  let shown = -1;
+  const track = el.querySelector('.busy-track');
+  let shown = -1, pct = 0, total = estimateSec, width = 0;
+  const log = steps && processLog(steps, { onPct: p => {   // real progress replaces the estimate
+    pct = p;
+    const sec = (Date.now() - start) / 1000;
+    if (p >= 10) total = sec * 100 / p;
+  } });
+  if (log) el.querySelector('.busy-keep').before(log.el);
   const tick = () => {
     const sec = (Date.now() - start) / 1000, s = Math.floor(sec);
-    const left = !estimateSec ? '' : sec < estimateSec ? ` · ${waitText(estimateSec - sec)} left` : ' · taking a little longer than expected, still working';
+    if (track) track.hidden = !total;
+    const left = !total ? '' : sec < total ? ` · ${waitText(total - sec)} left` : ' · taking a little longer than expected, still working';
     time.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} elapsed${left}`;
-    if (bar) bar.style.width = Math.min(95, 100 * sec / estimateSec) + '%';
+    if (bar && total) bar.style.width = (width = Math.max(width, pct || Math.min(95, 100 * sec / total))) + '%';
     const n = sec < 5 || !tips.length ? -1 : Math.floor((sec - 5) / 7) % tips.length;
     if (n !== shown) { shown = n; tip.innerHTML = n < 0 ? '' : `<span>${esc(tips[n])}</span>`; }
   };
@@ -227,10 +296,25 @@ function showBusy({ title, reason, estimateSec, tips = [] }) {
   const timer = setInterval(tick, 500);
   const warn = e => { e.preventDefault(); };
   window.addEventListener('beforeunload', warn);
-  return async function done() {
+  return async function done(error) {
     const early = 600 - (Date.now() - start);   // a quick job should not just flash by
     if (early > 0) await new Promise(r => setTimeout(r, early));
     clearInterval(timer); window.removeEventListener('beforeunload', warn);
+    if (log) await log.finish();
+    if (log && !log.empty() && (error || log.isOpen())) {
+      if (error) { log.show(); error.shown = true; }
+      el.querySelector('.busy-title').textContent = error ? 'This did not finish' : 'Finished';
+      el.querySelector('.busy-reason').textContent = error ? error.message : 'Everything below was done.';
+      if (bar) bar.style.width = error ? bar.style.width : '100%';
+      time.textContent = time.textContent.split(' · ')[0];
+      ['.spinner', '.busy-tip', '.busy-keep'].forEach(q => el.querySelector(q).remove());
+      const close = el.querySelector('.busy-close');
+      close.hidden = false; close.focus();
+      await new Promise(r => {
+        close.addEventListener('click', r);
+        el.addEventListener('keydown', e => { if (e.key === 'Escape') r(); });
+      });
+    }
     locked.forEach(n => { n.inert = false; });
     el.remove();
     if (back && document.body.contains(back)) back.focus();
@@ -241,18 +325,21 @@ async function withTrainingScreen(sub, title, work) {
   const key = 'emse-train-sec-' + sub.subID;
   let last = 0;
   try { last = Number(localStorage.getItem(key)) || 0; } catch (e) { /* storage blocked */ }
-  const start = Date.now();
-  const done = showBusy({ title, estimateSec: last,
+  const start = Date.now(), steps = newStepsKey();
+  let failed;
+  const done = showBusy({ title, steps, estimateSec: last,
     reason: `The model is learning from all of ${sub.code}'s past student records, then being tested on how well it predicts. More records take longer.`,
     tips: ['XGBoost builds hundreds of small decision trees. Each new one corrects the mistakes of the ones before it.',
            'Lecturers can keep working. Predictions use the current model until a new one is active.',
            'The model is tested at every carry-mark checkpoint, so you can see how early in the semester it becomes reliable.',
            'Predictions that lecturers already made are kept.'] });
   try {
-    const r = await work();
+    const r = await work(steps);
+    lastLog.set(sub.subID, steps);
     try { localStorage.setItem(key, String(Math.ceil((Date.now() - start) / 1000))); } catch (e) { /* storage blocked */ }
     return r;
-  } finally { await done(); }
+  } catch (err) { failed = err; throw err; }   // done() marks it as shown when the screen displayed it
+  finally { await done(failed); }
 }
 
 function toast(msg, tone) {

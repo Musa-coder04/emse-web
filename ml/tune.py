@@ -18,7 +18,7 @@ import pandas as pd
 from sklearn.model_selection import StratifiedKFold
 
 from app.ml_models.features import TIER_LABELS
-from ml.params import SUGGESTIONS
+from ml.params import LABELS, MODEL_NAMES, SUGGESTIONS
 from ml.train_subject import build_meta, evaluate, fit_masked, make_split
 
 MIN_PER_TIER_TUNE = 5
@@ -72,6 +72,13 @@ def candidates(kind: str, start: dict, n: int, seed: int = CANDIDATE_SEED) -> li
     return out
 
 
+def describe(one_model: dict) -> str:
+    """'class balancing on, learning rate 0.05, tree depth 4' for the process log."""
+    def shown(v):
+        return ("on" if v else "off") if isinstance(v, bool) else "no limit" if v is None else f"{v:g}"
+    return ", ".join(f"{LABELS[k].lower()} {shown(v)}" for k, v in one_model.items())
+
+
 def objective(per_checkpoint_f1: dict[int, float], k_max: int, exclude_last: bool) -> float:
     ks = [k for k in range(1, k_max + 1) if not (exclude_last and k == k_max)]
     return float(np.mean([per_checkpoint_f1[k] for k in ks]))
@@ -88,7 +95,8 @@ def _cv_score(kind, one_model, X_tr, y_tr, k_max, exclude_last, seed) -> float:
 
 
 def search(df: pd.DataFrame, num_slots: int, start: dict, n_per_model: int, coursework_only: bool,
-           progress: Callable[[int, int], None] = lambda d, t: None, seed: int = 42) -> SearchResult:
+           progress: Callable[[int, int], None] = lambda d, t: None, seed: int = 42,
+           note: Callable[[str], None] = lambda text: None) -> SearchResult:
     split = make_split(df, num_slots, seed)
     k_max = split.k_max
     exclude_last = coursework_only and k_max == num_slots
@@ -96,17 +104,26 @@ def search(df: pd.DataFrame, num_slots: int, start: dict, n_per_model: int, cour
     pools = {kind: candidates(kind, start[kind], n_per_model) for kind in kinds}
     total, done = sum(len(p) for p in pools.values()), 0
     best, cv_scores = {}, {}
+    note(f"Loaded {len(df)} past student records; {len(split.X_te)} are set aside for the final test")
+    note(f"Each combination is trained and checked {FOLDS} times on different parts of the data")
     t0 = time.perf_counter()
     for kind in kinds:
         scores = []
-        for cand in pools[kind]:
-            scores.append(_cv_score(kind, cand, split.X_tr, split.y_tr, k_max, exclude_last, seed))
+        note(f"Trying {len(pools[kind])} {MODEL_NAMES[kind]} combinations, starting with the current values")
+        for i, cand in enumerate(pools[kind], start=1):
+            score = _cv_score(kind, cand, split.X_tr, split.y_tr, k_max, exclude_last, seed)
+            best_yet = bool(scores) and score > max(scores)
+            scores.append(score)
+            note(f"{MODEL_NAMES[kind]} {i}/{len(pools[kind])}: {score:.1%} F1{' (best so far)' if best_yet else ''}"
+                 f" with {describe(cand)}")
             done += 1
             progress(done, total)
         cv_scores[kind] = scores
         best[kind] = pools[kind][int(np.argmax(scores))]
+        note(f"Best {MODEL_NAMES[kind]}: {max(scores):.1%} F1 with {describe(best[kind])}")
     sec_per = (time.perf_counter() - t0) / max(total, 1)
 
+    note("Training the best combination on all training records, then testing it…")
     xgb = fit_masked("xgb", best["xgb"], split.X_tr, split.y_tr, k_max, seed)
     xgb_metrics = evaluate(xgb, split.X_te, split.y_te, k_max)
     if exclude_last:

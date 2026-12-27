@@ -216,8 +216,15 @@ def current_settings(subject) -> dict:
     return out
 
 
+def note_scores(note, metrics: dict) -> None:
+    """One process-log line per model and checkpoint."""
+    for key, name in (("xgboost", "XGBoost"), ("random_forest", "Random Forest")):
+        for k, m in sorted((metrics.get(key) or {}).items()):
+            note(f"{name} at CM{k}: {m['macro_f1']:.1%} F1, {m['accuracy']:.1%} accuracy")
+
+
 def train_subject_model(subject, ds_ids: list[int], artifact_root, settings: dict | None = None,
-                        seed: int = 42, activate: bool = True):
+                        seed: int = 42, activate: bool = True, note=lambda text: None):
     """Train, save and register a new version for the subject from its datasets.
     Coursework-only subjects (subAssessType C): no Random Forest baseline, and no
     XGBoost score at the last checkpoint, where the carry marks settle the result
@@ -227,17 +234,22 @@ def train_subject_model(subject, ds_ids: list[int], artifact_root, settings: dic
 
     coursework_only = subject.subAssessType == "C"
     settings = settings or current_settings(subject)
-    xgb, rf, meta, metrics = train(dataset_frame(list(ds_ids)), subject.subNumSlots, settings,
-                                   seed=seed, with_baseline=not coursework_only)
+    df = dataset_frame(list(ds_ids))
+    note(f"Loaded {len(df)} past student records from {len(ds_ids)} dataset{'' if len(ds_ids) == 1 else 's'}")
+    xgb, rf, meta, metrics = train(df, subject.subNumSlots, settings,
+                                   seed=seed, with_baseline=not coursework_only, note=note)
     meta["dataset_ids"] = list(ds_ids)
     if coursework_only:
         dropped = metrics["xgboost"].pop(str(subject.subNumSlots), None)
         meta["coursework_only"] = True
         meta["coursework_only_last_checkpoint_not_evaluated"] = dropped is not None
+    note_scores(note, metrics)
+    note("Saving the model…")
     saved = save(subject.subCode, xgb, rf, meta, metrics, artifact_root=artifact_root,
                  version=next_model_version(subject, artifact_root))
     # ml_model.dsID holds one dataset; with several, the newest one is recorded.
     x, r = register_trained(subject.subID, max(ds_ids), saved, meta, metrics, activate=activate)
+    note(f"Saved as version {saved['version']}")
     return saved, meta, metrics, x, r
 
 
