@@ -440,11 +440,74 @@ async function api(method, url, body) {
   return data;
 }
 
+/* ---------- PASSWORD FIELDS: eye button on each, strength meter where a new one is chosen ----------
+   Same markup and look as the eye on the login page (landing.html). */
+const PW_EYES = `<svg class="pw-eye" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="pw-eye-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 8 10 8a17.6 17.6 0 0 1-2.16 3.19M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`;
+function pwField(id, label, { fresh = false, meter = false } = {}) {
+  return `<div class="form-row"><label class="form-label" for="${id}">${esc(label)}</label>
+    <div class="pw-wrap"><input class="text-input" id="${id}" type="password" autocomplete="${fresh ? 'new' : 'current'}-password"${meter ? ` data-meter aria-describedby="${id}-meter"` : ''}>
+      <button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false" title="Show password">${PW_EYES}</button></div>
+    ${meter ? `<div class="pw-meter" data-level="0"><div class="pw-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="pw-meter-text" id="${id}-meter" aria-live="polite"></div></div>` : ''}</div>`;
+}
+function showPassword(input, show) {
+  const b = input.parentElement.querySelector('.pw-toggle'), text = show ? 'Hide password' : 'Show password';
+  input.type = show ? 'text' : 'password';
+  b.classList.toggle('on', show); b.setAttribute('aria-pressed', show); b.setAttribute('aria-label', text); b.title = text;
+}
+function clearPassword(input) {
+  input.value = ''; showPassword(input, false);
+  if ('meter' in input.dataset) paintMeter(input);
+}
+/* How hard a password is to guess: { level: 0 empty, 1 weak .. 4 strong, tip }. Mostly length, but the
+   parts a guesser tries first (common words, runs like 1234 or aaaa, the user's own name, email or
+   number) count as one character each. Advice only: the server's rule is still 8 characters. */
+const PW_COMMON = ['password', 'qwerty', 'asdf', 'zxcv', 'letmein', 'welcome', 'iloveyou', 'monkey', 'dragon', 'football',
+  'admin', 'student', 'lecturer', 'emse', 'login', 'master', 'secret', 'abc123'];
+let pwOwn = [];   // the signed-in user's name parts, email name and ID number, set in loadSession
+function passwordStrength(pw) {
+  if (!pw) return { level: 0, tip: '' };
+  if (pw.length < 8) return { level: 1, tip: `${8 - pw.length} more character${pw.length === 7 ? '' : 's'} needed` };
+  const plain = s => s.toLowerCase().replace(/[@4]/g, 'a').replace(/0/g, 'o').replace(/3/g, 'e').replace(/[$5]/g, 's').replace(/[1!]/g, 'i');
+  let left = plain(pw), known = false, own = false;
+  const strip = (words, found) => words.map(plain).filter(w => w.length >= 3).sort((a, b) => b.length - a.length)
+    .forEach(w => { if (left.includes(w)) { left = left.split(w).join('*'); found(); } });
+  strip(pwOwn, () => { own = true; });
+  strip(PW_COMMON, () => { known = true; });
+  // Runs are looked for in the real characters, because the swaps above would hide 1234.
+  let runs = 0;
+  const low = pw.toLowerCase();
+  for (let i = 0; i < low.length;) {
+    let j = i + 1;
+    const step = j < low.length ? low.charCodeAt(j) - low.charCodeAt(i) : 9;
+    if (Math.abs(step) <= 1) while (j < low.length && low.charCodeAt(j) - low.charCodeAt(j - 1) === step) j++;
+    if (j - i >= 3) { runs += j - i - 1; i = j; } else i++;
+  }
+  const kinds = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(r => r.test(pw)).length;
+  const size = Math.min(left.length, pw.length - runs) + (kinds >= 3 ? 2 : 0);
+  const level = size < 8 ? 1 : size < 11 ? 2 : size < 14 ? 3 : 4;
+  const tip = level === 4 ? '' : own ? 'avoid your own name, email or ID number' : known ? 'avoid common words like "password"'
+    : runs ? 'avoid runs like 1234 or aaaa' : 'make it longer; a few unrelated words work well';
+  return { level, tip };
+}
+function paintMeter(input) {
+  const { level, tip } = passwordStrength(input.value), m = input.closest('.form-row').querySelector('.pw-meter');
+  m.dataset.level = level;
+  m.querySelector('.pw-meter-text').innerHTML = level ? `<strong>${['', 'Weak', 'Fair', 'Good', 'Strong'][level]}</strong>${tip ? ': ' + esc(tip) : ''}` : '';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.pw-toggle'); if (!b) return;
+  const input = b.parentElement.querySelector('input');
+  showPassword(input, input.type === 'password'); input.focus({ preventScroll: true });
+});
+document.addEventListener('input', e => { if (e.target.dataset && 'meter' in e.target.dataset) paintMeter(e.target); });
+
 /* Signed-in user. Fills the name/avatar slots, and if the account still has its
    default password, blocks the page until a new one is set. Resolves only after that. */
 async function loadSession() {
   const me = await api('GET', '/api/me');
   applyName(me.name);
+  pwOwn = [...me.name.split(/\s+/), me.email.split('@')[0], me.no || ''];
   if (me.mustChangePassword) await forcePasswordChange();
   return me;
 }
@@ -456,9 +519,9 @@ function forcePasswordChange() {
       <div class="modal-head"><div class="card-title">Set a new password</div></div>
       <div class="modal-body">
         <div class="preview-note" style="margin:0 0 12px;">Your account still uses its temporary password. Choose a new one to continue.</div>
-        <div class="form-row"><label class="form-label" for="fpCur">Temporary password</label><input class="text-input" id="fpCur" type="password" autocomplete="current-password"></div>
-        <div class="form-row"><label class="form-label" for="fpNew">New password (8+ characters)</label><input class="text-input" id="fpNew" type="password" autocomplete="new-password"></div>
-        <div class="form-row"><label class="form-label" for="fpCon">Confirm new password</label><input class="text-input" id="fpCon" type="password" autocomplete="new-password"></div>
+        ${pwField('fpCur', 'Temporary password')}
+        ${pwField('fpNew', 'New password (8+ characters)', { fresh: true, meter: true })}
+        ${pwField('fpCon', 'Confirm new password', { fresh: true })}
         <div id="fpMsg"></div>
       </div>
       <div class="modal-foot"><a class="btn" href="/logout">Log Out</a><button class="btn btn-primary" id="fpSave">Save password</button></div>
@@ -512,9 +575,9 @@ function initProfile(mountId, p) {
     </div>
     <div class="card">
       <div class="card-header"><div class="card-title">Change password</div></div>
-      <div class="form-row"><label class="form-label" for="pfCur">Current password</label><input class="text-input" id="pfCur" type="password" autocomplete="current-password"></div>
-      <div class="form-row"><label class="form-label" for="pfNew">New password</label><input class="text-input" id="pfNew" type="password" autocomplete="new-password"></div>
-      <div class="form-row"><label class="form-label" for="pfCon">Confirm new password</label><input class="text-input" id="pfCon" type="password" autocomplete="new-password"></div>
+      ${pwField('pfCur', 'Current password')}
+      ${pwField('pfNew', 'New password (8+ characters)', { fresh: true, meter: true })}
+      ${pwField('pfCon', 'Confirm new password', { fresh: true })}
       <div id="pfPwMsg"></div>
       <div class="preview-actions"><button class="btn btn-primary" id="pfPw">Update password</button></div>
     </div></div>`;
@@ -534,7 +597,7 @@ function initProfile(mountId, p) {
     if (nw !== con) return say('pfPwMsg', 'The two new passwords do not match.');
     try { await api('POST', '/api/change-password', { currentPassword: cur, newPassword: nw }); }
     catch (err) { return say('pfPwMsg', err.message); }
-    say('pfPwMsg', ''); ['pfCur', 'pfNew', 'pfCon'].forEach(i => { document.getElementById(i).value = ''; });
+    say('pfPwMsg', ''); ['pfCur', 'pfNew', 'pfCon'].forEach(i => clearPassword(document.getElementById(i)));
     toast('Password updated.');
   });
 }
