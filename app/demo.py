@@ -175,7 +175,7 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
         offers[(code, sem, group)] = off
 
     for (no, code, sem, group), (cms, ab, st, fail, act, final, withdrawn) in ENROLLMENTS.items():
-        u = _user(f"{no}@emse.local", STUDENT_NAMES[no], "S")
+        u = _user(f"{no}@student.emse.local", STUDENT_NAMES[no], "S")
         if not db.session.get(Student, u.userID):
             db.session.add(Student(userID=u.userID, studNo=no))
             db.session.flush()
@@ -227,4 +227,4 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
                     log(f"  no prediction for {code} {group} student {e.userID}: {err}")
         log(f"  {n} predictions run")
     return ("Demo data ready. Log in as admin@emse.local, aiman@emse.local, farah@emse.local "
-            f"or 2023145048@emse.local with password {PASSWORD}.")
+            f"or 2023145048@student.emse.local with password {PASSWORD}.")
