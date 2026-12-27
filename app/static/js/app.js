@@ -149,6 +149,8 @@ function csvExample({ title, file, cols, required, rows }) {
       <tbody>${rows.map(r => `<tr>${r.map(v => `<td>${esc(String(v))}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div></div>`;
 }
+// Shown above the file picker of every CSV upload; matches what parse_csv_text in records.py accepts.
+const CSV_FORMAT_NOTE = `<div class="preview-note csv-format-note">Columns can be separated by commas <strong>,</strong> or semicolons <strong>;</strong> (one kind per file). Write decimals with a dot: 14.5, not 14,5. <strong>Excel workbooks (.xlsx) are not accepted</strong>: in Excel, use File → Save As → CSV UTF-8.</div>`;
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-template]'); if (!b) return;
   const a = document.createElement('a');

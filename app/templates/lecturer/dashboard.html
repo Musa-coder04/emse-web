@@ -755,7 +755,8 @@
         cols: ['studNo'], required: ['studNo'], rows: [['2024000001'], ['2024000002']] })
       + csvExample({ title: '2. Marks (students already in the class)', file: `${sub.code}-marks-template.csv`,
         cols: ['studNo', ...caps.map((_, i) => `cm${i + 1}`), 'absences', 'studyTime', 'pastFailures', 'activities', 'finalMark'], required: ['studNo'],
-        rows: [['2024000001', ...caps.map(m => Math.round(m * 0.7)), 2, 3, 0, 1, ''], ['2024000002', ...caps.map(m => Math.round(m * 0.45)), 6, 2, 1, 0, '']] });
+        rows: [['2024000001', ...caps.map(m => Math.round(m * 0.7)), 2, 3, 0, 1, ''], ['2024000002', ...caps.map(m => Math.round(m * 0.45)), 6, 2, 1, 0, '']] })
+      + CSV_FORMAT_NOTE;
   }
   function resetUpload() {
     pending = null; document.getElementById('csvInput').value = '';

@@ -533,6 +533,7 @@
       body: `${csvExample({ title: 'Your file should look like this', file: 'accounts-template.csv',
                  cols: ['email', 'fullName', 'role', 'studNo', 'lectNo'], required: ['email', 'fullName', 'role'],
                  rows: [['student@example.com', 'Example Student', 'S', '2024000001', ''], ['lecturer@example.com', 'Example Lecturer', 'L', '', 'L1001']] })}
+             ${CSV_FORMAT_NOTE}
              <div class="field"><label>CSV file</label><input type="file" id="impFile" class="file-input" accept=".csv,text/csv"></div>
              <div class="preview-note"><strong>*</strong> required. role is S (student, fill in studNo) or L (lecturer, fill in lectNo). Rows whose email, studNo or lectNo <strong>already exist are rejected</strong>. New users <strong>must change their password at first login</strong>.</div>
              <div class="data-notice" role="note"><strong>Only import people who have agreed to have an EMSE account</strong> and know what it holds (name, email, student or staff number, marks). Prototype note: consent is not recorded in the system yet.</div>
@@ -814,6 +815,7 @@
              <div class="field"><label for="dsFinalMax">Final mark in this file is out of</label><input class="cm-input" id="dsFinalMax" inputmode="decimal" min="1" aria-label="Final mark out of">
                <label class="inline-field check-line" style="margin-top:10px;"><input type="checkbox" id="dsSaveMax">Also save these as this subject's maximums (any that already have marks keep theirs)</label></div>
              <div id="dsExample"></div>
+             ${CSV_FORMAT_NOTE}
              <div class="field"><label>CSV file</label><input type="file" id="dsFile" class="file-input" accept=".csv,text/csv"></div>
              <div class="preview-note"><strong>*</strong> required, the other columns are optional. studyTime is 1–4, activities 0 or 1. Marks are checked against the maximums above and stored rescaled to 0–20 (the final mark is rounded down, so its tier never changes). Rows above a maximum are rejected. <strong>No names or student numbers.</strong></div>
              <div class="data-notice" role="note"><strong>Training data must be de-identified</strong> and used only to train EMSE's models. Check the file has no names, numbers or emails before uploading.</div>
