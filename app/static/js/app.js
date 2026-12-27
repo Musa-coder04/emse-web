@@ -128,6 +128,7 @@ async function sha256Hex(text) {
   return out;
 }
 
+const checkingFile = (name, what) => `<div class="checking" role="status"><span class="spinner spinner-sm" aria-hidden="true"></span>Checking ${esc(name)}: ${esc(what)}…</div>`;
 function readFileText(file, maxBytes) {
   return new Promise((resolve, reject) => {
     if (file.size > maxBytes) return reject(new Error('File is larger than ' + Math.round(maxBytes / 1048576) + ' MB.'));
@@ -188,7 +189,71 @@ function openModal({ title, body, buttons, wide }) {
   return el;
 }
 function closeModal() { const m = document.getElementById('appModal'); if (m) m.remove(); }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('busyModal')) closeModal(); });
+
+/* ---------- WAITING SCREEN for slow server work ----------
+   const done = showBusy({ title, reason, estimateSec, tips }); ... await done();
+   Says what is running, why it takes time and roughly how long is left. It cannot be closed, and
+   the page behind it is locked, so nobody starts the same job twice. After 5 seconds the tips
+   start to rotate. The bar is an estimate, so it stops at 95% until the server really answers. */
+const waitText = sec => sec < 55 ? `about ${Math.max(5, Math.ceil(sec / 5) * 5)} seconds`
+  : `about ${Math.round(sec / 60) || 1} minute${Math.round(sec / 60) > 1 ? 's' : ''}`;
+function showBusy({ title, reason, estimateSec, tips = [] }) {
+  const el = document.createElement('div'), start = Date.now(), back = document.activeElement;
+  el.className = 'modal-backdrop'; el.id = 'busyModal';
+  el.innerHTML = `<div class="modal card busy-card" role="dialog" aria-modal="true" aria-labelledby="busyTitle" aria-describedby="busyReason" tabindex="-1">
+    <div class="spinner" aria-hidden="true"></div>
+    <div class="busy-title" id="busyTitle">${esc(title)}</div>
+    <div class="busy-reason" id="busyReason">${esc(reason)}</div>
+    ${estimateSec ? '<div class="busy-track" aria-hidden="true"><div class="busy-bar"></div></div>' : ''}
+    <div class="busy-time"></div>
+    <div class="busy-tip" aria-live="polite"></div>
+    <div class="busy-keep">Please keep this page open.</div></div>`;
+  const locked = [...document.body.children].filter(n => !n.inert && n.tagName !== 'SCRIPT');
+  locked.forEach(n => { n.inert = true; });
+  document.body.appendChild(el);
+  el.firstElementChild.focus();
+  const time = el.querySelector('.busy-time'), bar = el.querySelector('.busy-bar'), tip = el.querySelector('.busy-tip');
+  let shown = -1;
+  const tick = () => {
+    const sec = (Date.now() - start) / 1000, s = Math.floor(sec);
+    const left = !estimateSec ? '' : sec < estimateSec ? ` · ${waitText(estimateSec - sec)} left` : ' · taking a little longer than expected, still working';
+    time.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} elapsed${left}`;
+    if (bar) bar.style.width = Math.min(95, 100 * sec / estimateSec) + '%';
+    const n = sec < 5 || !tips.length ? -1 : Math.floor((sec - 5) / 7) % tips.length;
+    if (n !== shown) { shown = n; tip.innerHTML = n < 0 ? '' : `<span>${esc(tips[n])}</span>`; }
+  };
+  tick();
+  const timer = setInterval(tick, 500);
+  const warn = e => { e.preventDefault(); };
+  window.addEventListener('beforeunload', warn);
+  return async function done() {
+    const early = 600 - (Date.now() - start);   // a quick job should not just flash by
+    if (early > 0) await new Promise(r => setTimeout(r, early));
+    clearInterval(timer); window.removeEventListener('beforeunload', warn);
+    locked.forEach(n => { n.inert = false; });
+    el.remove();
+    if (back && document.body.contains(back)) back.focus();
+  };
+}
+/* Training: the estimate is how long this subject took last time in this browser (none the first time). */
+async function withTrainingScreen(sub, title, work) {
+  const key = 'emse-train-sec-' + sub.subID;
+  let last = 0;
+  try { last = Number(localStorage.getItem(key)) || 0; } catch (e) { /* storage blocked */ }
+  const start = Date.now();
+  const done = showBusy({ title, estimateSec: last,
+    reason: `The model is learning from all of ${sub.code}'s past student records, then being tested on how well it predicts. More records take longer.`,
+    tips: ['XGBoost builds hundreds of small decision trees. Each new one corrects the mistakes of the ones before it.',
+           'Lecturers can keep working. Predictions use the current model until a new one is active.',
+           'The model is tested at every carry-mark checkpoint, so you can see how early in the semester it becomes reliable.',
+           'Predictions that lecturers already made are kept.'] });
+  try {
+    const r = await work();
+    try { localStorage.setItem(key, String(Math.ceil((Date.now() - start) / 1000))); } catch (e) { /* storage blocked */ }
+    return r;
+  } finally { await done(); }
+}
 
 function toast(msg, tone) {
   const t = document.createElement('div');
@@ -255,10 +320,19 @@ document.addEventListener('click', e => {
   const a = e.target.closest('a[href="/logout"]');
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
   e.preventDefault();
+  if (document.querySelector('.is-leaving')) return;   // already logging out
+  const label = a.querySelector('.nav-label') || a;
+  a.classList.add('is-leaving'); a.setAttribute('aria-disabled', 'true');
+  label.textContent = 'Logging out…';
+  a.insertAdjacentHTML('afterbegin', '<span class="spinner spinner-sm" aria-hidden="true"></span>');
   window.location.replace('/logout');
 });
 window.addEventListener('pageshow', e => {
   if (!e.persisted) return;
+  document.querySelectorAll('.is-leaving').forEach(a => {
+    a.classList.remove('is-leaving'); a.removeAttribute('aria-disabled');
+    a.querySelector('.spinner').remove(); (a.querySelector('.nav-label') || a).textContent = 'Log Out';
+  });
   fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' })
     .then(r => { if (r.status === 401) window.location.replace('/'); })
     .catch(() => { /* offline: leave the page as it is */ });
@@ -381,7 +455,7 @@ function initProfile(mountId, p) {
    Covers type="number" and inputmode="decimal". Limits come from the input's min / max / step.
    Holding an arrow repeats; "change" fires once, on release. */
 (() => {
-  const NUMERIC = 'input[type="number"], input[inputmode="decimal"]';
+  const NUMERIC = 'input[type="number"], input[inputmode="decimal"]:not(.tune-input)';   // tuning values have a slider instead
   const chevron = d => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${d}"/></svg>`;
 
   function step(input, dir) {

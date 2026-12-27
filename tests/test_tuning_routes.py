@@ -41,6 +41,7 @@ def test_auto_tune_starts_then_busy_is_409(app, admin_client):
     r = admin_client.post(f"/admin/api/subjects/{b}/auto-tune")
     assert r.status_code == 409 and "already running for POR101" in r.json["error"]
     assert _status(admin_client, b)["running"]["subCode"] == "POR101"
+    assert _status(admin_client, b)["running"]["leftSec"] > 0
 
 
 def test_train_manual_rejects_bad_value(admin_client):

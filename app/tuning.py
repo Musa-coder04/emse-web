@@ -78,6 +78,11 @@ def estimate_seconds(level: str, coursework_only: bool) -> int:
     return math.ceil(n * sec_per_candidate())
 
 
+def seconds_left(job) -> int:
+    """Rough time until a running Auto-tune has tried all its combinations."""
+    return math.ceil(max(0, job.jobProgressTotal - job.jobProgressDone) * sec_per_candidate())
+
+
 def timeout_seconds(level: str, coursework_only: bool) -> int:
     return max(MIN_TIMEOUT_SEC, 2 * estimate_seconds(level, coursework_only))
 

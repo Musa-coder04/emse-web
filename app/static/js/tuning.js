@@ -28,6 +28,18 @@
   const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fmt = v => (v == null ? '' : String(v));
+  /* Slider <-> number. Learning rate uses a log scale: the useful values (0.01 to 0.2) would be squeezed
+     into the first fifth of a plain slider. A field that may be blank gets one extra stop on the right: no limit. */
+  function scale(kind, field, [lo, hi, integer]) {
+    if (field === 'learning_rate') {
+      const span = Math.log(hi / lo);
+      return { min: 0, max: 100, step: 1, toPos: v => 100 * Math.log(v / lo) / span,
+               toVal: p => String(Number((lo * Math.exp(span * p / 100)).toPrecision(2))) };
+    }
+    const noLimit = kind === 'rf' && field === 'max_depth';
+    return { min: lo, max: noLimit ? hi + 1 : hi, step: integer ? 1 : 0.5,
+             toPos: v => (v === null ? hi + 1 : v), toVal: p => (noLimit && p > hi ? '' : String(p)) };
+  }
 
   window.initTuning = function ({ getSubject, onApplied }) {
     const root = document.getElementById('tunePanel');
@@ -38,7 +50,7 @@
     function kinds() { return st.withRf ? ['xgb', 'rf'] : ['xgb']; }
     function rangeText(kind, field) {
       const [lo, hi] = st.ranges[kind][field];
-      return kind === 'rf' && field === 'max_depth' ? `${lo} – ${hi} · blank = no limit` : `${lo} – ${hi}`;
+      return kind === 'rf' && field === 'max_depth' ? `${lo} – ${hi} · blank or far right = no limit` : `${lo} – ${hi}`;
     }
 
     function fieldHtml(kind, field, label, v) {
@@ -48,10 +60,13 @@
           <button type="button" class="toggle${v ? ' on' : ''}" role="switch" aria-checked="${!!v}" aria-labelledby="${id}-l"
             data-kind="${kind}" data-field="${field}"></button><span class="tune-range">${v ? 'On' : 'Off'}</span></div>`;
       }
+      const sc = scale(kind, field, st.ranges[kind][field]);
       const opts = st.suggestions[kind][field].filter(x => x != null).map(x => `<option value="${x}">`).join('');
       return `<div class="tune-field"><label class="tune-label" for="${id}">${label}</label>
-        <input class="tune-input" id="${id}" type="text" inputmode="decimal" list="${id}-dl" value="${esc(fmt(v))}"
-          data-kind="${kind}" data-field="${field}" autocomplete="off"><datalist id="${id}-dl">${opts}</datalist>
+        <div class="tune-row-input"><input class="tune-slider" type="range" id="${id}-s" min="${sc.min}" max="${sc.max}" step="${sc.step}"
+          value="${sc.toPos(v == null ? null : Number(v))}" aria-label="${label} slider" aria-valuetext="${v == null ? 'No limit' : esc(fmt(v))}">
+        <input class="tune-input" id="${id}" type="text" ${v == null || (kind === 'rf' && field === 'max_depth') ? 'placeholder="No limit" ' : ''}inputmode="decimal" list="${id}-dl" value="${esc(fmt(v))}"
+          data-kind="${kind}" data-field="${field}" autocomplete="off"><datalist id="${id}-dl">${opts}</datalist></div>
         <span class="tune-range">${rangeText(kind, field)}</span><span class="tune-err" role="alert"></span></div>`;
     }
 
@@ -90,7 +105,7 @@
     function progressHtml() {
       const r = st.running, w = r.total ? Math.round(100 * r.done / r.total) : 0;
       return `<div class="tune-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${r.total}" aria-valuenow="${r.done}">
-        <div class="tune-bar" style="width:${w}%"></div></div><div class="cell-muted tune-progress-text">Trying ${Math.min(r.done + 1, r.total)} of ${r.total}…</div>`;
+        <div class="tune-bar" style="width:${w}%"></div></div><div class="cell-muted tune-progress-text">Trying combination ${Math.min(r.done + 1, r.total)} of ${r.total}${r.leftSec ? ` · <strong>${waitText(r.leftSec)} left</strong>` : ''}. You can leave this page; it keeps running.</div>`;
     }
     function noteHtml() {
       const retry = /interrupted|too long|failed/i.test(st.lastNote) && st.autoAllowed;
@@ -126,7 +141,7 @@
         const el = root.querySelector(`[data-kind="${k}"][data-field="${f}"]`); if (!el) return;
         if (el.classList.contains('toggle')) {
           el.classList.toggle('on', v); el.setAttribute('aria-checked', v); el.nextElementSibling.textContent = v ? 'On' : 'Off';
-        } else { el.value = v; }
+        } else { el.value = v; syncSlider(el); }
       });
     }
     function clearResults() { const snap = snapshot(); showingResults = false; paint(); restore(snap); morphAction(); }
@@ -152,6 +167,24 @@
       if (st.running) timer = setTimeout(poll, 5000);  // another subject is tuning: re-check until it ends
     }
 
+    // A typed value as { value } or { error }; also used while typing.
+    function check(el) {
+      const { kind: k, field: f } = el.dataset, raw = el.value.trim(), [lo, hi, integer] = st.ranges[k][f];
+      if (raw === '' && k === 'rf' && f === 'max_depth') return { value: null };
+      const n = Number(raw);
+      if (raw === '' || !Number.isFinite(n) || n < lo || n > hi || (integer && !Number.isInteger(n))) {
+        return { error: `${integer ? 'Whole number' : 'Number'} from ${lo} to ${hi}.` };
+      }
+      return { value: n };
+    }
+    const showErr = (el, msg) => { el.closest('.tune-field').querySelector('.tune-err').textContent = msg || ''; };
+    // Typed number -> slider. An invalid number leaves the slider where it was.
+    function syncSlider(el) {
+      const { kind, field } = el.dataset, r = check(el), s = document.getElementById(el.id + '-s');
+      if (r.error) return;
+      s.value = scale(kind, field, st.ranges[kind][field]).toPos(r.value);
+      s.setAttribute('aria-valuetext', r.value === null ? 'No limit' : r.value);
+    }
     function readValues() {
       const out = {}; let bad = false;
       kinds().forEach(k => {
@@ -159,15 +192,9 @@
         FIELDS[k].forEach(([f]) => {
           const el = root.querySelector(`[data-kind="${k}"][data-field="${f}"]`);
           if (f === 'balanced') { out[k][f] = el.classList.contains('on'); return; }
-          const raw = el.value.trim(), err = el.closest('.tune-field').querySelector('.tune-err');
-          const [lo, hi, integer] = st.ranges[k][f], blankOk = k === 'rf' && f === 'max_depth';
-          err.textContent = '';
-          if (raw === '' && blankOk) { out[k][f] = null; return; }
-          const n = Number(raw);
-          if (raw === '' || !Number.isFinite(n) || n < lo || n > hi || (integer && !Number.isInteger(n))) {
-            err.textContent = `${integer ? 'Whole number' : 'Number'} from ${lo} to ${hi}.`; bad = true; return;
-          }
-          out[k][f] = n;
+          const r = check(el);
+          showErr(el, r.error);
+          if (r.error) bad = true; else out[k][f] = r.value;
         });
       });
       return bad ? null : out;
@@ -208,16 +235,28 @@
         return;
       }
       const settings = readValues(); if (!settings) return;
-      t.disabled = true; t.textContent = 'Training…';
+      t.disabled = true;
       try {
-        const r = await api('POST', `/admin/api/subjects/${sub.subID}/train-manual`, { settings });
+        const r = await withTrainingScreen(sub, `Training ${sub.code} with your values…`,
+          () => api('POST', `/admin/api/subjects/${sub.subID}/train-manual`, { settings }));
         st.pending = r.pending; st.lastNote = null; showResults();
       } catch (err) { const snap = snapshot(); toast(err.message, 'bad'); paint(); restore(snap); }
     });
+    const inputOf = slider => document.getElementById(slider.id.slice(0, -2));
+    root.addEventListener('input', e => {   // slider and number follow each other
+      const t = e.target;
+      if (t.classList.contains('tune-slider')) {
+        const el = inputOf(t), { kind, field } = el.dataset;
+        el.value = scale(kind, field, st.ranges[kind][field]).toVal(Number(t.value));
+        t.setAttribute('aria-valuetext', el.value || 'No limit');
+        showErr(el, '');
+      } else if (t.classList.contains('tune-input')) { showErr(t, check(t).error); syncSlider(t); }
+    });
     root.addEventListener('change', e => {
-      const el = e.target; if (!el.classList.contains('tune-input')) return;
+      const el = e.target.classList.contains('tune-slider') ? inputOf(e.target) : e.target;
+      if (!el.classList.contains('tune-input')) return;
       // Cancel puts back the value of the result on screen (the tuned value).
-      onEdit(el, () => { el.value = fmt(st.pending.settings[el.dataset.kind][el.dataset.field]); });
+      onEdit(el, () => { el.value = fmt(st.pending.settings[el.dataset.kind][el.dataset.field]); showErr(el, ''); syncSlider(el); });
     });
     autoBtn.addEventListener('click', async () => {
       if (!sub) return;

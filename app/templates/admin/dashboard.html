@@ -398,8 +398,9 @@
           <div id="advBody" hidden>
             <div class="setting-row">
               <div><div class="setting-label"><label for="tuneLevel">Auto-tune search</label></div>
-                <div class="setting-desc" id="tuneLevelHint">How many setting combinations Auto-tune tries for each model. Saved for everyone as soon as you change it.</div></div>
-              <select class="select-input" id="tuneLevel" aria-describedby="tuneLevelHint">
+                <div class="setting-desc" id="tuneLevelHint">How many setting combinations Auto-tune tries for each model. Saved for everyone as soon as you change it.</div>
+                <div class="time-pill" id="tuneLevelTime" role="status" hidden></div></div>
+              <select class="select-input" id="tuneLevel" aria-describedby="tuneLevelHint tuneLevelTime">
                 <option value="quick">Quick</option><option value="standard">Standard</option><option value="thorough">Thorough</option></select>
             </div>
           </div>
@@ -527,7 +528,7 @@
 
   /* ---- bulk account import: email, fullName, role (S/L), studNo or lectNo ---- */
   function openImport() {
-    let body = null;
+    let body = null, count = 0, estimate = 0;
     const el = openModal({
       title: 'Import accounts (CSV)',
       body: `${csvExample({ title: 'Your file should look like this', file: 'accounts-template.csv',
@@ -544,8 +545,15 @@
     const prev = el.querySelector('#impPreview'), btn = el.querySelector('#impCommit');
     async function commit() {
       btn.disabled = true;
+      const done = showBusy({ title: `Creating ${count} account${count === 1 ? '' : 's'}…`, estimateSec: estimate,
+        reason: 'Every temporary password is scrambled before it is saved, so nobody can read it, not even in the database. That is what takes the time.',
+        tips: ['Each person will be asked to choose their own password the first time they log in.',
+               'Accounts are saved all together at the end. If something goes wrong, none are created and you can safely try again.',
+               'Next step: lecturers add these students to a class by uploading a list of student numbers.'] });
       try {
-        const r = await api('POST', '/admin/api/users/import', Object.assign({}, body, { commit: true }));
+        let r;
+        try { r = await api('POST', '/admin/api/users/import', Object.assign({}, body, { commit: true })); }
+        finally { await done(); }
         if (r.error) { prev.innerHTML = `<div class="preview-error">${esc(r.error)}</div>`; return; }
         closeModal(); await Promise.all([loadUsers(), loadOverview()]);
         toast(`${r.committed} account${r.committed === 1 ? '' : 's'} created` + (r.rejected ? `, ${r.rejected} rejected` : ''));
@@ -554,14 +562,17 @@
     el.querySelector('#impFile').addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
       let r;
+      btn.disabled = true; prev.innerHTML = checkingFile(f.name, 'looking for emails and ID numbers that already exist');
       try {
         body = { fileName: f.name, text: await readFileText(f, 5 * 1048576) };
         r = await api('POST', '/admin/api/users/import', Object.assign({}, body, { commit: false }));
       } catch (err) { r = { error: err.message, new: 0 }; }
+      count = r.new; estimate = r.estimateSec || 0;
       btn.disabled = !!r.error || !r.new;
       btn.textContent = r.new ? `Create ${r.new} account${r.new === 1 ? '' : 's'}` : 'Create accounts';
       prev.innerHTML = r.error ? `<div class="preview-error">${esc(r.error)}</div>`
-        : statPills([{ label: 'New', value: r.new, tone: 'new' }, { label: 'Rejected', value: r.rejected, tone: r.rejected ? 'bad' : '' }]) + rejectList(r.reasons);
+        : statPills([{ label: 'New', value: r.new, tone: 'new' }, { label: 'Rejected', value: r.rejected, tone: r.rejected ? 'bad' : '' }]) + rejectList(r.reasons)
+          + (r.new && estimate >= 5 ? `<div class="preview-note">Creating ${r.new === 1 ? 'it' : 'them'} will take <strong>${waitText(estimate)}</strong>.</div>` : '');
     });
   }
 
@@ -854,20 +865,21 @@
     };
     async function refresh() {
       if (!file) return;
+      btn.disabled = true; prev.innerHTML = checkingFile(file.name, 'validating every row');
       try { show(await api('POST', '/admin/api/datasets', { subID: sub(), fileName: file.name, text, slotMax: maxes(), finalMax: el.querySelector('#dsFinalMax').value.trim(), commit: false })); }
       catch (err) { show({ error: err.message }); }
     }
     async function commit() {
-      btn.disabled = true;
+      btn.disabled = true; btn.textContent = 'Adding dataset…';
       try {
         const r = await api('POST', '/admin/api/datasets', { subID: sub(), fileName: file.name, text, slotMax: maxes(), finalMax: el.querySelector('#dsFinalMax').value.trim(), saveAsSubjectMax: el.querySelector('#dsSaveMax').checked, commit: true });
-        if (r.error) return show(r);
+        if (r.error) { btn.textContent = 'Add dataset'; return show(r); }
         closeModal(); await loadDatasets(); renderModel(); renderSlots();
         if (r.slotsSaved.length) await refreshSubjects();
         const extra = (r.slotsSaved.length ? ` Maximums saved for ${r.slotsSaved.join(', ')}.` : '')
           + (r.slotsSkipped.length ? ` Not changed: ${r.slotsSkipped.join(', ')}.` : '');
         toast(`Dataset added to ${subjectById(sub()).code} with ${r.good} records.${extra}`, r.slotsSkipped.length ? 'bad' : undefined);
-      } catch (err) { toast(err.message, 'bad'); btn.disabled = false; }
+      } catch (err) { toast(err.message, 'bad'); btn.disabled = false; btn.textContent = 'Add dataset'; }
     }
     el.querySelector('#dsFile').addEventListener('change', async e => {
       file = e.target.files[0]; if (!file) return;
@@ -991,21 +1003,22 @@
     openModal({ title: 'Retrain model', body: `<p>Train a new ${esc(s.code)} XGBoost model${s.assessType === 'C' ? ' (coursework only, so no Random Forest baseline)' : ' (and its Random Forest baseline)'} on all of this subject's datasets? Existing predictions are kept; new predictions use the new model.</p>`,
       buttons: [{ id: 'rtCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'rtOk', label: 'Retrain', cls: 'btn-primary', onClick: async () => {
-                  const ok = document.getElementById('rtOk'); ok.disabled = true; ok.textContent = 'Training…';
-                  try { const r = await api('POST', `/admin/api/subjects/${s.subID}/train`); closeModal(); toast(`${s.code} model version ${r.version} trained and active.`); renderModel(); }
-                  catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
+                  closeModal();
+                  try { const r = await withTrainingScreen(s, `Training a new ${s.code} model…`, () => api('POST', `/admin/api/subjects/${s.subID}/train`)); toast(`${s.code} model version ${r.version} trained and active.`); renderModel(); }
+                  catch (err) { toast(err.message, 'bad'); } } }] });
   });
 
   /* ---- Advanced Options: Auto-tune search level, saved on the server (the tuning process reads it) ---- */
   (function () {
     const toggle = document.getElementById('advToggle'), body = document.getElementById('advBody');
-    const sel = document.getElementById('tuneLevel'), hint = document.getElementById('tuneLevelHint');
+    const sel = document.getElementById('tuneLevel'), hint = document.getElementById('tuneLevelHint'), time = document.getElementById('tuneLevelTime');
     const NAMES = { quick: 'Quick', standard: 'Standard', thorough: 'Thorough' };
     let info = null;
     const showHint = () => {
       if (!info) return;
       const n = info.levels[sel.value], min = Math.ceil(info.estimateSec[sel.value] / 60);
-      hint.textContent = `Tries ${n} combinations per model · about ${min} min per subject`;
+      hint.textContent = `Tries ${n} combinations per model. Saved for everyone as soon as you change it.`;
+      time.innerHTML = `<strong>About ${min} min</strong> per subject`; time.hidden = false;
     };
     async function load() {
       try { info = await api('GET', '/admin/api/settings/auto-tune-level'); sel.value = info.level; showHint(); }

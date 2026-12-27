@@ -1,6 +1,10 @@
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import math
+import os
 from pathlib import Path
 import re
+import time
 from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, abort, current_app, jsonify, render_template, request
@@ -115,6 +119,31 @@ def change_role(user, user_id):
     return jsonify(ok=True, tempPasswordReset=temp_reset)
 
 
+# Hashing a password is slow on purpose (about 0.3 s each) and is nearly all of an import's
+# time. It releases the GIL, so one thread per processor core shortens the wait.
+HASH_WORKERS = min(4, os.cpu_count() or 1)
+_hash_sec = None
+
+
+def _hash_passwords(passwords: list[str]) -> list[str]:
+    """Hashes in the same order as the passwords."""
+    with ThreadPoolExecutor(HASH_WORKERS) as pool:
+        return list(pool.map(generate_password_hash, passwords))
+
+
+def _import_estimate(n: int) -> int:
+    """Roughly how many seconds creating n accounts takes on this machine (one hash is
+    timed the first time). Shown to the admin while they wait."""
+    global _hash_sec
+    if not n:
+        return 0
+    if _hash_sec is None:
+        start = time.perf_counter()
+        generate_password_hash("timing only")
+        _hash_sec = time.perf_counter() - start
+    return math.ceil(math.ceil(n / HASH_WORKERS) * _hash_sec * 1.2 + n * 0.07)  # 0.07 s: saving one account
+
+
 USER_KEYS = {"email": "email", "fullname": "name", "role": "role", "studno": "studNo", "lectno": "lectNo"}
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
@@ -159,10 +188,11 @@ def import_users(user):
     preview = {"new": len(res["rows"]), "rejected": res["rejected"],
                "reasons": res["reasons"][:50], "error": res["error"]}
     if res["error"] or not data.get("commit"):
-        return jsonify(preview)
-    for r in res["rows"]:
+        return jsonify({**preview, "estimateSec": _import_estimate(len(res["rows"]))})
+    hashes = _hash_passwords([default_password(r["no"], r["role"]) for r in res["rows"]])
+    for r, pw_hash in zip(res["rows"], hashes):
         u = User(userEmail=r["email"], userFullName=r["name"], userRole=r["role"],
-                 userPasswordHash=generate_password_hash(default_password(r["no"], r["role"])),
+                 userPasswordHash=pw_hash,
                  userMustChangePassword=True, userIsActive=True)
         db.session.add(u)
         db.session.flush()
@@ -973,7 +1003,8 @@ def tuning_status(user, sub_id):
         running=None if running is None else {
             "jobID": running.jobID, "subID": running.subID,
             "subCode": db.session.get(Subject, running.subID).subCode,
-            "done": running.jobProgressDone, "total": running.jobProgressTotal, "kind": running.jobKind},
+            "done": running.jobProgressDone, "total": running.jobProgressTotal, "kind": running.jobKind,
+            "leftSec": tuning.seconds_left(running)},
         pending=_pending_json(sub, tuning.pending_job(sub_id)),
         lastNote=_last_note(sub_id),
     )
