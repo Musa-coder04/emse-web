@@ -120,7 +120,7 @@ Every demo account uses the password `Passw0rd!`.
 |----------|-------|
 | Admin    | `admin@emse.local` |
 | Lecturer | `aiman@emse.local`, `farah@emse.local` |
-| Student  | `<student number>@emse.local`, e.g. `2023145001@emse.local` |
+| Student  | `<student number>@student.emse.local`, e.g. `2023145001@student.emse.local` |
 
 The demo data is made up and the training records are synthetic. It includes open classes, a closed class from last semester ready to harvest, and two unclaimed classes.
 
