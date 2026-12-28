@@ -307,7 +307,8 @@
             <div id="slotsMsg"></div>
           </div>
           <div class="card" style="margin-top:18px;">
-            <div class="card-header"><div><div class="card-title">XGBoost — performance per checkpoint</div><div class="card-title-sub">A checkpoint is the point where a given number of carry marks is available. The model still predicts when later marks are missing.</div></div></div>
+            <div class="card-header"><div><div class="card-title">XGBoost — performance per checkpoint</div><div class="card-title-sub">A checkpoint is the point where a given number of carry marks is available. The model still predicts when later marks are missing.</div></div>
+              <button type="button" class="btn" data-score-help>Learn More</button></div>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>Checkpoint</th><th>Carry marks available</th><th>Accuracy</th><th>Macro F1</th></tr></thead>
@@ -316,7 +317,8 @@
             </div>
           </div>
           <div class="card" style="margin-top:18px;">
-            <div class="card-header"><div><div class="card-title">Random Forest — baseline</div><div class="card-title-sub">Trained on the same masked data as XGBoost. Used for evaluation; never serves predictions.</div></div></div>
+            <div class="card-header"><div><div class="card-title">Random Forest — baseline</div><div class="card-title-sub">Trained on the same masked data as XGBoost. Used for evaluation; never serves predictions.</div></div>
+              <button type="button" class="btn" data-score-help>Learn More</button></div>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>Checkpoint</th><th>Carry marks available</th><th>Accuracy</th><th>Macro F1</th></tr></thead>
@@ -930,6 +932,24 @@
   const modelSel = document.getElementById('modelSubject');
   const tuner = initTuning({ getSubject: () => subjectById(modelSel.value), onApplied: () => renderModel() });
   const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
+  /* ---- "Learn More" on the two score tables ---- */
+  const SCORE_HELP = `<p>These scores show how well the model predicts students it has <strong>never seen</strong>. One in five past students is kept out of training, then the model's answers are compared with their real tiers.</p>
+    <section class="tune-help"><h4>Accuracy <span>how many are right</span></h4>
+      <p>Out of all the test students, how many got the correct tier. 80% means 8 out of 10 were right.</p>
+      <ul><li><strong>Weak point:</strong> if most students are On Track, a model can score high while missing the few who are At Risk.</li></ul></section>
+    <section class="tune-help"><h4>Macro F1 <span>how well it does on every tier</span></h4>
+      <p>Each tier first gets its own score, called F1. It is high only when both answers are good:</p>
+      <ul><li><strong>Can it be trusted?</strong> When the model says At Risk, how often is that right?</li>
+        <li><strong>Does it find them?</strong> Of the students who really are At Risk, how many did it catch?</li></ul>
+      <p style="margin-top:8px;">Macro F1 is the plain average of the three tier scores, so a small tier counts as much as a big one.</p></section>
+    <section class="tune-help"><h4>Example <span>100 students: 70 On Track, 20 Monitor, 10 At Risk</span></h4>
+      <p>A lazy model says "On Track" for everyone:</p>
+      <ul><li><strong>Accuracy: 70%.</strong> It looks fine, because 70 answers are right.</li>
+        <li><strong>Macro F1: about 27%.</strong> It never found a single Monitor or At Risk student.</li></ul></section>
+    <p><strong>Which one to look at?</strong> Read both, but trust Macro F1 more when the tiers are uneven. Auto-tune also uses Macro F1 to pick the best values. Higher is better for both.</p>`;
+  document.getElementById('view-model').addEventListener('click', e => {
+    if (e.target.closest('[data-score-help]')) openModal({ title: 'Accuracy and Macro F1', body: SCORE_HELP, buttons: [{ id: 'scoreHelpOk', label: 'Close', cls: 'btn-primary', onClick: closeModal }] });
+  });
   document.getElementById('lastLogBtn').addEventListener('click', () => lastLog.view(subjectById(modelSel.value)));
   async function renderModel() {
     const s = subjectById(modelSel.value), xgbBody = document.getElementById('xgbBody'), rfBody = document.getElementById('rfBody');
