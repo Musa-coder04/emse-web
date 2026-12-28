@@ -32,7 +32,7 @@ Each subject has its own maximum for every carry mark (`subject_slot.slotMax`, u
 - One XGBoost model per subject serves predictions. A Random Forest is trained alongside it as a baseline (not for coursework-only subjects).
 - Features: carry marks `CM1`–`CM5` (scaled to 20) plus `absences`, `study_time`, `past_failures` and `activities`.
 - **Two carry marks for training, one for predicting.** A training record needs CM1, CM2 and a final mark: uploads reject rows without them, harvesting leaves those students out, and training skips any older record without CM2. Later marks may be blank. A current student can still be predicted from CM1 alone.
-- **Checkpoints.** Training rows are copied once per checkpoint *k* with the carry marks after *k* hidden, so one model can predict at any point in the semester. The train/test split happens before this copying, so no student leaks into the test set.
+- **Checkpoints.** Training rows are copied once per checkpoint *k* with the carry marks after *k* hidden, so one model can predict at any point in the semester. The train/test split happens before this copying, so no student leaks into the test set. The admin picks 80/20 (the default) or 70/30 per subject; Auto-tune never changes it, because picking the split by its score would only flatter the result.
 - Each prediction is explained with SHAP values from XGBoost's built-in TreeSHAP (no `shap` package needed at serve time).
 - Models are versioned per subject under `app/ml_models/artifacts/<SUBJECT>/v<N>/` (`xgb.json`, `rf.joblib`, `meta.json`, `metrics.json`).
 

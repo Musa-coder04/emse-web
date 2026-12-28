@@ -77,7 +77,7 @@ def test_retrain_log(app, admin_client):
     assert admin_client.post(f"/admin/api/subjects/{sub_id}/train", json={"steps": KEY}).status_code == 200
     got = _texts()
     assert got[0] == "Loaded 200 past student records from 1 dataset"
-    assert got[1] == "Set aside 40 records for testing; learning from the other 160"
+    assert got[1] == "Split 80/20: learning from 160 records, testing on the other 40"
     assert any(t.startswith("XGBoost at CM1: ") for t in got) and got[-1] == "Version 1 is now in use"
 
 

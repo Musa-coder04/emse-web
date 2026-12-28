@@ -29,6 +29,25 @@ RANGES = {
     "rf": {"min_samples_leaf": (1, 20, True), "max_depth": (1, 30, True)},
 }
 
+# Share of past students kept out of training to test the model: 80/20 or 70/30. The admin chooses it;
+# Auto-tune never does, because picking the split with the best score would only flatter the result.
+TEST_SIZES = (0.2, 0.3)
+DEFAULT_TEST_SIZE = 0.2
+
+
+def split_text(test_size: float) -> str:
+    return f"{round((1 - test_size) * 100)}/{round(test_size * 100)}"
+
+
+def clean_test_size(raw) -> float | None:
+    """None stays None (keep the subject's current split). Raises ValueError for anything not offered."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or raw not in TEST_SIZES:
+        raise ValueError("The train/test split must be 80/20 or 70/30.")
+    return float(raw)
+
+
 SUGGESTIONS = {
     "xgb": {"balanced": [False, True], "learning_rate": [0.01, 0.03, 0.05, 0.1, 0.2],
             "max_depth": [2, 3, 4, 5, 6], "min_child_weight": [1.0, 3.0, 5.0, 10.0]},

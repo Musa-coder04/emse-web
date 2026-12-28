@@ -54,7 +54,7 @@
 
 <div class="app-shell">
   <div class="sidebar-backdrop"></div>
-  <aside class="sidebar">
+  <aside class="sidebar collapsed">
     <div class="brand">
       <svg class="brand-logo" role="img" aria-label="EMSE"><use href="#emse-mark"/></svg>
       <div><div class="brand-name">EMSE</div><div class="brand-sub">Student</div></div>
@@ -95,7 +95,7 @@
 
   <main class="main">
     <div class="page-toolbar">
-      <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Toggle sidebar">
+      <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Open or close the menu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
       </button>
       <div style="display:flex; align-items:center; gap:10px;">
@@ -122,17 +122,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="900" id="dashboardLoading">
-        <div class="skeleton-block">
-          <div class="grid-2">
-            <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-chart"></div></div>
-            <div class="card">
-              <div class="skeleton skeleton-title"></div>
-              <div class="skeleton skeleton-row" style="height:28px;"></div>
-              <div class="skeleton skeleton-row" style="height:28px;"></div>
-              <div class="skeleton skeleton-row" style="height:28px; margin-bottom:0;"></div>
-            </div>
-          </div>
-        </div>
         <div class="real-content">
           <div class="grid-2">
             <div class="card">
@@ -160,13 +149,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="subjectsLoading">
-        <div class="skeleton-block card">
-          <div class="skeleton skeleton-title"></div>
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
-        </div>
         <div class="real-content card">
           <div class="table-wrap">
             <table>
@@ -185,13 +167,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="assessmentsLoading">
-        <div class="skeleton-block card">
-          <div class="skeleton skeleton-title"></div>
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
-        </div>
         <div class="real-content card">
           <div class="table-wrap">
             <table>
@@ -210,10 +185,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="resultsLoading">
-        <div class="skeleton-block">
-          <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-row" style="height:60px;"></div><div class="skeleton skeleton-row" style="height:120px; margin-bottom:0;"></div></div>
-          <div class="card" style="margin-top:16px;"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-chart" style="height:230px;"></div></div>
-        </div>
         <div class="real-content">
           <div class="card">
             <div class="card-header"><div><div class="card-title" id="resTitle">Your prediction</div><div class="card-title-sub" id="resSub"></div></div><select class="select-input" id="shapSubject" aria-label="Subject"></select></div>

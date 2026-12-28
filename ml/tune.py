@@ -18,7 +18,7 @@ import pandas as pd
 from sklearn.model_selection import StratifiedKFold
 
 from app.ml_models.features import TIER_LABELS
-from ml.params import LABELS, MODEL_NAMES, SUGGESTIONS
+from ml.params import DEFAULT_TEST_SIZE, LABELS, MODEL_NAMES, SUGGESTIONS, split_text
 from ml.train_subject import build_meta, evaluate, fit_masked, make_split, note_skipped
 
 MIN_PER_TIER_TUNE = 5
@@ -37,10 +37,11 @@ class SearchResult:
     seconds_per_candidate: float = 0.0
 
 
-def tune_allowed(df: pd.DataFrame, num_slots: int, coursework_only: bool) -> tuple[bool, str | None]:
+def tune_allowed(df: pd.DataFrame, num_slots: int, coursework_only: bool,
+                 test_size: float = DEFAULT_TEST_SIZE) -> tuple[bool, str | None]:
     """Whether a 5-fold search is possible on this data, with a plain reason if not."""
     try:
-        split = make_split(df, num_slots)
+        split = make_split(df, num_slots, test_size=test_size)
     except ValueError as err:
         return False, f"Not enough data to train: {err}"
     counts = split.y_tr.value_counts().reindex(list(TIER_LABELS), fill_value=0)
@@ -94,15 +95,16 @@ def _cv_score(kind, one_model, X_tr, y_tr, k_max, exclude_last, seed) -> float:
 
 def search(df: pd.DataFrame, num_slots: int, start: dict, n_per_model: int, coursework_only: bool,
            progress: Callable[[int, int], None] = lambda d, t: None, seed: int = 42,
-           note: Callable[[str], None] = lambda text: None) -> SearchResult:
-    split = make_split(df, num_slots, seed)
+           note: Callable[[str], None] = lambda text: None,
+           test_size: float = DEFAULT_TEST_SIZE) -> SearchResult:
+    split = make_split(df, num_slots, seed, test_size)
     k_max = split.k_max
     exclude_last = coursework_only and k_max == num_slots
     kinds = ["xgb"] if coursework_only else ["xgb", "rf"]
     pools = {kind: candidates(kind, start[kind], n_per_model) for kind in kinds}
     total, done = sum(len(p) for p in pools.values()), 0
     best, cv_scores = {}, {}
-    note(f"Loaded {len(df)} past student records; {len(split.X_te)} are set aside for the final test")
+    note(f"Loaded {len(df)} past student records; {len(split.X_te)} are set aside for the final test (split {split_text(test_size)})")
     note_skipped(note, df, split)
     note(f"Each combination is trained and checked {FOLDS} times on different parts of the data")
     t0 = time.perf_counter()
@@ -131,7 +133,7 @@ def search(df: pd.DataFrame, num_slots: int, start: dict, n_per_model: int, cour
     if "rf" in best:
         rf = fit_masked("rf", best["rf"], split.X_tr, split.y_tr, k_max, seed)
         rf_metrics = evaluate(rf, split.X_te, split.y_te, k_max)
-    meta = build_meta(split, num_slots, best, xgb, rf, seed, 0.2)
+    meta = build_meta(split, num_slots, best, xgb, rf, seed, test_size)
     meta["search"] = {"n_per_model": n_per_model, "folds": FOLDS,
                       "objective": "mean macro F1 over checkpoints"
                                    + (" (last checkpoint excluded)" if exclude_last else "")}

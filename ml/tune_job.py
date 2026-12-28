@@ -25,6 +25,7 @@ def run_job(job_id: int, n_per_model: int | None = None) -> None:
     from app import steps
     from app.services import audit, current_settings, dataset_frame, note_scores, register_search_result
     from app.tuning import DATASETS_CHANGED, DISCARD_MSG, LEVELS, new_limit
+    from ml.params import DEFAULT_TEST_SIZE
     from ml.tune import search
 
     job = db.session.get(TuningJob, job_id)
@@ -35,13 +36,17 @@ def run_job(job_id: int, n_per_model: int | None = None) -> None:
         subject = db.session.get(Subject, job.subID)
         coursework_only = subject.subAssessType == "C"
 
+        # start_auto_tune leaves the chosen split here; the winning settings replace it at the end.
+        test_size = (job.jobSettings or {}).get("testSize", DEFAULT_TEST_SIZE)
+
         def progress(done, total):
             job.jobProgressDone, job.jobProgressTotal = done, total
             job.jobTimeoutSec = new_limit(job)  # still working: move the time limit along
             db.session.commit()
 
         result = search(dataset_frame(job.jobDatasetIDs), subject.subNumSlots, current_settings(subject),
-                        n_per_model or LEVELS[job.jobLevel], coursework_only, progress=progress, note=note)
+                        n_per_model or LEVELS[job.jobLevel], coursework_only, progress=progress, note=note,
+                        test_size=test_size)
         note_scores(note, result.metrics)
         db.session.commit()  # end the read snapshot so the refresh sees the web server's writes
         db.session.refresh(job)

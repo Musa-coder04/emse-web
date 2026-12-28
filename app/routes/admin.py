@@ -918,6 +918,8 @@ def put_slots(user, sub_id):
 @bp.get("/api/subjects/<int:sub_id>/models")
 @role_required("A")
 def models(user, sub_id):
+    from ..services import current_test_size
+
     sub = db.session.get(Subject, sub_id) or abort(404)
     ov = models_overview(sub_id)
     active = next((m for m in ov["xgboost"] if m["active"]), None)
@@ -933,17 +935,13 @@ def models(user, sub_id):
         rf = {**rf, "masked": bool(rf_row.modelParams)}
     return jsonify(subject=sub.subCode, numSlots=sub.subNumSlots, active=active, baseline=rf,
                    datasets=datasets_used, history=ov,
+                   testSize=current_test_size(sub, current_app.config["ARTIFACT_ROOT"]),
                    hasDatasets=Dataset.query.filter_by(subID=sub_id, dsIsRetired=False).count() > 0)
 
 
 def _meta_for(m: MlModel) -> dict:
-    import json
-    from pathlib import Path
-    p = Path(current_app.config["ARTIFACT_ROOT"]) / m.modelArtifactPath
-    try:
-        return json.loads((p.parent / "meta.json").read_text())
-    except OSError:
-        return {}
+    from ..services import model_meta
+    return model_meta(m, current_app.config["ARTIFACT_ROOT"])
 
 
 @bp.post("/api/subjects/<int:sub_id>/train")
@@ -951,21 +949,28 @@ def _meta_for(m: MlModel) -> dict:
 def train(user, sub_id):
     """Retrain on every dataset of the subject that is not retired and activate
     the new XGBoost (plus the RF baseline, except for coursework-only subjects)."""
+    from ml.params import clean_test_size
     from ..services import train_subject_model
 
     sub = db.session.get(Subject, sub_id) or abort(404)
+    data = request.get_json(silent=True) or {}
+    try:
+        test_size = clean_test_size(data.get("testSize"))
+    except ValueError as err:
+        return jsonify(error=str(err)), 422
     ds_ids = [d.dsID for d in Dataset.query.filter_by(subID=sub_id, dsIsRetired=False).all()]
     if not ds_ids:
         if Dataset.query.filter_by(subID=sub_id).count():
             return jsonify(error="Every dataset of this subject is retired. Restore one or add a new dataset first."), 400
         return jsonify(error="Upload or harvest a dataset for this subject first."), 400
     try:
-        with steps.logging((request.get_json(silent=True) or {}).get("steps")) as note:
-            saved, meta, metrics, x, r = train_subject_model(sub, ds_ids, current_app.config["ARTIFACT_ROOT"], note=note)
+        with steps.logging(data.get("steps")) as note:
+            saved, meta, metrics, x, r = train_subject_model(
+                sub, ds_ids, current_app.config["ARTIFACT_ROOT"], note=note, test_size=test_size)
             tuning.discard_pending(sub_id, None)
             audit(user.userID, "TRAIN_MODEL", "subject", sub_id,
                   {"version": saved["version"], "xgbModelID": x.modelID,
-                   "rfModelID": r.modelID if r else None, "datasets": ds_ids})
+                   "rfModelID": r.modelID if r else None, "datasets": ds_ids, "testSize": meta["test_size"]})
             db.session.commit()
             note(f"Version {saved['version']} is now in use")
     except ValueError as err:
@@ -993,13 +998,16 @@ def _pending_json(sub: Subject, job) -> dict | None:
     if active is not None:
         active_rf = MlModel.query.filter_by(subID=sub.subID, modelAlgorithm="R",
                                             modelVersion=active.modelVersion).first()
-    active_ds = sorted((_meta_for(active).get("dataset_ids") or [active.dsID])) if active else None
+    old = _meta_for(active) if active else {}
+    active_ds = sorted(old.get("dataset_ids") or [active.dsID]) if active else None
+    test_size = _meta_for(db.session.get(MlModel, job.xgbModelID)).get("test_size")
     return {
         "jobID": job.jobID, "kind": job.jobKind, "settings": job.jobSettings,
         "new": {"xgb": _scores(job.xgbModelID), "rf": _scores(job.rfModelID)},
         "current": {"xgb": _scores(active.modelID) if active else {},
                     "rf": _scores(active_rf.modelID) if active_rf else {}},
         "differentData": active is not None and active_ds != sorted(job.jobDatasetIDs),
+        "testSize": test_size, "differentSplit": active is not None and old.get("test_size", test_size) != test_size,
     }
 
 
@@ -1048,9 +1056,10 @@ def tuning_status(user, sub_id):
 @bp.post("/api/subjects/<int:sub_id>/auto-tune")
 @role_required("A")
 def auto_tune(user, sub_id):
+    from ml.params import clean_test_size
     sub = db.session.get(Subject, sub_id) or abort(404)
     try:
-        job = tuning.start_auto_tune(sub, user)
+        job = tuning.start_auto_tune(sub, user, clean_test_size((request.get_json(silent=True) or {}).get("testSize")))
     except tuning.TuningBusy as err:
         return jsonify(error=str(err)), 409
     except ValueError as err:
@@ -1061,11 +1070,13 @@ def auto_tune(user, sub_id):
 @bp.post("/api/subjects/<int:sub_id>/train-manual")
 @role_required("A")
 def train_manual(user, sub_id):
+    from ml.params import clean_test_size
     sub = db.session.get(Subject, sub_id) or abort(404)
     data = request.get_json(silent=True) or {}
     try:
         with steps.logging(data.get("steps"), (ValueError, tuning.TuningBusy, tuning.TuningConflict)) as note:
-            job = tuning.run_manual(sub, data.get("settings"), user, note=note)
+            job = tuning.run_manual(sub, data.get("settings"), user, note=note,
+                                    test_size=clean_test_size(data.get("testSize")))
             note("Finished. Lecturers are not affected until you click Apply Model")
     except (tuning.TuningBusy, tuning.TuningConflict) as err:
         return jsonify(error=str(err)), 409

@@ -19,7 +19,7 @@ from flask import current_app
 from . import steps
 from .config import PROJECT_DIR
 from .db_models import Dataset, MlModel, Subject, SystemSetting, TuningJob, db
-from .services import audit, current_settings, dataset_frame, train_subject_model
+from .services import audit, current_settings, current_test_size, dataset_frame, train_subject_model
 
 LEVELS = {"quick": 8, "standard": 24, "thorough": 48}
 LEVEL_KEY = "autoTuneLevel"
@@ -127,7 +127,8 @@ def latest_job(sub_id: int) -> TuningJob | None:
 
 
 # ---------------------------------------------------------------- actions
-def start_auto_tune(subject, user) -> TuningJob:
+def start_auto_tune(subject, user, test_size: float | None = None) -> TuningJob:
+    """test_size None keeps the split of the subject's current model."""
     from ml.tune import tune_allowed
     busy = running_job()
     if busy is not None:
@@ -136,7 +137,8 @@ def start_auto_tune(subject, user) -> TuningJob:
     if not ds_ids:
         raise ValueError("Upload or harvest a dataset for this subject first.")
     coursework_only = subject.subAssessType == "C"
-    ok, why = tune_allowed(dataset_frame(ds_ids), subject.subNumSlots, coursework_only)
+    test_size = test_size or current_test_size(subject, current_app.config["ARTIFACT_ROOT"])
+    ok, why = tune_allowed(dataset_frame(ds_ids), subject.subNumSlots, coursework_only, test_size)
     if not ok:
         raise ValueError(why)
     discard_pending(subject.subID, None)
@@ -144,7 +146,7 @@ def start_auto_tune(subject, user) -> TuningJob:
     job = TuningJob(subID=subject.subID, jobKind="A", jobState="running", jobLevel=level,
                     jobProgressTotal=total_candidates(subject, level),
                     jobTimeoutSec=STALL_SEC,
-                    jobDatasetIDs=ds_ids, userID=user.userID)
+                    jobDatasetIDs=ds_ids, jobSettings={"testSize": test_size}, userID=user.userID)
     db.session.add(job)
     db.session.commit()
     steps.open_log(f"tune-{job.jobID}")(f"Auto-tune started for {subject.subCode} ({level} search)")
@@ -157,12 +159,12 @@ def start_auto_tune(subject, user) -> TuningJob:
         db.session.commit()
         raise
     audit(user.userID, "AUTO_TUNE_START", "tuning_job", job.jobID,
-          {"subID": subject.subID, "level": level, "datasets": ds_ids})
+          {"subID": subject.subID, "level": level, "testSize": test_size, "datasets": ds_ids})
     db.session.commit()
     return job
 
 
-def run_manual(subject, settings_raw: dict, user, note=steps.silent) -> TuningJob:
+def run_manual(subject, settings_raw: dict, user, note=steps.silent, test_size: float | None = None) -> TuningJob:
     from ml.params import validate_settings
     settings = validate_settings(settings_raw, with_rf=subject.subAssessType != "C")
     busy = running_job()
@@ -173,7 +175,8 @@ def run_manual(subject, settings_raw: dict, user, note=steps.silent) -> TuningJo
         raise ValueError("Upload or harvest a dataset for this subject first.")
     discard_pending(subject.subID, None)
     _saved, _meta, _metrics, x, r = train_subject_model(
-        subject, ds_ids, current_app.config["ARTIFACT_ROOT"], settings=settings, activate=False, note=note)
+        subject, ds_ids, current_app.config["ARTIFACT_ROOT"], settings=settings, activate=False, note=note,
+        test_size=test_size)
     changed = _active_ds_ids(subject.subID, latest=True) != ds_ids  # uploaded/retired while training
     job = TuningJob(subID=subject.subID, jobKind="M", jobState="discarded" if changed else "done",
                     jobNote=DATASETS_CHANGED if changed else None, jobProgressDone=1, jobProgressTotal=1,
@@ -185,7 +188,7 @@ def run_manual(subject, settings_raw: dict, user, note=steps.silent) -> TuningJo
         raise TuningConflict(DISCARD_MSG)
     db.session.flush()
     audit(user.userID, "TRAIN_MANUAL", "tuning_job", job.jobID,
-          {"subID": subject.subID, "version": x.modelVersion, "settings": settings})
+          {"subID": subject.subID, "version": x.modelVersion, "settings": settings, "testSize": _meta["test_size"]})
     db.session.commit()
     return job
 

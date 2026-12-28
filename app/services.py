@@ -217,6 +217,22 @@ def current_settings(subject) -> dict:
     return out
 
 
+def model_meta(model, artifact_root) -> dict:
+    """What was saved with a trained model (meta.json); {} if there is no model or no file."""
+    if model is None:
+        return {}
+    try:
+        return json.loads(((Path(artifact_root) / model.modelArtifactPath).parent / "meta.json").read_text())
+    except OSError:
+        return {}
+
+
+def current_test_size(subject, artifact_root) -> float:
+    """Test share of the subject's active model, so retraining keeps the split; 20% for a new subject."""
+    from ml.params import DEFAULT_TEST_SIZE
+    return model_meta(active_model(subject.subID), artifact_root).get("test_size", DEFAULT_TEST_SIZE)
+
+
 def note_scores(note, metrics: dict) -> None:
     """One process-log line per model and checkpoint."""
     for key, name in (("xgboost", "XGBoost"), ("random_forest", "Random Forest")):
@@ -225,7 +241,8 @@ def note_scores(note, metrics: dict) -> None:
 
 
 def train_subject_model(subject, ds_ids: list[int], artifact_root, settings: dict | None = None,
-                        seed: int = 42, activate: bool = True, note=lambda text: None):
+                        seed: int = 42, activate: bool = True, note=lambda text: None,
+                        test_size: float | None = None):
     """Train, save and register a new version for the subject from its datasets.
     Coursework-only subjects (subAssessType C): no Random Forest baseline, and no
     XGBoost score at the last checkpoint, where the carry marks settle the result
@@ -235,10 +252,11 @@ def train_subject_model(subject, ds_ids: list[int], artifact_root, settings: dic
 
     coursework_only = subject.subAssessType == "C"
     settings = settings or current_settings(subject)
+    test_size = test_size or current_test_size(subject, artifact_root)
     df = dataset_frame(list(ds_ids))
     note(f"Loaded {len(df)} past student records from {len(ds_ids)} dataset{'' if len(ds_ids) == 1 else 's'}")
     xgb, rf, meta, metrics = train(df, subject.subNumSlots, settings,
-                                   seed=seed, with_baseline=not coursework_only, note=note)
+                                   seed=seed, test_size=test_size, with_baseline=not coursework_only, note=note)
     meta["dataset_ids"] = list(ds_ids)
     if coursework_only:
         dropped = metrics["xgboost"].pop(str(subject.subNumSlots), None)

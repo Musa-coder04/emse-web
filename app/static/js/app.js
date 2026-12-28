@@ -31,49 +31,46 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-/* ---------- SIDEBAR TOGGLE ----------
-   One button, two behaviors depending on viewport width:
-   - Desktop (>980px): toggles .collapsed on the sidebar — shrinks to an
-     icon-only rail (see CSS for what that hides).
-   - Mobile (<=980px): toggles .mobile-open — slides the off-canvas
-     sidebar into view, with a dimmed backdrop behind it that closes it
-     again on click (standard mobile drawer pattern). */
+/* ---------- SIDEBAR ----------
+   Desktop (>980px): a rail of icons (.collapsed) by default. Hovering it, or tabbing into it, opens the
+   full menu over the page (.peek); leaving closes it again. Choosing a menu item, or the toolbar button,
+   keeps it open beside the page until the toolbar button closes it.
+   Phone (<=980px): hidden by default; the toolbar button slides it in over a dimmed page, and choosing a
+   menu item or tapping the page closes it. */
+const isPhoneLayout = () => window.matchMedia('(max-width: 980px)').matches;
+function closeDrawer() {
+  document.querySelector('.sidebar').classList.remove('mobile-open');
+  const backdrop = document.querySelector('.sidebar-backdrop');
+  if (backdrop) backdrop.classList.remove('visible');
+}
 function toggleSidebar() {
   const sidebar = document.querySelector('.sidebar');
-  const backdrop = document.querySelector('.sidebar-backdrop');
   if (!sidebar) return;
-
-  const isMobile = window.matchMedia('(max-width: 980px)').matches;
-  if (isMobile) {
-    sidebar.classList.toggle('mobile-open');
-    if (backdrop) backdrop.classList.toggle('visible', sidebar.classList.contains('mobile-open'));
-  } else {
-    sidebar.classList.toggle('collapsed');
-  }
+  if (!isPhoneLayout()) { sidebar.classList.toggle('collapsed'); sidebar.classList.remove('peek'); return; }
+  if (sidebar.classList.contains('mobile-open')) return closeDrawer();
+  sidebar.classList.add('mobile-open');
+  document.querySelector('.sidebar-backdrop').classList.add('visible');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const backdrop = document.querySelector('.sidebar-backdrop');
-  if (backdrop) {
-    backdrop.addEventListener('click', () => {
-      document.querySelector('.sidebar').classList.remove('mobile-open');
-      backdrop.classList.remove('visible');
-    });
-  }
-  // If the viewport crosses the mobile breakpoint while the sidebar
-  // happens to be open, reset both states so it doesn't end up stuck
-  // half-open in the wrong mode.
-  window.addEventListener('resize', () => {
-    const isMobile = window.matchMedia('(max-width: 980px)').matches;
-    const sidebar = document.querySelector('.sidebar');
-    if (!sidebar) return;
-    if (isMobile) {
-      sidebar.classList.remove('collapsed');
-    } else {
-      sidebar.classList.remove('mobile-open');
-      if (backdrop) backdrop.classList.remove('visible');
-    }
+  const sidebar = document.querySelector('.sidebar');
+  if (!sidebar) return;
+  let timer = 0;
+  const peek = (on, delay) => { clearTimeout(timer); timer = setTimeout(() => sidebar.classList.toggle('peek', on), delay); };
+  // A short wait, so crossing the rail on the way to something else does not open it
+  sidebar.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') peek(true, 120); });
+  sidebar.addEventListener('pointerleave', () => peek(false, 150));
+  sidebar.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) peek(true, 0); });
+  sidebar.addEventListener('focusout', e => { if (!sidebar.contains(e.relatedTarget) && !sidebar.matches(':hover')) peek(false, 0); });
+  sidebar.addEventListener('click', e => {
+    if (!e.target.closest('.nav-item[tabindex]')) return;   // a page of the app, not Log Out
+    if (isPhoneLayout()) closeDrawer();
+    else sidebar.classList.remove('collapsed');
   });
+  const backdrop = document.querySelector('.sidebar-backdrop');
+  if (backdrop) backdrop.addEventListener('click', closeDrawer);
+  // Rotating or resizing out of the phone layout must not leave the page dimmed
+  window.addEventListener('resize', () => { if (!isPhoneLayout()) closeDrawer(); });
 });
 
 /* ---------- SHARED HELPERS: escaping, dates, CSV, hashing, modal, toast ---------- */
@@ -428,7 +425,13 @@ window.addEventListener('pageshow', e => {
 /* ---------- SERVER API ----------
    api('GET', '/student/api/subjects') -> parsed JSON. Throws an Error with the server's
    message on a non-2xx reply. A 401 means the session is gone: back to the landing page. */
+window.pendingGets = 0;   // skeleton.js keeps the placeholder up until page data has arrived
 async function api(method, url, body) {
+  if (method !== 'GET') return request(method, url, body);
+  window.pendingGets++;
+  try { return await request(method, url, body); } finally { window.pendingGets--; }
+}
+async function request(method, url, body) {
   const opts = { method, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' };
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   let res;

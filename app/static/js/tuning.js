@@ -8,10 +8,15 @@
   };
   const MODEL = { xgb: 'XGBoost', rf: 'Random Forest' };
   const CONFIRM = 'Auto-tune picked these values. Changing one discards its results. Change anyway?';
+  const OTHER_SPLIT = 'The new model was tested on a different share of students than the current one, so their scores are not directly comparable';
   const DIFFERENT = 'Current model was trained on earlier data; scores are not directly comparable';
   const help = (name, who, what, tips) => `<section class="tune-help"><h4>${name} <span>${who}</span></h4>
     <p>${what}</p><ul>${tips.map(([k, v]) => `<li><strong>${k}:</strong> ${v}</li>`).join('')}</ul></section>`;
   const LEARN_MORE = `<p>These values control how the model learns from past students. Not sure what to pick? Use Auto-tune.</p>`
+    + help('Train/test split', 'both models', 'Past students are divided in two. The model learns from the first part, then is tested on the rest, which it has never seen.', [
+      ['80/20', 'recommended, especially with fewer records, because more are left to learn from.'],
+      ['70/30', 'for when you have plenty of records. More students are tested, so the scores are steadier, but the model learns from fewer.'],
+      ['Choose it first', 'pick one before training and keep it. Auto-tune never changes it, because switching to whichever split scores higher only makes the model look better than it is.']])
     + help('Class balancing', 'both models', 'Decides how much attention each tier gets while the model learns.', [
       ['On', 'tiers with few students count more, so the model gets better at spotting them. It may make a few more mistakes on the biggest tier.'],
       ['Off', 'every student counts the same, so the biggest tier has the most influence.']])
@@ -44,6 +49,7 @@
   window.initTuning = function ({ getSubject, onApplied }) {
     const root = document.getElementById('tunePanel');
     const autoBtn = document.getElementById('autoTuneBtn');
+    const testSize = () => Number(document.getElementById('splitSel').value);
     let sub = null, st = null, open = false, timer = null, confirmed = false, showingResults = false, log = null, logJob = 0;
     const lastLogBtn = document.getElementById('lastLogBtn');
 
@@ -80,7 +86,7 @@
         return `<td class="cell-muted"><strong>${pct(r && r.macro_f1)}</strong> F1<br><span>${pct(r && r.accuracy)} acc.</span></td>`;
       }).join('')}</tr>`).join('');
       return `<div class="table-wrap"><table class="tune-scores"><thead><tr><th>Checkpoint</th>${cols.map(c => `<th>${c[2]}</th>`).join('')}</tr></thead>
-        <tbody>${rows}</tbody></table></div>${p.differentData ? `<div class="cell-muted tune-note">${DIFFERENT}</div>` : ''}`;
+        <tbody>${rows}</tbody></table></div>${p.differentData ? `<div class="cell-muted tune-note">${DIFFERENT}</div>` : ''}${p.differentSplit ? `<div class="cell-muted tune-note">${OTHER_SPLIT}</div>` : ''}`;
     }
 
     function paint() {
@@ -257,7 +263,7 @@
       t.disabled = true;
       try {
         const r = await withTrainingScreen(sub, `Training ${sub.code} with your values…`,
-          steps => api('POST', `/admin/api/subjects/${sub.subID}/train-manual`, { settings, steps }));
+          steps => api('POST', `/admin/api/subjects/${sub.subID}/train-manual`, { settings, steps, testSize: testSize() }));
         st.pending = r.pending; st.lastNote = null; showResults();
       } catch (err) { const snap = snapshot(); if (!err.shown) toast(err.message, 'bad'); paint(); restore(snap); }
     });
@@ -280,7 +286,7 @@
     autoBtn.addEventListener('click', async () => {
       if (!sub) return;
       autoBtn.disabled = true;
-      try { await api('POST', `/admin/api/subjects/${sub.subID}/auto-tune`); open = true; poll(); }
+      try { await api('POST', `/admin/api/subjects/${sub.subID}/auto-tune`, { testSize: testSize() }); open = true; poll(); }
       catch (err) { toast(err.message, 'bad'); poll(); }
     });
 

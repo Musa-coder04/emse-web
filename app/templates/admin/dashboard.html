@@ -53,7 +53,7 @@
 
 <div class="app-shell">
   <div class="sidebar-backdrop"></div>
-  <aside class="sidebar">
+  <aside class="sidebar collapsed">
     <div class="brand">
       <svg class="brand-logo" role="img" aria-label="EMSE"><use href="#emse-mark"/></svg>
       <div><div class="brand-name">EMSE</div><div class="brand-sub">Admin</div></div>
@@ -102,7 +102,7 @@
 
   <main class="main">
     <div class="page-toolbar">
-      <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Toggle sidebar">
+      <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Open or close the menu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
       </button>
       <div style="display:flex; align-items:center; gap:10px;">
@@ -129,21 +129,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="900" id="dashboardLoading">
-        <div class="skeleton-block">
-          <div class="grid-4">
-            <div class="card stat-card"><div class="skeleton skeleton-avatar"></div><div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div></div>
-            <div class="card stat-card"><div class="skeleton skeleton-avatar"></div><div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div></div>
-            <div class="card stat-card"><div class="skeleton skeleton-avatar"></div><div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div></div>
-            <div class="card stat-card"><div class="skeleton skeleton-avatar"></div><div style="flex:1;"><div class="skeleton skeleton-text medium"></div><div class="skeleton skeleton-text short" style="margin-bottom:0;"></div></div></div>
-          </div>
-          <div class="card">
-            <div class="skeleton skeleton-title"></div>
-            <div class="skeleton skeleton-row"></div>
-            <div class="skeleton skeleton-row"></div>
-            <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
-          </div>
-        </div>
-
         <div class="real-content">
           <div class="grid-4">
             <div class="card stat-card">
@@ -189,12 +174,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="usersLoading">
-        <div class="skeleton-block card">
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
-        </div>
         <div class="real-content card">
           <div class="table-tools">
             <label class="inline-field">Show
@@ -274,24 +253,15 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="modelLoading">
-        <div class="skeleton-block">
-          <div class="grid-2 grid-even">
-            <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-row" style="height:60px;"></div></div>
-            <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-row" style="height:80px;"></div></div>
-          </div>
-          <div class="card">
-            <div class="skeleton skeleton-title"></div>
-            <div class="skeleton skeleton-row"></div>
-            <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
-          </div>
-        </div>
-
         <div class="real-content">
           <div class="card">
             <div class="card-header"><div><div class="card-title">Active Model</div><div class="card-title-sub" id="modelMeta"></div></div>
               <div class="tune-head-btns"><button class="btn" id="retrainBtn">Retrain Model</button>
                 <button class="btn btn-primary" id="autoTuneBtn">Auto-tune</button></div></div>
             <div class="cell-name" style="font-size:14px;" id="activeModelLine">XGBoost <span class="badge badge-excellent" style="margin-left:6px;">Active</span></div>
+            <div class="split-row"><label for="splitSel">Train/test split</label>
+              <select class="select-input" id="splitSel" aria-describedby="splitHint"><option value="0.2">80/20</option><option value="0.3">70/30</option></select>
+              <span class="tune-range" id="splitHint">Used the next time you retrain, tune or Auto-tune.</span></div>
             <button type="button" class="link-btn last-log" id="lastLogBtn" hidden>View last training log</button>
             <div class="tune-panel" id="tunePanel"></div>
           </div>
@@ -308,7 +278,7 @@
           </div>
           <div class="card" style="margin-top:18px;">
             <div class="card-header"><div><div class="card-title">XGBoost — performance per checkpoint</div><div class="card-title-sub">A checkpoint is the point where a given number of carry marks is available. The model still predicts when later marks are missing.</div></div>
-              <button type="button" class="btn" data-score-help>Learn More</button></div>
+              <button type="button" class="btn" data-score-help="xgb">Learn More</button></div>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>Checkpoint</th><th>Carry marks available</th><th>Accuracy</th><th>Macro F1</th></tr></thead>
@@ -318,7 +288,7 @@
           </div>
           <div class="card" style="margin-top:18px;">
             <div class="card-header"><div><div class="card-title">Random Forest — baseline</div><div class="card-title-sub">Trained on the same masked data as XGBoost. Used for evaluation; never serves predictions.</div></div>
-              <button type="button" class="btn" data-score-help>Learn More</button></div>
+              <button type="button" class="btn" data-score-help="rf">Learn More</button></div>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>Checkpoint</th><th>Carry marks available</th><th>Accuracy</th><th>Macro F1</th></tr></thead>
@@ -338,10 +308,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="datasetsLoading">
-        <div class="skeleton-block card">
-          <div class="skeleton skeleton-row"></div>
-          <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
-        </div>
         <div class="real-content card">
           <div class="table-tools">
             <label class="inline-field">Show
@@ -371,12 +337,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="settingsLoading">
-        <div class="skeleton-block card">
-          <div class="skeleton skeleton-row" style="height:36px;"></div>
-          <div class="skeleton skeleton-row" style="height:36px;"></div>
-          <div class="skeleton skeleton-row" style="height:36px;"></div>
-          <div class="skeleton skeleton-row" style="height:36px; margin-bottom:0;"></div>
-        </div>
         <div class="real-content card">
           <div class="setting-row">
             <div><div class="setting-label">Email notifications</div><div class="setting-desc">Notify lecturers when a prediction run completes</div></div>
@@ -932,8 +892,24 @@
   const modelSel = document.getElementById('modelSubject');
   const tuner = initTuning({ getSubject: () => subjectById(modelSel.value), onApplied: () => renderModel() });
   const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
+  const splitSel = document.getElementById('splitSel');
+  const splitText = size => (size === 0.3 ? '70/30' : '80/20');
   /* ---- "Learn More" on the two score tables ---- */
-  const SCORE_HELP = `<p>These scores show how well the model predicts students it has <strong>never seen</strong>. One in five past students is kept out of training, then the model's answers are compared with their real tiers.</p>
+  const help = (name, who, what, tips) => `<section class="tune-help"><h4>${name} <span>${who}</span></h4>
+    <p>${what}</p><ul>${tips.map(([k, v]) => `<li><strong>${k}:</strong> ${v}</li>`).join('')}</ul></section>`;
+  const MODEL_HELP = {
+    xgb: { title: 'About XGBoost and its scores', body: `<p>This is the model lecturers use. Every prediction and its reasons come from it.</p>`
+      + help('XGBoost', 'learns from its mistakes', 'It builds many small decision trees one after another. Each new tree focuses on what the earlier ones got wrong, and all of them together give the answer.', [
+        ['Good at', 'tables of marks and numbers like these, where small patterns add up.'],
+        ['Watch out for', 'learning the past students too closely. Small steps (learning rate) and shallow trees (tree depth) hold that back.']]) },
+    rf: { title: 'About Random Forest and its scores', body: `<p>This model is here for comparison only. It never makes a prediction for a lecturer or student.</p>`
+      + help('Random Forest', 'many trees, one vote', 'It builds many decision trees separately, each from a different random part of the data, and combines their answers.', [
+        ['Good at', 'steady results with little tuning, because one bad tree is outvoted by the rest.'],
+        ['Watch out for', 'trees that never learn from each other, so it can miss patterns XGBoost picks up.'],
+        ['Why compare', 'if XGBoost scores about the same or higher, it is a sound choice. Now and then Random Forest will win a checkpoint; that is normal.']]) },
+  };
+  const SCORE_HELP = `<p class="help-part">How to read the scores</p>
+    <p>They show how well the model predicts students it has <strong>never seen</strong>. Part of the past students (20% or 30%, your train/test split) is kept out of training, then the model's answers are compared with their real tiers.</p>
     <section class="tune-help"><h4>Accuracy <span>how many are right</span></h4>
       <p>Out of all the test students, how many got the correct tier. 80% means 8 out of 10 were right.</p>
       <ul><li><strong>Weak point:</strong> if most students are On Track, a model can score high while missing the few who are At Risk.</li></ul></section>
@@ -948,7 +924,8 @@
         <li><strong>Macro F1: about 27%.</strong> It never found a single Monitor or At Risk student.</li></ul></section>
     <p><strong>Which one to look at?</strong> Read both, but trust Macro F1 more when the tiers are uneven. Auto-tune also uses Macro F1 to pick the best values. Higher is better for both.</p>`;
   document.getElementById('view-model').addEventListener('click', e => {
-    if (e.target.closest('[data-score-help]')) openModal({ title: 'Accuracy and Macro F1', body: SCORE_HELP, buttons: [{ id: 'scoreHelpOk', label: 'Close', cls: 'btn-primary', onClick: closeModal }] });
+    const b = e.target.closest('[data-score-help]'), about = b && MODEL_HELP[b.dataset.scoreHelp];
+    if (about) openModal({ title: about.title, body: about.body + SCORE_HELP, buttons: [{ id: 'scoreHelpOk', label: 'Close', cls: 'btn-primary', onClick: closeModal }] });
   });
   document.getElementById('lastLogBtn').addEventListener('click', () => lastLog.view(subjectById(modelSel.value)));
   async function renderModel() {
@@ -959,6 +936,7 @@
     let m;
     try { m = await api('GET', `/admin/api/subjects/${s.subID}/models`); } catch (err) { return toast(err.message, 'bad'); }
     btn.disabled = !m.hasDatasets;
+    splitSel.value = String(m.testSize);
     btn.textContent = m.active ? 'Retrain Model' : 'Train Model';
     if (!m.active) {
       meta.textContent = `${s.code} · ${m.hasDatasets ? 'No model trained yet' : 'Upload or harvest a dataset, then train'}`;
@@ -968,7 +946,7 @@
       return;
     }
     const a = m.active;
-    meta.textContent = `${s.code} · Version ${a.version} · Last trained ${fmtDateTime(a.trainedAt)} · Dataset: ${m.datasets.join(', ') || '—'}`;
+    meta.textContent = `${s.code} · Version ${a.version} · Last trained ${fmtDateTime(a.trainedAt)} · Split ${splitText(m.testSize)} · Dataset: ${m.datasets.join(', ') || '—'}`;
     line.innerHTML = 'XGBoost <span class="badge badge-excellent" style="margin-left:6px;">Active</span>';
     xgbBody.innerHTML = Array.from({ length: m.numSlots }, (_, i) => {
       const k = i + 1, r = a.checkpoints['CM' + k], last = k === m.numSlots;
@@ -1024,11 +1002,11 @@
   modelSel.addEventListener('change', () => { renderModel(); renderSlots(); });
   document.getElementById('retrainBtn').addEventListener('click', () => {
     const s = subjectById(modelSel.value); if (!s) return;
-    openModal({ title: 'Retrain model', body: `<p>Train a new ${esc(s.code)} XGBoost model${s.assessType === 'C' ? ' (coursework only, so no Random Forest baseline)' : ' (and its Random Forest baseline)'} on all of this subject's datasets? Existing predictions are kept; new predictions use the new model.</p>`,
+    openModal({ title: 'Retrain model', body: `<p>Train a new ${esc(s.code)} XGBoost model${s.assessType === 'C' ? ' (coursework only, so no Random Forest baseline)' : ' (and its Random Forest baseline)'} on all of this subject's datasets, split ${splitText(Number(splitSel.value))}? Existing predictions are kept; new predictions use the new model.</p>`,
       buttons: [{ id: 'rtCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'rtOk', label: 'Retrain', cls: 'btn-primary', onClick: async () => {
                   closeModal();
-                  try { const r = await withTrainingScreen(s, `Training a new ${s.code} model…`, steps => api('POST', `/admin/api/subjects/${s.subID}/train`, { steps })); toast(`${s.code} model version ${r.version} trained and active.`); renderModel(); }
+                  try { const r = await withTrainingScreen(s, `Training a new ${s.code} model…`, steps => api('POST', `/admin/api/subjects/${s.subID}/train`, { steps, testSize: Number(splitSel.value) })); toast(`${s.code} model version ${r.version} trained and active.`); renderModel(); }
                   catch (err) { if (!err.shown) toast(err.message, 'bad'); } } }] });
   });
 

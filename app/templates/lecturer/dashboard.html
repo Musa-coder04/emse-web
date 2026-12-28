@@ -54,7 +54,7 @@
 
 <div class="app-shell">
   <div class="sidebar-backdrop"></div>
-  <aside class="sidebar">
+  <aside class="sidebar collapsed">
     <div class="brand">
       <svg class="brand-logo" role="img" aria-label="EMSE"><use href="#emse-mark"/></svg>
       <div><div class="brand-name">EMSE</div><div class="brand-sub">Lecturer</div></div>
@@ -99,7 +99,7 @@
 
   <main class="main">
     <div class="page-toolbar">
-      <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Toggle sidebar">
+      <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Open or close the menu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
       </button>
       <div style="display:flex; align-items:center; gap:10px;">
@@ -126,18 +126,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="900" id="dashboardLoading">
-        <div class="skeleton-block">
-          <div class="grid-2">
-            <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-chart"></div></div>
-            <div class="card">
-              <div class="skeleton skeleton-title"></div>
-              <div class="skeleton skeleton-row" style="height:28px;"></div>
-              <div class="skeleton skeleton-row" style="height:28px;"></div>
-              <div class="skeleton skeleton-row" style="height:28px;"></div>
-              <div class="skeleton skeleton-row" style="height:28px; margin-bottom:0;"></div>
-            </div>
-          </div>
-        </div>
         <div class="real-content">
           <div class="grid-2">
             <div class="card" id="perfCard">
@@ -168,21 +156,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="myclassesLoading">
-        <div class="skeleton-block">
-          <div class="class-picker">
-            <div class="skeleton skeleton-card" style="height:76px;"></div>
-            <div class="skeleton skeleton-card" style="height:76px;"></div>
-            <div class="skeleton skeleton-card" style="height:76px;"></div>
-          </div>
-          <div class="card">
-            <div class="skeleton skeleton-title"></div>
-            <div class="skeleton skeleton-row"></div>
-            <div class="skeleton skeleton-row"></div>
-            <div class="skeleton skeleton-row"></div>
-            <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
-          </div>
-        </div>
-
         <div class="real-content">
           <div class="class-picker" id="classPicker"></div>
 
@@ -261,18 +234,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="uploadLoading">
-        <div class="skeleton-block">
-          <div class="grid-2 grid-upload">
-            <div class="card"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-card" style="height:150px;"></div></div>
-            <div class="card">
-              <div class="skeleton skeleton-title"></div>
-              <div class="skeleton skeleton-row"></div>
-              <div class="skeleton skeleton-row"></div>
-              <div class="skeleton skeleton-row" style="margin-bottom:0;"></div>
-            </div>
-          </div>
-        </div>
-
         <div class="real-content">
           <div class="grid-2 grid-upload">
             <div class="card">
@@ -349,12 +310,6 @@
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="reportsLoading">
-        <div class="skeleton-block report-cards">
-          <div class="card skeleton skeleton-card" style="height:190px;"></div>
-          <div class="card skeleton skeleton-card" style="height:190px;"></div>
-          <div class="card skeleton skeleton-card" style="height:190px;"></div>
-          <div class="card skeleton skeleton-card" style="height:190px;"></div>
-        </div>
         <div class="real-content">
           <div class="report-cards" id="reportCards"></div>
           <div class="card" style="margin-top:18px;" id="strengthsCard">
@@ -491,6 +446,17 @@
     renderRows();
     document.querySelector(`#classTableBody button[data-why="${id}"]`).focus({ preventScroll: true });   // the rows were redrawn
   });
+  let showClosed = false;   // closed classes stay behind a button, in My Classes and in Reports
+  const closedBtn = n => `<button type="button" class="btn closed-toggle" data-closed-toggle aria-expanded="${showClosed}">${showClosed ? 'Hide' : 'Show'} closed classes (${n})</button>`;
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-closed-toggle]'); if (!b) return;
+    const box = b.parentElement.id;
+    showClosed = !showClosed;
+    // The class on screen must have a card, so hiding a closed one goes back to an open class
+    if (!showClosed && currentClass && SUBJECTS[currentClass].closedAt && openKeys().length) { currentClass = openKeys()[0]; renderRows(); }
+    renderPicker(); renderReportCards();
+    document.querySelector(`#${box} [data-closed-toggle]`).focus({ preventScroll: true });   // the button was redrawn
+  });
   function renderPicker() {
     const keys = Object.keys(SUBJECTS), open = openKeys(), past = keys.filter(k => SUBJECTS[k].closedAt);
     const card = k => `
@@ -501,7 +467,7 @@
       </div>`;
     document.getElementById('classPicker').innerHTML = (open.length ? open.map(card).join('')
         : '<div class="preview-note">You have no open classes. Claim one under Available classes below.</div>')
-      + (past.length ? `<div class="section-title-sub" style="grid-column:1/-1; margin-top:6px;">Past classes (closed, read-only)</div>` + past.map(card).join('') : '');
+      + (past.length ? closedBtn(past.length) + (showClosed ? past.map(card).join('') : '') : '');
     const opts = open.map(k => `<option value="${esc(k)}">${esc(k)} — ${esc(SUBJECTS[k].name)}</option>`).join('');
     ['uploadClass', 'marksClass'].forEach(id => { const el = document.getElementById(id), cur = el.value; el.innerHTML = opts; if (cur && SUBJECTS[cur]) el.value = cur; });
     renderCsvExamples();   // follows the selected class
@@ -898,20 +864,23 @@
     return tiers;
   }
   function renderReportCards() {
-    document.getElementById('reportCards').innerHTML = Object.keys(SUBJECTS).map(code => {
+    const past = Object.keys(SUBJECTS).filter(k => SUBJECTS[k].closedAt);
+    const card = code => {
       const last = SUBJECTS[code].lastRun, n = classData[code].length, t = tierCounts(code);
       /* inline preview: the tier split the report will show, as a bar and counts */
       const bar = n ? ['at-risk', 'monitor', 'on-track', 'pending'].filter(k => t[k])
         .map(k => `<span class="rp-seg rp-${k}" style="flex:${t[k]};" title="${badgeLabel[k]}: ${t[k]}"></span>`).join('') : '';
       const counts = ['at-risk', 'monitor', 'on-track'].map(k => `<span class="badge badge-${k}">${badgeLabel[k]} <b>${t[k]}</b></span>`).join('')
         + (t.pending ? `<span class="badge badge-scheduled">Not predicted <b>${t.pending}</b></span>` : '');
-      return `<div class="card report-card"><div class="card-title" style="margin-bottom:6px;">${esc(code)} Summary</div>
+      return `<div class="card report-card"><div class="card-title" style="margin-bottom:6px;">${esc(code)} Summary${SUBJECTS[code].closedAt ? ' · Closed' : ''}</div>
         <div class="card-title-sub">${n} students · ${last ? 'Last predicted ' + esc(last) : 'Not yet predicted'}</div>
         <div class="rp-bar" aria-hidden="true">${bar}</div>
         <div class="rp-counts">${counts}</div>
         <div class="rp-actions"><button class="btn" data-preview="${esc(code)}">Preview</button>
         <button class="btn btn-primary" data-code="${esc(code)}" ${last ? '' : 'disabled'}>Export PDF</button></div></div>`;
-    }).join('');
+    };
+    document.getElementById('reportCards').innerHTML = openKeys().map(card).join('')
+      + (past.length ? closedBtn(past.length) + (showClosed ? past.map(card).join('') : '') : '');
   }
   document.getElementById('reportCards').addEventListener('click', e => {
     const p = e.target.closest('button[data-preview]'); if (p) return previewReport(p.dataset.preview);
@@ -1119,7 +1088,8 @@
     data.offerings.forEach(storeOffering);
     uploads = data.uploads;
     const keys = Object.keys(SUBJECTS);
-    currentClass = keys.find(k => SUBJECTS[k].offerID === prefer) || (keys.includes(currentClass) ? currentClass : keys[0]) || null;
+    currentClass = keys.find(k => SUBJECTS[k].offerID === prefer) || (keys.includes(currentClass) ? currentClass : openKeys()[0] || keys[0]) || null;
+    if (currentClass && SUBJECTS[currentClass].closedAt) showClosed = true;   // e.g. right after closing it, or nothing is open
     renderPicker(); renderHistory(); renderReportCards(); renderStrengths(); renderCategories(); renderAvailable(avail);
     if (currentClass) renderAll();
     else {

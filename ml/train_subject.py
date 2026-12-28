@@ -47,7 +47,7 @@ from app.ml_models.features import (  # noqa: E402
     BEHAVIOURAL_COLS, CM_COLS, MIN_TRAIN_SLOTS, TARGET_COL, TIER_LABELS,
     feature_names, mark_to_tier, mask_to_checkpoint,
 )
-from ml.params import DEFAULT_SETTINGS, build_estimator, sample_weight  # noqa: E402
+from ml.params import DEFAULT_SETTINGS, build_estimator, sample_weight, split_text  # noqa: E402
 
 DEFAULT_ARTIFACT_ROOT = ROOT / "app" / "ml_models" / "artifacts"
 
@@ -179,7 +179,7 @@ def train(df: pd.DataFrame, num_slots: int, settings: dict = DEFAULT_SETTINGS, s
     is None and metrics["random_forest"] is empty. note(text) is called as each step starts."""
     split = make_split(df, num_slots, seed, test_size)
     note_skipped(note, df, split)
-    note(f"Set aside {len(split.X_te)} records for testing; learning from the other {len(split.X_tr)}")
+    note(f"Split {split_text(test_size)}: learning from {len(split.X_tr)} records, testing on the other {len(split.X_te)}")
     note("Training XGBoost…")
     xgb = fit_masked("xgb", settings["xgb"], split.X_tr, split.y_tr, split.k_max, seed)
     rf, rf_metrics = None, {}
