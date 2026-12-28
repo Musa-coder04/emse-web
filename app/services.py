@@ -112,13 +112,14 @@ def close_offering(off, actor_id: int) -> str | None:
 # ---------------------------------------------------------------- harvest
 def harvest(sub_id: int, admin_id: int) -> Dataset | None:
     """Manual, admin-triggered. Copies complete, not-yet-harvested enrollments
+    (final mark and at least CM1 and CM2)
     of a subject into a new de-identified dataset (no userID, no names)."""
     rows = (Enrollment.query.join(SubjectOffering)
             .filter(SubjectOffering.subID == sub_id,
                     Enrollment.enrFinalMark.isnot(None),
                     Enrollment.harvestedDsID.is_(None))
             .all())
-    rows = [e for e in rows if any(cm.cmSlot == 1 for cm in e.carry_marks)]  # recCm1 NOT NULL
+    rows = [e for e in rows if {1, 2} <= {cm.cmSlot for cm in e.carry_marks}]  # training needs CM1 and CM2
     if not rows:
         return None
     ds = Dataset(subID=sub_id, uploadedBy=admin_id, dsSource="H", dsRowCount=len(rows))

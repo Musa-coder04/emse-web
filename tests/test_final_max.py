@@ -176,7 +176,7 @@ def test_slots_final_max_locks_after_final_marks(app, admin_client):
 def test_harvest_converts_final_rounding_down(app, admin_client):
     sub_id = _new_subject(admin_client)["subID"]
     _lect, _off, e = _class_with_lecturer(app, sub_id)
-    e.carry_marks.append(CarryMark(userID=e.userID, offerID=e.offerID, cmSlot=1, cmMark=D("15")))
+    e.carry_marks.extend(CarryMark(userID=e.userID, offerID=e.offerID, cmSlot=k, cmMark=D("15")) for k in (1, 2))
     e.enrFinalMark, e.enrStatus = D("74.99"), "C"
     db.session.commit()
     ds = harvest(sub_id, admin_client.admin_id)

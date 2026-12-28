@@ -13,6 +13,7 @@ from werkzeug.security import generate_password_hash
 
 from ..db_models import (CarryMark, Dataset, DatasetRecord, Enrollment, Lecturer, MlModel, Student,
                          Subject, SubjectOffering, SubjectSlot, TuningJob, User, db)
+from ..ml_models.features import MIN_TRAIN_SLOTS
 from ..records import (DEFAULT_SLOT_MAX, RecordError, final_to_scale_20, norm_key, parse_csv_text, parse_value,
                        slot_max_map, to_scale_20)
 from ..services import audit, harvest, models_overview
@@ -269,7 +270,9 @@ def _subject_json(s: Subject, ready: int = 0) -> dict:
 def subjects(user):
     ready = dict(db.session.query(SubjectOffering.subID, func.count())
                  .join(Enrollment, Enrollment.offerID == SubjectOffering.offerID)
-                 .filter(Enrollment.enrFinalMark.isnot(None), Enrollment.harvestedDsID.is_(None))
+                 .filter(Enrollment.enrFinalMark.isnot(None), Enrollment.harvestedDsID.is_(None),
+                         Enrollment.carry_marks.any(CarryMark.cmSlot == 1),
+                         Enrollment.carry_marks.any(CarryMark.cmSlot == 2))  # same rule as harvest()
                  .group_by(SubjectOffering.subID).all())
     return jsonify([_subject_json(s, ready.get(s.subID, 0))
                     for s in Subject.query.order_by(Subject.subCode).all()])
@@ -287,12 +290,14 @@ def _clean_subject_fields(data: dict, sub: Subject | None):
     clash = Subject.query.filter(func.upper(Subject.subCode) == code).first()
     if clash and (sub is None or clash.subID != sub.subID):
         raise RecordError(f"Subject code {code} already exists.")
+    # Training needs two carry marks. A subject made with one before this rule may keep it.
+    keeps_one = sub is not None and sub.subNumSlots == 1
     try:
         slots = int(data.get("numSlots"))
     except (TypeError, ValueError):
-        raise RecordError("Number of carry marks must be 1 to 5.")
-    if not 1 <= slots <= 5:
-        raise RecordError("Number of carry marks must be 1 to 5.")
+        raise RecordError("Number of carry marks must be 2 to 5.")
+    if not MIN_TRAIN_SLOTS <= slots <= 5 and not (keeps_one and slots == 1):
+        raise RecordError("Number of carry marks must be 2 to 5.")
     assess = (data.get("assessType") or (sub.subAssessType if sub else "E")).upper()
     if assess not in ("E", "C"):
         raise RecordError("Assessment must be E (final exam + coursework) or C (coursework only).")
@@ -704,8 +709,8 @@ def _analyze_dataset(sub, header, rows, caps, final_cap):
         out["error"] = f"Remove identifying columns before uploading: {', '.join(ident)}. Datasets must be de-identified."
         return out
     cols = [DS_KEYS.get(k) for k in keys]
-    if "cm1" not in cols or "finalMark" not in cols:
-        out["error"] = "Required columns: cm1 and finalMark."
+    if not {"cm1", "cm2", "finalMark"} <= set(cols):
+        out["error"] = "Required columns: cm1, cm2 and finalMark. Training needs at least two carry marks."
         return out
     too_many = [c for c in cols if c and c.startswith("cm") and int(c[2]) > sub.subNumSlots]
     if too_many:
@@ -717,9 +722,11 @@ def _analyze_dataset(sub, header, rows, caps, final_cap):
             vals = {k: parse_value(k, v, cm_caps=caps, final_cap=final_cap) for k, v in rec.items()}
             if vals.get("cm1") is None:
                 raise RecordError("cm1 is required")
+            if vals.get("cm2") is None:
+                raise RecordError("cm2 is required (training needs at least two carry marks)")
             if vals.get("finalMark") is None:
                 raise RecordError("finalMark is required")
-            for k in range(2, 6):  # dataset rows may have later slots missing, but no gaps
+            for k in range(3, 6):  # dataset rows may have later slots missing, but no gaps
                 if vals.get(f"cm{k}") is not None and vals.get(f"cm{k - 1}") is None:
                     raise RecordError(f"cm{k - 1} is blank but cm{k} is filled")
         except RecordError as err:
@@ -811,7 +818,7 @@ def run_harvest(user, sub_id):
     db.session.get(Subject, sub_id) or abort(404)
     ds = harvest(sub_id, user.userID)
     if ds is None:
-        return jsonify(harvested=0, message="No complete, unharvested records with CM1 for this subject.")
+        return jsonify(harvested=0, message="No finished, unharvested records with at least two carry marks (CM1 and CM2) for this subject.")
     tuning.discard_pending(sub_id, tuning.DATASETS_CHANGED)
     return jsonify(harvested=ds.dsRowCount, dsID=ds.dsID)
 
@@ -1026,7 +1033,7 @@ def tuning_status(user, sub_id):
     return jsonify(
         current=current_settings(sub), ranges=RANGES, suggestions=SUGGESTIONS,
         withRf=not coursework_only, level=level,
-        estimateSec=tuning.estimate_seconds(level, coursework_only),
+        estimateSec=tuning.estimate_seconds(level, coursework_only, sub_id),
         autoAllowed=allowed, autoBlockedReason=why,
         running=None if running is None else {
             "jobID": running.jobID, "subID": running.subID,

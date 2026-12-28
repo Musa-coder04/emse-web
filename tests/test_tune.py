@@ -45,4 +45,4 @@ def test_tune_refused_with_tiny_tier():
 def test_tune_allowed_normal_and_single_coursework_checkpoint():
     assert tune_allowed(make_frame(), 2, False) == (True, None)
     ok, why = tune_allowed(make_frame(slots=1), 1, True)
-    assert not ok and why
+    assert not ok and "at least two carry marks" in why

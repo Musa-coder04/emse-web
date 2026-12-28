@@ -25,10 +25,10 @@ LEVELS = {"quick": 8, "standard": 24, "thorough": 48}
 LEVEL_KEY = "autoTuneLevel"
 DEFAULT_LEVEL = "standard"
 DEFAULT_SEC_PER_CANDIDATE = 14.0
-MIN_TIMEOUT_SEC = 600
+STALL_SEC = 1800   # a run is stopped only after this long without finishing a combination
 
 BUSY = "Auto-tune is already running for {code}. Try again when it finishes."
-TIMEOUT_MSG = "Auto-tune took too long and was stopped"
+TIMEOUT_MSG = "Auto-tune stopped making progress and was stopped"
 INTERRUPTED_MSG = "Auto-tune was interrupted"
 DISCARD_MSG = "Results discarded: the datasets changed."
 DATASETS_CHANGED = "datasets_changed"
@@ -62,10 +62,12 @@ def set_level(level: str, user) -> None:
     db.session.commit()
 
 
-def sec_per_candidate() -> float:
-    avg = (db.session.query(db.func.avg(TuningJob.jobSecPerCandidate))
-           .filter(TuningJob.jobKind == "A", TuningJob.jobSecPerCandidate.isnot(None)).scalar())
-    return float(avg) if avg else DEFAULT_SEC_PER_CANDIDATE
+def sec_per_candidate(sub_id: int | None = None) -> float:
+    """Average from the subject's own past runs (bigger datasets take longer), else from every subject's."""
+    q = (db.session.query(db.func.avg(TuningJob.jobSecPerCandidate))
+         .filter(TuningJob.jobKind == "A", TuningJob.jobSecPerCandidate.isnot(None)))
+    own = q.filter(TuningJob.subID == sub_id).scalar() if sub_id else None
+    return float(own or q.scalar() or DEFAULT_SEC_PER_CANDIDATE)
 
 
 def total_candidates(subject, level: str) -> int:
@@ -74,18 +76,25 @@ def total_candidates(subject, level: str) -> int:
     return sum(len(candidates(kind, start[kind], LEVELS[level])) for kind in start)
 
 
-def estimate_seconds(level: str, coursework_only: bool) -> int:
+def estimate_seconds(level: str, coursework_only: bool, sub_id: int | None = None) -> int:
     n = LEVELS[level] * (1 if coursework_only else 2)
-    return math.ceil(n * sec_per_candidate())
+    return math.ceil(n * sec_per_candidate(sub_id))
 
 
 def seconds_left(job) -> int:
-    """Rough time until a running Auto-tune has tried all its combinations."""
-    return math.ceil(max(0, job.jobProgressTotal - job.jobProgressDone) * sec_per_candidate())
+    """Rough time until a running Auto-tune has tried all its combinations, at its own speed so far."""
+    pace = run_seconds(job) / job.jobProgressDone if job.jobProgressDone else sec_per_candidate(job.subID)
+    return math.ceil(max(0, job.jobProgressTotal - job.jobProgressDone) * pace)
 
 
-def timeout_seconds(level: str, coursework_only: bool) -> int:
-    return max(MIN_TIMEOUT_SEC, 2 * estimate_seconds(level, coursework_only))
+def run_seconds(job) -> float:
+    return max(0.0, (datetime.now() - job.jobStartedAt).total_seconds())
+
+
+def new_limit(job) -> int:
+    """jobTimeoutSec counts from the start of the run. The worker moves it along after every
+    combination, so a big dataset or a slow laptop is fine and only a stuck run is stopped."""
+    return math.ceil(run_seconds(job)) + STALL_SEC
 
 
 # ---------------------------------------------------------------- queries
@@ -134,7 +143,7 @@ def start_auto_tune(subject, user) -> TuningJob:
     level = get_level()
     job = TuningJob(subID=subject.subID, jobKind="A", jobState="running", jobLevel=level,
                     jobProgressTotal=total_candidates(subject, level),
-                    jobTimeoutSec=timeout_seconds(level, coursework_only),
+                    jobTimeoutSec=STALL_SEC,
                     jobDatasetIDs=ds_ids, userID=user.userID)
     db.session.add(job)
     db.session.commit()
@@ -217,10 +226,10 @@ def discard_pending(sub_id: int, note: str | None) -> None:
 
 
 def reap(job: TuningJob) -> None:
-    """Stop a running Auto-tune that has passed its timeout."""
+    """Stop a running Auto-tune that has passed its time limit (see new_limit)."""
     if job.jobState != "running" or not job.jobTimeoutSec or job.jobStartedAt is None:
         return
-    if (datetime.now() - job.jobStartedAt).total_seconds() <= job.jobTimeoutSec:
+    if run_seconds(job) <= job.jobTimeoutSec:
         return
     if _is_ours(job):  # never kill a program that has since been given the same PID
         kill_process(job.jobPid)

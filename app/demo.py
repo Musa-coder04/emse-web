@@ -113,7 +113,7 @@ def _synthetic_records(num_slots: int, n: int, seed: int) -> list[dict]:
         act = 1 if rnd.random() < min(0.95, ability / 18) else 0
         cms = [min(20, max(0, round(ability + rnd.gauss(0, 2.2), 1))) for _ in range(num_slots)]
         if rnd.random() < 0.1:  # incomplete record: keep CM1..CMj only
-            j = rnd.randint(1, num_slots)
+            j = max(2, rnd.randint(1, num_slots))  # training records always have CM1 and CM2
             cms = cms[:j] + [None] * (num_slots - j)
         trend = 0.15 * (cms[-1] - cms[0]) if cms[-1] is not None else 0
         final = ability + trend + 0.6 * (study - 2.5) - 0.25 * absences + 0.6 * act - 0.8 * fails + rnd.gauss(0, 1.6)

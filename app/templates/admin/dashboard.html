@@ -774,7 +774,7 @@
       body: `<div class="field"><label for="sbCode">Subject code</label><input class="text-input" id="sbCode" maxlength="20" value="${s ? esc(s.code) : ''}"></div>
              <div class="field"><label for="sbName">Subject name</label><input class="text-input" id="sbName" maxlength="150" value="${s ? esc(s.name) : ''}"></div>
              <div class="field"><label for="sbSlots">Number of carry marks</label>
-               <select class="select-input" id="sbSlots" style="width:100%;" ${s && s.slotsLocked ? 'disabled' : ''}>${[1, 2, 3, 4, 5].map(n => `<option value="${n}" ${(s ? s.slots : 2) === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
+               <select class="select-input" id="sbSlots" style="width:100%;" ${s && s.slotsLocked ? 'disabled' : ''}>${(s && s.slots === 1 ? [1, 2, 3, 4, 5] : [2, 3, 4, 5]).map(n => `<option value="${n}" ${(s ? s.slots : 2) === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
                ${s && s.slotsLocked ? `<div class="preview-note">Locked because ${esc(s.slotsLockReason)}. For a different structure, create a new subject.</div>` : ''}</div>
              <div class="field"><label for="sbAssess">Assessment</label>
                <select class="select-input" id="sbAssess" style="width:100%;">
@@ -855,7 +855,7 @@
       if (!caps.length) return;
       const cms = caps.map((_, i) => `cm${i + 1}`);
       el.querySelector('#dsExample').innerHTML = csvExample({ title: 'Your file should look like this', file: 'dataset-template.csv',
-        cols: [...cms, 'absences', 'studyTime', 'pastFailures', 'activities', 'finalMark'], required: ['cm1', 'finalMark'],
+        cols: [...cms, 'absences', 'studyTime', 'pastFailures', 'activities', 'finalMark'], required: ['cm1', 'cm2', 'finalMark'],
         rows: [[...caps.map(m => Math.round((Number(m) || 20) * 0.7)), 2, 3, 0, 1, Math.round(fmax() * 0.7)], [...caps.map(m => Math.round((Number(m) || 20) * 0.45)), 6, 2, 1, 0, Math.round(fmax() * 0.45)]] });
     }
     const fmax = () => Number(el.querySelector('#dsFinalMax').value.trim()) || 20;
@@ -900,7 +900,7 @@
       title: 'Harvest completed enrollments',
       body: `<div class="field"><label>Subject</label><select class="select-input" id="hvSub" style="width:100%;">${subjectOptions()}</select></div>
              <div id="hvInfo"></div>
-             <div class="preview-note">Copies only enrollments that <strong>have a final mark and have not been harvested yet</strong>, as de-identified records.</div>`,
+             <div class="preview-note">Copies only enrollments that <strong>have at least two carry marks and a final mark, and have not been harvested yet</strong>, as de-identified records.</div>`,
       buttons: [{ id: 'hvCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'hvOk', label: 'Harvest', cls: 'btn-primary', onClick: commit }],
     });

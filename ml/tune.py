@@ -19,7 +19,7 @@ from sklearn.model_selection import StratifiedKFold
 
 from app.ml_models.features import TIER_LABELS
 from ml.params import LABELS, MODEL_NAMES, SUGGESTIONS
-from ml.train_subject import build_meta, evaluate, fit_masked, make_split
+from ml.train_subject import build_meta, evaluate, fit_masked, make_split, note_skipped
 
 MIN_PER_TIER_TUNE = 5
 FOLDS = 5
@@ -43,8 +43,6 @@ def tune_allowed(df: pd.DataFrame, num_slots: int, coursework_only: bool) -> tup
         split = make_split(df, num_slots)
     except ValueError as err:
         return False, f"Not enough data to train: {err}"
-    if coursework_only and split.k_max < 2:
-        return False, "This coursework-only subject has a single carry mark, so there is nothing to tune."
     counts = split.y_tr.value_counts().reindex(list(TIER_LABELS), fill_value=0)
     short = [TIER_LABELS[t] for t, n in counts.items() if n < MIN_PER_TIER_TUNE]
     if short:
@@ -105,6 +103,7 @@ def search(df: pd.DataFrame, num_slots: int, start: dict, n_per_model: int, cour
     total, done = sum(len(p) for p in pools.values()), 0
     best, cv_scores = {}, {}
     note(f"Loaded {len(df)} past student records; {len(split.X_te)} are set aside for the final test")
+    note_skipped(note, df, split)
     note(f"Each combination is trained and checked {FOLDS} times on different parts of the data")
     t0 = time.perf_counter()
     for kind in kinds:
@@ -132,7 +131,7 @@ def search(df: pd.DataFrame, num_slots: int, start: dict, n_per_model: int, cour
     if "rf" in best:
         rf = fit_masked("rf", best["rf"], split.X_tr, split.y_tr, k_max, seed)
         rf_metrics = evaluate(rf, split.X_te, split.y_te, k_max)
-    meta = build_meta(split, df, num_slots, best, xgb, rf, seed, 0.2)
+    meta = build_meta(split, num_slots, best, xgb, rf, seed, 0.2)
     meta["search"] = {"n_per_model": n_per_model, "folds": FOLDS,
                       "objective": "mean macro F1 over checkpoints"
                                    + (" (last checkpoint excluded)" if exclude_last else "")}

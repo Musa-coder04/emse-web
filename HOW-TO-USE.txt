@@ -235,7 +235,8 @@ Opens on the laptop but not on the phone
     - Campus or guest Wi-Fi? Use a phone hotspot (Part 3, step 4).
 
 Auto-tune seems stuck, or says it is already running
-    - It stops itself once it runs past twice its estimated time.
+    - A slow run is left alone. It stops itself only after 30 minutes without
+      finishing a single combination, so keep the laptop awake while it runs.
     - To stop it now:
         Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
           Where-Object CommandLine -like '*ml.tune_job*' |

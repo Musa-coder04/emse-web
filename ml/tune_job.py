@@ -24,7 +24,7 @@ def run_job(job_id: int, n_per_model: int | None = None) -> None:
     from app.db_models import Subject, TuningJob, db
     from app import steps
     from app.services import audit, current_settings, dataset_frame, note_scores, register_search_result
-    from app.tuning import DATASETS_CHANGED, DISCARD_MSG, LEVELS
+    from app.tuning import DATASETS_CHANGED, DISCARD_MSG, LEVELS, new_limit
     from ml.tune import search
 
     job = db.session.get(TuningJob, job_id)
@@ -37,6 +37,7 @@ def run_job(job_id: int, n_per_model: int | None = None) -> None:
 
         def progress(done, total):
             job.jobProgressDone, job.jobProgressTotal = done, total
+            job.jobTimeoutSec = new_limit(job)  # still working: move the time limit along
             db.session.commit()
 
         result = search(dataset_frame(job.jobDatasetIDs), subject.subNumSlots, current_settings(subject),

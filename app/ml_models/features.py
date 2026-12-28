@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 MAX_SLOTS = 5
+MIN_TRAIN_SLOTS = 2   # a training record needs CM1 and CM2; a prediction needs only CM1
 CM_COLS = [f"CM{i}" for i in range(1, MAX_SLOTS + 1)]
 BEHAVIOURAL_COLS = ["absences", "study_time", "past_failures", "activities"]
 TARGET_COL = "final_mark"

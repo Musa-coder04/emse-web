@@ -42,7 +42,7 @@ def test_level_quick_sets_total_and_timeout(app, admin_client):
     sub, user = _ctx(admin_client)
     tuning.set_level("quick", user)
     job = tuning.start_auto_tune(sub, user)
-    assert job.jobProgressTotal == 16 and job.jobTimeoutSec == 600
+    assert job.jobProgressTotal == 16 and job.jobTimeoutSec == tuning.STALL_SEC
     assert AuditLog.query.filter_by(logAction="SETTING_CHANGE").count() == 1
     with pytest.raises(ValueError):
         tuning.set_level("huge", user)
