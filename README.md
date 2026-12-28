@@ -40,7 +40,7 @@ Each subject has its own maximum for every carry mark (`subject_slot.slotMax`, u
 One login page; the server sends each user to their dashboard by role.
 
 - **Admin:** manages users (including CSV import, and switching an account between student and lecturer while it has no class records), subjects and their assessment slots, classes (offerings), training datasets; trains models and harvests finished classes back into training data. A dataset can be deleted until a model is trained on it; after that it can only be **retired**, which leaves it out of later training but keeps it as evidence for the models already trained on it (it can be restored).
-- **Lecturer:** claims or releases classes, adds students by uploading a list of student numbers, enters carry marks, final marks and withdrawals (by hand or by CSV upload, which only updates students already in the class), removes a wrongly added student while they have no marks, runs predictions, exports reports, closes classes.
+- **Lecturer:** claims or releases classes, sees why each student got their predicted tier (My Classes) and which factors each one needs to strengthen or is strong in (Reports), adds students by uploading a list of student numbers, enters carry marks, final marks and withdrawals (by hand or by CSV upload, which only updates students already in the class), removes a wrongly added student while they have no marks, runs predictions, exports reports, closes classes.
 - **Student:** sees their own subjects, marks and predicted or actual tier.
 
 ## Data use & ethics
@@ -69,6 +69,7 @@ app/
 database/
   schema.sql         MySQL schema (the source of truth for the database)
   rebuild.ps1        drop, recreate and reseed the local database
+  start-fresh.ps1    empty the database but keep the admin account (backs up first)
 ml/
   train_subject.py   standalone training script
 wsgi.py              entry point

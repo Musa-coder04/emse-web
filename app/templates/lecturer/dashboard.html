@@ -189,7 +189,7 @@
           <div class="section-header class-overview">
             <div>
               <div class="section-title" id="selectedClassTitle">Class Overview</div>
-              <div class="section-title-sub">Use the pencil to edit a student record. Attendance is calculated from absences and total sessions.</div>
+              <div class="section-title-sub">Use the arrow to see why a student got their prediction, and the pencil to edit their record. Attendance is calculated from absences and total sessions.</div>
             </div>
             <div class="table-filters">
               <input class="text-input table-search" id="classSearch" type="search" placeholder="Search name or matric no." aria-label="Search students">
@@ -345,7 +345,7 @@
     <!-- ============ REPORTS VIEW ============ -->
     <div class="view" id="view-reports">
       <div class="topbar">
-        <div><div class="page-title">Reports</div><div class="page-sub">Export a class's carry marks and behavioural factors as a PDF</div></div>
+        <div><div class="page-title">Reports</div><div class="page-sub">Export a class as a PDF, and see what each student needs to strengthen</div></div>
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="reportsLoading">
@@ -357,6 +357,24 @@
         </div>
         <div class="real-content">
           <div class="report-cards" id="reportCards"></div>
+          <div class="card" style="margin-top:18px;" id="strengthsCard">
+            <div class="card-header"><div><div class="card-title">Student strengths and gaps</div><div class="card-title-sub">What helped or held back each student's latest prediction. Pick a number below, or use the filters, to see who needs support with what.</div></div></div>
+            <div class="factor-tiles" id="factorTiles"></div>
+            <div class="table-tools">
+              <label class="inline-field">Show
+                <select class="select-input" id="strSize"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="all">All</option></select>
+                entries</label>
+              <div class="table-filters">
+                <input class="text-input table-search" id="strSearch" type="search" placeholder="Search name or matric no." aria-label="Search students">
+                <select class="select-input" id="strClass" aria-label="Filter by class"></select>
+                <select class="select-input" id="strGroup" aria-label="Filter by group"><option value="">Gaps and strengths</option><option value="gaps">Needs to strengthen</option><option value="strengths">Strong in</option></select>
+                <select class="select-input" id="strFactor" aria-label="Filter by factor"></select>
+              </div>
+            </div>
+            <div class="table-wrap"><table class="str-table"><thead id="strHead"><tr><th>Student</th><th>Class</th><th>Predicted</th><th>Needs to strengthen</th><th>Strong in</th></tr></thead><tbody id="strBody"></tbody></table></div>
+            <div class="table-foot" id="strFoot"></div>
+            <div class="preview-note" style="margin-top:10px;" id="strNote"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -386,7 +404,6 @@
      (totalSessions - absences) / totalSessions. It is display-only and never a model input.
      Total sessions has no column in schema.sql yet (open question), so it is kept in this browser. */
   const SUBJECTS = {}, classData = {};
-  const STUDY_LABEL = { 1: '< 2 h', 2: '2–5 h', 3: '5–10 h', 4: '> 10 h' };
   const badgeLabel = { 'at-risk': 'At Risk', 'monitor': 'Monitor', 'on-track': 'On Track', 'pending': 'Not predicted' };
   let uploads = [];
   let currentClass = null;
@@ -400,7 +417,7 @@
   const STATUS_BADGE = { O: 'badge-scheduled', W: 'badge-weak', C: 'badge-good' };
 
   function loadSessions(id) { try { const v = Number(localStorage.getItem(SESSIONS_KEY(id))); return Number.isInteger(v) && v > 0 ? v : 14; } catch (e) { return 14; } }
-  function toRow(r) { return { userID: r.userID, name: r.name, matric: r.matric, cm: r.cm, absences: r.absences, study: r.study, fail: r.fail, act: r.act, final: r.final, status: r.status, pred: tierKey(r.predTier), predCheckpoint: r.predCheckpoint }; }
+  function toRow(r) { return { userID: r.userID, name: r.name, matric: r.matric, cm: r.cm, absences: r.absences, study: r.study, fail: r.fail, act: r.act, final: r.final, status: r.status, pred: tierKey(r.predTier), predCheckpoint: r.predCheckpoint, why: r.why }; }
   function storeOffering(o) {
     SUBJECTS[o.key] = { offerID: o.offerID, code: o.code, name: o.name, semester: o.semester, group: o.group, slots: o.slots, max: o.max, finalMax: o.finalMax,
                         sessions: (SUBJECTS[o.key] && SUBJECTS[o.key].sessions) || loadSessions(o.offerID), lastRun: o.lastRun ? fmtDate(new Date(o.lastRun)) : null,
@@ -413,7 +430,7 @@
   }
   function renderAll() {
     if (!currentClass) return;
-    renderRows(); renderMarks(); renderHistory(); renderReportCards(); refreshDashboard();
+    renderRows(); renderMarks(); renderHistory(); renderReportCards(); renderStrengths(); refreshDashboard();
   }
 
   const INT_RULES = { absences: [0, 999], studyTime: [1, 4], pastFailures: [0, 9], activities: [0, 1] };
@@ -427,7 +444,53 @@
     return (Number.isInteger(v) && v >= lo && v <= hi) ? v : null;
   }
 
+  /* ---- why a student was given their tier: shared by My Classes and Reports ----
+     Reads the values the prediction was made from, not today's, so a later edit can't be explained wrongly. */
+  const TIER_KEYS = ['at-risk', 'monitor', 'on-track'];
+  function explain(r) {
+    const shap = r.why && r.why.shap, scores = r.status === 'W' ? null : helpScores(shap);
+    if (!scores || !scores.length) return null;
+    const inp = r.why.inputs || {}, f = inp.features || {}, raw = inp.raw_carry_marks, slots = r.cm.length;
+    const used = { cm: [], max: [], absences: f.absences, study: f.study_time, fail: f.past_failures, act: f.activities };
+    for (let k = 1; k <= slots; k++) {
+      const m = raw ? raw['CM' + k] : f['CM' + k] == null ? null : { mark: f['CM' + k], max: 20 };
+      used.cm.push(m ? m.mark : null); used.max.push(m ? m.max : null);
+    }
+    const same = (a, b) => (a == null ? null : a) === (b == null ? null : b);
+    const changed = (raw && r.cm.some((v, k) => !same(v, used.cm[k]))) || ['absences', 'study', 'fail', 'act'].some(k => !same(r[k], used[k]));
+    const max = Math.abs(scores[0].v), total = scores.reduce((t, x) => t + Math.abs(x.v), 0) || 1;
+    const items = scores.filter(x => x.v !== 0).map(x => ({ f: x.f, helps: x.v > 0, share: Math.abs(x.v) / total * 100, impact: impactWord(x.v, max), value: factorValue(used, x.f) }));
+    const probs = Object.values(shap.probabilities || {});
+    return { items, changed, sure: probs.length ? Math.max(...probs) * 100 : null, tier: TIER_KEYS[shap.class_index] };
+  }
+  const sureText = w => (w.sure == null ? '' : `${w.sure > 99 ? 'over 99' : Math.round(w.sure)}% sure`);
+  const CHANGED_NOTE = 'Marks or details changed after this prediction. Run it again to refresh the reasons.';
+
   /* ---- My Classes ---- */
+  const openWhy = new Set();   // students whose reasons are showing
+  function whyRow(s, cols) {
+    const w = explain(s);
+    return `<tr class="why-row" id="why-${s.userID}"><td colspan="${cols}"><div class="why-panel">
+      <div class="why-head"><span>Predicted <b class="tier-text-${w.tier}">${badgeLabel[w.tier]}</b>${w.sure == null ? '' : ` · the model is <b>${sureText(w)}</b>`} · marks up to CM${s.predCheckpoint}</span>
+        <span class="shap-legend"><span><i class="dot dot-at-risk"></i>Holding back</span><span><i class="dot dot-on-track"></i>Helping</span></span></div>
+      <div class="why-grid">${w.items.map(x => `<div class="why-item ${x.helps ? 'up' : 'down'}">
+        <span class="why-name"><b>${esc(factorLabel(x.f))}</b> <span class="cell-muted">${esc(x.value)}</span></span>
+        <span class="why-share"><span class="sr-only">${x.helps ? 'helping' : 'holding back'}, </span>${Math.round(x.share)}%</span>
+        <span class="why-bar" aria-hidden="true"><i style="width:${x.share.toFixed(1)}%"></i></span></div>`).join('')}</div>
+      <div class="why-note">${w.changed ? `<b>${CHANGED_NOTE}</b> ` : ''}The percentage is how much each factor counted in this prediction, out of 100%. It is not a mark.</div>
+    </div></td></tr>`;
+  }
+  function whyButton(s) {
+    const has = !!explain(s), open = has && openWhy.has(s.userID), text = has ? (open ? 'Hide reasons' : 'Show reasons') : 'No prediction to explain yet';
+    return `<button class="icon-btn why-btn" data-why="${s.userID}" title="${text}" aria-label="${text}" aria-expanded="${open}" ${open ? `aria-controls="why-${s.userID}"` : ''} ${has ? '' : 'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
+  }
+  document.getElementById('classTableBody').addEventListener('click', e => {
+    const b = e.target.closest('button[data-why]'); if (!b) return;
+    const id = Number(b.dataset.why);
+    if (!openWhy.delete(id)) openWhy.add(id);
+    renderRows();
+    document.querySelector(`#classTableBody button[data-why="${id}"]`).focus({ preventScroll: true });   // the rows were redrawn
+  });
   function renderPicker() {
     const keys = Object.keys(SUBJECTS), open = openKeys(), past = keys.filter(k => SUBJECTS[k].closedAt);
     const card = k => `
@@ -473,7 +536,7 @@
   function renderRows() {
     const code = currentClass;
     if (!code) return;
-    if (code !== shownClass) { classTable.reset(); shownClass = code; }
+    if (code !== shownClass) { classTable.reset(); openWhy.clear(); shownClass = code; }
     const slots = SUBJECTS[code].slots, total = SUBJECTS[code].sessions;
     document.getElementById('selectedClassTitle').textContent = `Class Overview — ${code}`;
     const sub = SUBJECTS[code], closed = !!sub.closedAt, rowsAll = classData[code];
@@ -502,13 +565,13 @@
       const a = attendancePct(s.absences, total);
       const entered = s.cm.filter(v => v !== null).length, stale = s.predCheckpoint && entered !== s.predCheckpoint;
       const title = s.predCheckpoint ? `Predicted at checkpoint CM${s.predCheckpoint}${stale ? ' — marks changed since, re-run to refresh' : ''}` : '';
-      return `<tr><td class="cell-name">${esc(s.name)}</td><td class="cell-matric">${esc(s.matric)}</td>
+      return `<tr><td class="cell-name"><span class="why-student">${whyButton(s)}<span>${esc(s.name)}</span></span></td><td class="cell-matric">${esc(s.matric)}</td>
         ${s.cm.map(v => `<td class="cell-muted">${fmt1(v)}</td>`).join('')}
         <td>${s.absences == null ? '—' : s.absences}</td><td class="cell-muted">${a == null ? '—' : a.toFixed(1) + '%'}</td>
         <td class="cell-muted">${s.study ? STUDY_LABEL[s.study] : '—'}</td><td class="cell-muted">${s.fail == null ? '—' : s.fail}</td>
         <td><span class="badge ${STATUS_BADGE[s.status]}">${STATUS_LABEL[s.status]}</span></td>
         <td>${s.status === 'W' ? '<span class="cell-muted">—</span>' : `<span class="badge badge-${s.pred}" title="${esc(title)}">${badgeLabel[s.pred]}${stale ? ' *' : ''}</span>`}</td>
-        <td><div class="row-actions">${closed ? '' : `<button class="icon-btn" title="Edit record" aria-label="Edit record" onclick="openRecord(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>${removeButton(s, i)}`}</div></td></tr>`;
+        <td><div class="row-actions">${closed ? '' : `<button class="icon-btn" title="Edit record" aria-label="Edit record" onclick="openRecord(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>${removeButton(s, i)}`}</div></td></tr>${openWhy.has(s.userID) && explain(s) ? whyRow(s, slots + 9) : ''}`;
     }).join('') : `<tr><td colspan="${slots + 9}" class="cell-muted">${classData[code].length
       ? 'No students match your search or filters.' : 'No students enrolled yet. Upload a CSV with only a studNo column to add them.'}</td></tr>`;
   }
@@ -854,6 +917,67 @@
     const p = e.target.closest('button[data-preview]'); if (p) return previewReport(p.dataset.preview);
     const b = e.target.closest('button[data-code]'); if (b) exportReport(b.dataset.code);
   });
+  /* ---- Reports: strengths and gaps ----
+     A factor counts as a gap or a strength when its effect is moderate or strong next to the student's
+     biggest one (impactWord). Slight ones are listed in small print and never put a student in a group. */
+  const $s = id => document.getElementById(id);
+  let strRows = [];
+  const inGroup = (r, group, f) => (group ? [group] : ['gaps', 'strengths']).some(g => r[g].some(x => !f || x.f === f));
+  const strTable = tableControls({
+    thead: $s('strHead'),
+    columns: [r => r.s.name, r => r.code, r => PRED_ORDER[r.w.tier], r => r.gaps.length, r => r.strengths.length],
+    search: $s('strSearch'), searchText: r => `${r.s.name}\n${r.s.matric}`,
+    filters: [{ el: $s('strClass'), value: r => r.code },
+              { el: $s('strGroup'), value: r => (inGroup(r, $s('strGroup').value, $s('strFactor').value) ? $s('strGroup').value : '') },
+              { el: $s('strFactor'), value: r => (inGroup(r, $s('strGroup').value, $s('strFactor').value) ? $s('strFactor').value : '') }],
+    size: $s('strSize'), footer: $s('strFoot'), onChange: () => drawStrengths(),
+  });
+  function renderStrengths() {
+    const keys = Object.keys(SUBJECTS), options = (el, first, list) => {
+      const cur = el.value;
+      el.innerHTML = `<option value="">${first}</option>` + list.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+      if (list.some(([v]) => v === cur)) el.value = cur;
+    };
+    strRows = keys.flatMap(code => classData[code].map(s => ({ code, s, w: explain(s) })).filter(r => r.w).map(r => {
+      const main = r.w.items.filter(x => x.impact !== 'slight');
+      return { ...r, gaps: main.filter(x => !x.helps), strengths: main.filter(x => x.helps) };
+    }));
+    const slots = Math.max(1, ...keys.map(k => SUBJECTS[k].slots));
+    options($s('strClass'), 'All classes', keys.map(k => [k, k]));
+    options($s('strFactor'), 'All factors', [...Array.from({ length: slots }, (_, i) => 'CM' + (i + 1)), ...Object.keys(FACTOR_LABEL)].map(f => [f, factorLabel(f)]));
+    drawStrengths();
+  }
+  function drawStrengths() {
+    const cls = $s('strClass').value, group = $s('strGroup').value, factor = $s('strFactor').value;
+    const pool = strRows.filter(r => !cls || r.code === cls), all = [...$s('strFactor').options].map(o => o.value).filter(Boolean);
+    $s('factorTiles').innerHTML = all.map(f => {
+      const n = g => pool.filter(r => r[g].some(x => x.f === f)).length, gaps = n('gaps'), good = n('strengths');
+      if (!gaps && !good) return '';
+      const btn = (g, count, text) => `<button type="button" class="factor-count ${g}" data-f="${f}" data-g="${g}" aria-pressed="${factor === f && group === g}" ${count ? '' : 'disabled'}><b>${count}</b> ${text}</button>`;
+      return `<div class="factor-tile"><div class="factor-name">${esc(factorLabel(f))}</div>${btn('gaps', gaps, 'to strengthen')}${btn('strengths', good, 'strong')}</div>`;
+    }).join('');
+    const list = (r, helps) => {
+      const items = r[helps ? 'strengths' : 'gaps'], slight = r.w.items.filter(x => x.helps === helps && x.impact === 'slight');
+      return (items.length ? `<ul class="res-list">${items.map(x => `<li class="${x.f === factor ? 'is-picked' : ''}"><span class="res-imp res-imp-${x.impact}">${x.impact === 'strong' ? 'Big' : 'Medium'}</span><span><b>${esc(factorLabel(x.f))}</b> <span class="res-val">${esc(x.value)}</span></span></li>`).join('')}</ul>` : '<span class="cell-muted">Nothing major</span>')
+        + (slight.length ? `<div class="str-slight">Slight effect: ${slight.map(x => esc(factorLabel(x.f))).join(', ')}</div>` : '');
+    };
+    const rows = strTable.view(strRows);
+    $s('strBody').innerHTML = rows.length ? rows.map(r => `<tr>
+      <td><div class="cell-name">${esc(r.s.name)}</div><div class="cell-matric">${esc(r.s.matric)}</div>${r.w.changed ? `<div class="str-slight" title="${CHANGED_NOTE}">Changed since prediction</div>` : ''}</td>
+      <td class="cell-muted">${esc(r.code)}</td>
+      <td><span class="badge badge-${r.w.tier}">${badgeLabel[r.w.tier]}</span><div class="str-slight">${sureText(r.w)}</div></td>
+      <td data-label="Needs to strengthen">${list(r, false)}</td><td data-label="Strong in">${list(r, true)}</td></tr>`).join('')
+      : `<tr><td colspan="5" class="cell-muted">${strRows.length ? 'No students match your search or filters.' : 'No predictions yet. Run a prediction in My Classes first.'}</td></tr>`;
+    const total = Object.keys(SUBJECTS).filter(k => !cls || k === cls).reduce((t, k) => t + classData[k].length, 0), left = total - pool.length;
+    $s('strNote').innerHTML = `${left ? `${left} withdrawn or not yet predicted student${left === 1 ? ' is' : 's are'} not listed. ` : ''}"Big", "medium" and "slight" describe how much a factor affected the prediction, not how good the mark is. Past failures can't be changed, so treat them as a sign a student may need extra support.`;
+  }
+  $s('factorTiles').addEventListener('click', e => {
+    const b = e.target.closest('button[data-f]'); if (!b) return;
+    const off = b.getAttribute('aria-pressed') === 'true', { f, g } = b.dataset;
+    $s('strFactor').value = off ? '' : f; $s('strGroup').value = off ? '' : g;
+    $s('strFactor').dispatchEvent(new Event('change'));   // back to page 1 and redraw
+    const again = document.querySelector(`#factorTiles button[data-f="${f}"][data-g="${g}"]`); if (again) again.focus({ preventScroll: true });
+  });
   function previewReport(code) {
     const last = SUBJECTS[code].lastRun;
     openModal({
@@ -996,7 +1120,7 @@
     uploads = data.uploads;
     const keys = Object.keys(SUBJECTS);
     currentClass = keys.find(k => SUBJECTS[k].offerID === prefer) || (keys.includes(currentClass) ? currentClass : keys[0]) || null;
-    renderPicker(); renderHistory(); renderReportCards(); renderCategories(); renderAvailable(avail);
+    renderPicker(); renderHistory(); renderReportCards(); renderStrengths(); renderCategories(); renderAvailable(avail);
     if (currentClass) renderAll();
     else {
       document.getElementById('predictBtn').disabled = true; document.getElementById('releaseBtn').style.display = 'none'; document.getElementById('closeBtn').style.display = 'none'; document.getElementById('classNote').innerHTML = '';

@@ -260,9 +260,7 @@
      pred is the tier of the latest current prediction ('pending' if never predicted).
      Attendance needs a total-sessions figure that the schema does not store yet (open question),
      so it shows as "—" here. */
-  const STUDY_LABEL = { 1: '< 2 h', 2: '2–5 h', 3: '5–10 h', 4: '> 10 h' };
   const TIER_LABEL = { 'at-risk': 'At Risk', 'monitor': 'Monitor', 'on-track': 'On Track', 'pending': 'Not predicted', 'withdrawn': 'Withdrawn' };
-  const FEATURE_LABEL = { absences: 'Absences', study_time: 'Study Time', past_failures: 'Past Failures', activities: 'Activities' };
   let subjectsData = [];
   const attendancePct = s => (s.sessions && s.absences != null ? Math.max(0, (s.sessions - s.absences) / s.sessions * 100) : null);
   const label = s => `${s.code} — ${s.name}`;
@@ -354,36 +352,9 @@
   });
   document.getElementById('statSubject').addEventListener('change', drawPerf);
 
-  /* ---- My Results: the real SHAP stored with the prediction (XGBoost TreeSHAP, log-odds), turned
-     around so a POSITIVE value always means "helps you move up" and a negative one "holds you back".
-       - New predictions below On Track also store the SHAP of the tier just above (next_class):
-         a positive value there pushes toward that next tier, which is exactly "helps you".
-       - Older predictions only have the predicted tier's SHAP: for On Track, toward it = helps;
-         for At Risk / Monitor, away from the current tier = helps.
-     Carry-mark slots that were not entered yet at that checkpoint are left out. ---- */
+  /* ---- My Results: the stored explanation, scored by helpScores() in app.js ---- */
   const TIER_ORDER = ['at-risk', 'monitor', 'on-track'];
   const TARGET_PCT = { 'monitor': 50, 'on-track': 75 };   // final mark 10/20 and 15/20 as a share of each mark
-  function helpScores(s) {
-    const sh = s.prediction && s.prediction.shap;
-    if (!sh) return null;
-    const masked = new Set(sh.masked_features || []), cur = TIER_ORDER.indexOf(s.pred);
-    const vals = sh.next_class ? sh.next_class.values : sh.values.map(v => (cur === 2 ? v : -v));
-    return sh.feature_names.map((f, i) => ({ f, v: vals[i] }))
-      .filter(x => !(masked.has(x.f) && /^CM\d$/.test(x.f)))
-      .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
-  }
-  const fLabel = f => FEATURE_LABEL[f] || f;
-  function fValue(s, f) {   // the student's own value for one factor, in plain words
-    const m = /^CM(\d)$/.exec(f);
-    if (m) { const k = +m[1] - 1, v = s.cm[k]; return v == null ? 'not entered' : `${v} / ${s.max[k]} (${Math.round(v / s.max[k] * 100)}%)`; }
-    if (f === 'absences') return s.absences == null ? 'not recorded' : `${s.absences} absence${s.absences === 1 ? '' : 's'}`;
-    if (f === 'study_time') return s.study ? `${STUDY_LABEL[s.study]} a week` : 'not recorded';
-    if (f === 'past_failures') return s.fail == null ? 'not recorded' : `${s.fail} past failure${s.fail === 1 ? '' : 's'}`;
-    if (f === 'activities') return s.act == null ? 'not recorded' : s.act ? 'takes part in activities' : 'no extra activities';
-    return '';
-  }
-  function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.6 ? 'strong' : r >= 0.25 ? 'moderate' : 'slight'; }
-
   function todoItems(s, scores, next) {
     const goal = next || 'on-track', pct = TARGET_PCT[goal], out = [];
     const left = s.cm.map((v, k) => (v == null ? k : -1)).filter(k => k >= 0);
@@ -409,7 +380,7 @@
     const s = subjectsData.find(x => String(x.offerID) === document.getElementById('shapSubject').value);
     if (shapChart) { _charts.splice(_charts.findIndex(c => c.chart === shapChart), 1); shapChart.destroy(); shapChart = null; }
     const $ = id => document.getElementById(id);
-    const scores = s ? helpScores(s) : null;
+    const scores = s ? helpScores(s.prediction && s.prediction.shap) : null;
     $('resBody').hidden = $('shapCard').hidden = !(scores && scores.length);
     if (!s) { $('resTitle').textContent = 'Your prediction'; $('resSub').textContent = ''; $('resHero').innerHTML = '<div class="cell-muted">You are not enrolled in any subject yet.</div>'; return; }
     $('resTitle').textContent = `Your prediction — ${s.code}`;
@@ -425,7 +396,7 @@
       <div class="res-val">Based on marks up to CM${s.prediction.checkpoint} · ${fmtDate(new Date(s.prediction.createdAt))}</div></div>`;
 
     const max = Math.max(...scores.map(x => Math.abs(x.v)));
-    const li = x => `<li><span class="res-imp res-imp-${impactWord(x.v, max)}">${impactWord(x.v, max)}</span><b>${esc(fLabel(x.f))}</b> <span class="res-val">— ${esc(fValue(s, x.f))}</span></li>`;
+    const li = x => `<li><span class="res-imp res-imp-${impactWord(x.v, max)}">${impactWord(x.v, max)}</span><b>${esc(factorLabel(x.f))}</b> <span class="res-val">— ${esc(factorValue(s, x.f))}</span></li>`;
     const down = scores.filter(x => x.v < 0), up = scores.filter(x => x.v > 0);
     $('whyDown').innerHTML = down.length ? down.map(li).join('') : '<li class="cell-muted">Nothing is holding you back right now.</li>';
     $('whyUp').innerHTML = up.length ? up.map(li).join('') : '<li class="cell-muted">No factor is helping much yet.</li>';
@@ -440,9 +411,9 @@
     const t = chartTheme(), colors = th => scores.map(x => (x.v >= 0 ? th.onTrack : th.atRisk));
     shapChart = registerChart(new Chart($('shapChart'), {
       type: 'bar',
-      data: { labels: scores.map(x => fLabel(x.f)), datasets: [{ data: scores.map(x => +x.v.toFixed(3)), backgroundColor: colors(t), borderRadius: 4, maxBarThickness: 18 }] },
+      data: { labels: scores.map(x => factorLabel(x.f)), datasets: [{ data: scores.map(x => +x.v.toFixed(3)), backgroundColor: colors(t), borderRadius: 4, maxBarThickness: 18 }] },
       options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: chartMotion('bar'),
-        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.raw >= 0 ? 'Helps you' : 'Holds you back'} (${impactWord(c.raw, max)}) — ${fValue(s, scores[c.dataIndex].f)}` } } },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${c.raw >= 0 ? 'Helps you' : 'Holds you back'} (${impactWord(c.raw, max)}) — ${factorValue(s, scores[c.dataIndex].f)}` } } },
         scales: { x: { grid: { color: t.grid }, ticks: { color: t.tick, font: { size: 10.5 } } }, y: { grid: { display: false }, ticks: { color: t.tick, font: { size: 11.5 } } } } }
     }), colors);
   }

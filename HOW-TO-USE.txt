@@ -107,7 +107,7 @@ Do these once, in order. Skip any step you have already done.
 9. Before real users log in
 
    - Every demo account uses the password Passw0rd! . Change or disable
-     them, or rebuild without demo data and create a real admin.
+     them, or run database\start-fresh.ps1 to keep only the admin.
    - If Windows ever pops up "Allow Python through the firewall", tick
      Private only, never Public.
    - The prototype holds personal data about students. Only add people
@@ -194,8 +194,14 @@ Back up by hand (before anything risky):
     powershell -ExecutionPolicy Bypass -File deploy\backup-emse.ps1
     Backups go to the backups folder; the newest 14 are kept.
 
+Start with an empty prototype (keeps only the admin account, with the same
+password; everything else is removed):
+    powershell -ExecutionPolicy Bypass -File database\start-fresh.ps1
+    It asks you to type YES, and first saves the old data in the backups
+    folder. For the demo data again, run database\rebuild.ps1.
+
 Do NOT run database\rebuild.ps1 once real data is in: it deletes the
-whole database and all trained models.
+whole database and all trained models, without a backup.
 
 Database built before Auto-tune existed (once only; skip if done):
     back up first (above), stop the prototype, then run

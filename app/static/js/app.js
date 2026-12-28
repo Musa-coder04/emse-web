@@ -601,6 +601,37 @@ function initProfile(mountId, p) {
     toast('Password updated.');
   });
 }
+/* ---------- WHY A TIER WAS PREDICTED (student My Results, lecturer My Classes and Reports) ----------
+   Turns the SHAP values stored with a prediction (XGBoost TreeSHAP, log-odds) into one signed score per
+   factor. POSITIVE always means it helps the student move up, negative that it holds them back:
+     - below On Track, the score is what the factor adds to the next tier minus what it adds to the
+       current one, i.e. how far it tips the model from this tier to the one above;
+     - at On Track (or a prediction stored before the next tier was kept), toward On Track = helps,
+       and away from At Risk / Monitor = helps.
+   Carry marks that were not entered yet at that checkpoint are left out. */
+const STUDY_LABEL = { 1: '< 2 h', 2: '2–5 h', 3: '5–10 h', 4: '> 10 h' };
+const FACTOR_LABEL = { absences: 'Absences', study_time: 'Study time', past_failures: 'Past failures', activities: 'Activities' };
+const factorLabel = f => FACTOR_LABEL[f] || f;
+function helpScores(shap) {
+  if (!shap) return null;
+  const masked = new Set(shap.masked_features || []), next = shap.next_class;
+  const score = (v, i) => (next ? next.values[i] - v : shap.class_index === 2 ? v : -v);
+  return shap.feature_names.map((f, i) => ({ f, v: score(shap.values[i], i) }))
+    .filter(x => !(masked.has(x.f) && /^CM\d$/.test(x.f)))
+    .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+}
+// The student's own value for one factor, in plain words. s: { cm, max, absences, study, fail, act }
+function factorValue(s, f) {
+  const m = /^CM(\d)$/.exec(f);
+  if (m) { const k = +m[1] - 1, v = s.cm[k]; return v == null ? 'not entered' : `${v} / ${s.max[k]} (${Math.round(v / s.max[k] * 100)}%)`; }
+  if (f === 'absences') return s.absences == null ? 'not recorded' : `${s.absences} absence${s.absences === 1 ? '' : 's'}`;
+  if (f === 'study_time') return s.study ? `${STUDY_LABEL[s.study]} a week` : 'not recorded';
+  if (f === 'past_failures') return s.fail == null ? 'not recorded' : `${s.fail} past failure${s.fail === 1 ? '' : 's'}`;
+  if (f === 'activities') return s.act == null ? 'not recorded' : s.act ? 'takes part in activities' : 'no extra activities';
+  return '';
+}
+function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.6 ? 'strong' : r >= 0.25 ? 'moderate' : 'slight'; }
+
 /* ---------- NUMBER FIELDS: up/down arrows for every number-only input ----------
    Covers type="number" and inputmode="decimal". Limits come from the input's min / max / step.
    Holding an arrow repeats; "change" fires once, on release. */

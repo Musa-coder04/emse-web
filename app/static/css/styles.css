@@ -517,6 +517,53 @@ tbody tr:hover { background: var(--row-hover); }
 .res-todo b { color: var(--text-primary); }
 @media (max-width: 760px) { .res-why { grid-template-columns: 1fr; } .res-hero { flex-direction: column; align-items: flex-start; } }
 
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* ---------- LECTURER: reasons under a class row, and strengths and gaps in Reports ---------- */
+.why-btn svg { transition: transform .2s ease; }
+.why-btn[aria-expanded="true"] { color: var(--accent-blue); border-color: var(--accent-blue); }
+.why-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.why-row > td { padding: 0 !important; background: var(--bg-input); white-space: normal; }
+.why-student { display: flex; align-items: center; gap: 10px; }
+.why-student .why-btn { flex: none; }
+/* the class table can scroll sideways: the reasons stay within the part that is visible */
+.table-wrap:has(> table > #classTableBody) { container-type: inline-size; }
+.why-panel { position: sticky; left: 0; width: 100cqw; box-sizing: border-box; padding: 14px 16px 16px; border-left: 3px solid var(--accent-blue); }
+.why-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; font-size: 13px; color: var(--text-primary); margin-bottom: 12px; }
+.tier-text-at-risk { color: var(--tier-at-risk); }
+.why-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 12px 28px; }
+.why-item { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; font-size: 12.5px; color: var(--text-primary); }
+.why-share { position: relative; font-weight: 700; font-variant-numeric: tabular-nums; }
+.why-bar { grid-column: 1 / -1; height: 6px; border-radius: 100px; background: var(--border-strong); overflow: hidden; }
+.why-bar i { display: block; height: 100%; border-radius: 100px; }
+.why-item.up .why-bar i { background: var(--tier-on-track); }
+.why-item.down .why-bar i { background: var(--tier-at-risk); }
+.why-item.up .why-share { color: var(--tier-on-track); }
+.why-item.down .why-share { color: var(--tier-at-risk); }
+.why-note { margin-top: 12px; font-size: 11.5px; color: var(--text-muted); }
+.factor-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.factor-tile { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-input); padding: 10px 12px; }
+.factor-name { font-size: 12.5px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
+.factor-count { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; margin: 0 -6px; font: 12px var(--font-ui); color: var(--text-secondary); cursor: pointer; }
+.factor-count b { font-size: 14px; }
+.factor-count.gaps b { color: var(--tier-at-risk); }
+.factor-count.strengths b { color: var(--tier-on-track); }
+.factor-count:hover:not(:disabled), .factor-count[aria-pressed="true"] { border-color: var(--accent-blue); background: var(--accent-blue-glow); color: var(--text-primary); }
+.factor-count:disabled { opacity: .45; cursor: default; }
+.str-table td { vertical-align: top; white-space: normal; }
+.str-table .res-list { font-size: 12.5px; gap: 6px; }
+.str-table .res-list li { flex-wrap: nowrap; }
+.str-table .is-picked b { color: var(--accent-blue); }
+.str-table .res-imp { flex: none; }
+@media (max-width: 640px) {   /* one block per student, so the reasons need no sideways scrolling */
+  .str-table thead { display: none; }
+  .str-table, .str-table tbody, .str-table tr, .str-table td { display: block; }
+  .str-table tr { padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+  .str-table td { border: 0; padding: 4px 0; }
+  .str-table td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 6px 0 4px; }
+}
+.str-slight { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .why-btn svg { transition: none; } }
+
 /* ---------- STUDENT CARRY MARKS: big value, label size unchanged ---------- */
 .cm-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
 .cm-tile { background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 6px 12px 8px; min-width: 84px; }

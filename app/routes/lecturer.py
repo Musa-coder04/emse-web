@@ -38,10 +38,12 @@ def _latest_current_pred(user_id, offer_id):
             .order_by(Prediction.predCheckpoint.desc()).first())
 
 
-def _row(e: Enrollment, slots: int) -> dict:
+def _row(e: Enrollment, slots: int, explain: bool = False) -> dict:
+    """One student's record. explain adds the stored explanation of the current prediction
+    and the inputs it used (left out of audit entries)."""
     cms = current_cms(e)
     p = _latest_current_pred(e.userID, e.offerID)
-    return {
+    row = {
         "userID": e.userID, "name": e.student.user.userFullName, "matric": e.student.studNo,
         "cm": [num(cms.get(k)) for k in range(1, slots + 1)],
         "absences": e.enrAbsences, "study": e.enrStudyTime, "fail": e.enrPastFailures,
@@ -49,6 +51,9 @@ def _row(e: Enrollment, slots: int) -> dict:
         "predTier": None if p is None else p.predTier,
         "predCheckpoint": None if p is None else p.predCheckpoint,
     }
+    if explain:
+        row["why"] = None if p is None else {"shap": p.predShap, "inputs": p.predInputsSnapshot}
+    return row
 
 
 def _offering_payload(off: SubjectOffering, key: str) -> dict:
@@ -61,7 +66,7 @@ def _offering_payload(off: SubjectOffering, key: str) -> dict:
             "finalMax": float(sub.subFinalMax),
             "lastRun": last.isoformat() if last else None, "assessType": sub.subAssessType,
             "closedAt": off.offerClosedAt.isoformat() if off.offerClosedAt else None,
-            "students": [_row(e, sub.subNumSlots) for e in rows]}
+            "students": [_row(e, sub.subNumSlots, explain=True) for e in rows]}
 
 
 def _keys(offs):
