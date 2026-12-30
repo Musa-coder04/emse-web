@@ -1,4 +1,4 @@
-"""The admin chooses the train/test split (80/20 or 70/30); every kind of training uses it."""
+"""Tests for the 80/20 and 70/30 split."""
 import pytest
 
 from app import tuning

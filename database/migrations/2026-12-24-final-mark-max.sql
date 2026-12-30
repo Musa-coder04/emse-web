@@ -1,8 +1,4 @@
--- Final mark maximum per subject: adds subject.subFinalMax, widens
--- enrollment.enrFinalMark and replaces its 0-20 check with triggers.
--- Run once, after a backup:
---   mysql.exe -u root -h 127.0.0.1 emse < database\migrations\2026-12-24-final-mark-max.sql
--- Existing subjects get 20, so every mark already entered keeps its meaning.
+-- Adds a final mark maximum to each subject
 USE emse;
 
 ALTER TABLE subject
@@ -20,7 +16,7 @@ ALTER TABLE enrollment
 
 DELIMITER $$
 
--- Final mark: at most the subject's maximum (subFinalMax).
+-- Final mark can't exceed the subject's maximum
 CREATE TRIGGER trg_enrollment_final_max_bi
 BEFORE INSERT ON enrollment
 FOR EACH ROW
@@ -43,9 +39,7 @@ BEGIN
   END IF;
 END$$
 
--- The final mark maximum cannot change once any final mark exists for the
--- subject (a new maximum would reinterpret the marks already entered).
--- Dataset uploads do not lock it: training data is stored on 0-20.
+-- Lock the maximum once a final mark exists
 CREATE TRIGGER trg_subject_final_max_lock
 BEFORE UPDATE ON subject
 FOR EACH ROW

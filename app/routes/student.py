@@ -16,7 +16,7 @@ def dashboard(user):
 @bp.get("/api/subjects")
 @role_required("S")
 def subjects(user):
-    """Own marks and own latest current prediction (with its SHAP) per subject."""
+    """Own marks and latest prediction for each subject."""
     out = []
     for e in Enrollment.query.filter_by(userID=user.userID).all():
         sub = e.offering.subject

@@ -1,20 +1,11 @@
-/* Shared view-switcher for single-page-per-role SPA-style navigation.
-   Each role's HTML has multiple <div class="view" id="view-X"> blocks;
-   only one is visible at a time. Sidebar items call switchView(id, this)
-   instead of navigating to a new page. */
+/* Switch between the pages of a dashboard */
 
 function switchView(viewId, navEl) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   const target = document.getElementById('view-' + viewId);
   if (target) {
     target.classList.add('active');
-    // Start skeleton timers for anything in this tab that hasn't loaded
-    // yet. Any chart living inside one of these containers should listen
-    // for that container's "skeleton:loaded" event to build itself,
-    // rather than building immediately here — building into a still-
-    // skeleton-covered (though technically visible) container is fine
-    // size-wise, but firing chart creation exactly at reveal time keeps
-    // one single, consistent trigger point instead of two overlapping ones.
+    // Start the loading placeholders in this tab
     if (window.triggerSkeletonsIn) window.triggerSkeletonsIn(target);
   }
 
@@ -22,7 +13,7 @@ function switchView(viewId, navEl) {
   if (navEl) navEl.classList.add('active');
 }
 
-// Basic keyboard support: Enter/Space triggers nav-items same as click
+// Enter or Space opens a menu item
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.nav-item[tabindex]').forEach(el => {
     el.addEventListener('keydown', e => {
@@ -31,12 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-/* ---------- SIDEBAR ----------
-   Desktop (>980px): a rail of icons (.collapsed) by default. Hovering it, or tabbing into it, opens the
-   full menu over the page (.peek); leaving closes it again. Choosing a menu item, or the toolbar button,
-   keeps it open beside the page until the toolbar button closes it.
-   Phone (<=980px): hidden by default; the toolbar button slides it in over a dimmed page, and choosing a
-   menu item or tapping the page closes it. */
+/* Sidebar */
 const isPhoneLayout = () => window.matchMedia('(max-width: 980px)').matches;
 function closeDrawer() {
   document.querySelector('.sidebar').classList.remove('mobile-open');
@@ -57,23 +43,23 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!sidebar) return;
   let timer = 0;
   const peek = (on, delay) => { clearTimeout(timer); timer = setTimeout(() => sidebar.classList.toggle('peek', on), delay); };
-  // A short wait, so crossing the rail on the way to something else does not open it
+  // Short delay before opening on hover
   sidebar.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') peek(true, 120); });
   sidebar.addEventListener('pointerleave', () => peek(false, 150));
   sidebar.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) peek(true, 0); });
   sidebar.addEventListener('focusout', e => { if (!sidebar.contains(e.relatedTarget) && !sidebar.matches(':hover')) peek(false, 0); });
   sidebar.addEventListener('click', e => {
-    if (!e.target.closest('.nav-item[tabindex]')) return;   // a page of the app, not Log Out
+    if (!e.target.closest('.nav-item[tabindex]')) return;   // Not Log Out
     if (isPhoneLayout()) closeDrawer();
     else sidebar.classList.remove('collapsed');
   });
   const backdrop = document.querySelector('.sidebar-backdrop');
   if (backdrop) backdrop.addEventListener('click', closeDrawer);
-  // Rotating or resizing out of the phone layout must not leave the page dimmed
+  // Clear the dimmed page when leaving the phone layout
   window.addEventListener('resize', () => { if (!isPhoneLayout()) closeDrawer(); });
 });
 
-/* ---------- SHARED HELPERS: escaping, dates, CSV, hashing, modal, toast ---------- */
+/* Shared helpers */
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -82,9 +68,7 @@ function fmtDate(d) {
 }
 const normKey = h => String(h).toLowerCase().replace(/[^a-z0-9]/g, '');
 
-// Minimal RFC-4180 parser: quotes, escaped quotes, CRLF, BOM. Skips blank lines.
-// Separator is ',' or ';', whichever appears more in the header line (Excel uses
-// ';' when Windows' list separator is ';'). Same rule as detect_delimiter in records.py.
+// Read CSV text, separated by ',' or ';'
 function parseCSV(text) {
   text = text.replace(/^\uFEFF/, '');
   const head = text.split(/\r?\n/).find(l => l.trim() !== '') || '';
@@ -108,7 +92,7 @@ function parseCSV(text) {
   return { header: clean[0].map(h => h.trim()), rows: clean.slice(1) };
 }
 
-// SHA-256 when the browser allows it; otherwise a non-cryptographic stand-in (mock only).
+// SHA-256 of the text
 async function sha256Hex(text) {
   try {
     if (window.crypto && crypto.subtle) {
@@ -136,8 +120,7 @@ function readFileText(file, maxBytes) {
   });
 }
 
-/* "What should my CSV look like?": an on-screen example table, plus a template download that holds
-   only the headings, so the made-up example rows can never be uploaded by accident. */
+/* Example CSV table and template download */
 function csvExample({ title, file, cols, required, rows }) {
   return `<div class="csv-example">
     <div class="csv-example-head"><span>${esc(title)}</span>
@@ -147,7 +130,7 @@ function csvExample({ title, file, cols, required, rows }) {
       <tbody>${rows.map(r => `<tr>${r.map(v => `<td>${esc(String(v))}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div></div>`;
 }
-// Shown above the file picker of every CSV upload; matches what parse_csv_text in records.py accepts.
+// CSV rules shown above the file picker
 const CSV_FORMAT_NOTE = `<div class="preview-note csv-format-note">Columns can be separated by commas <strong>,</strong> or semicolons <strong>;</strong> (one kind per file). Write decimals with a dot: 14.5, not 14,5. <strong>Excel workbooks (.xlsx) are not accepted</strong>: in Excel, use File → Save As → CSV UTF-8.</div>`;
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-template]'); if (!b) return;
@@ -169,8 +152,7 @@ function rejectList(reasons) {
   return `<ul class="reject-list">${shown}${more}</ul>`;
 }
 
-// buttons: [{ id, label, cls, disabled, onClick }]
-// wide: true gives a 680px popup instead of 520px, for forms with long lines.
+// Open a popup; wide makes it 680px
 function openModal({ title, body, buttons, wide }) {
   closeModal();
   const el = document.createElement('div');
@@ -188,9 +170,7 @@ function openModal({ title, body, buttons, wide }) {
 function closeModal() { const m = document.getElementById('appModal'); if (m) m.remove(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('busyModal')) closeModal(); });
 
-/* ---------- PROCESS LOG behind "Show more" ----------
-   The steps the server really went through (app/steps.py), fetched once a second.
-   newStepsKey() names a log: send it to the server as `steps`, then give it to processLog. */
+/* Process log behind "Show more" */
 const newStepsKey = () => 'run-' + [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 function processLog(key, { open = false, live = true, toggle = true, onPct } = {}) {
   const el = document.createElement('div');
@@ -205,7 +185,7 @@ function processLog(key, { open = false, live = true, toggle = true, onPct } = {
     if (btn) { btn.textContent = v ? '▾ Show less' : '▸ Show more'; btn.setAttribute('aria-expanded', v); }
     toEnd();
   }
-  // Follow new lines, unless the reader has scrolled up.
+  // Follow new lines unless scrolled up
   box.addEventListener('scroll', () => { atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24; });
   if (btn) btn.addEventListener('click', () => setOpen(!open));
   async function fetchNew() {
@@ -219,7 +199,7 @@ function processLog(key, { open = false, live = true, toggle = true, onPct } = {
     if (r.lines.length) toEnd();
     return r.found;
   }
-  // One request at a time, or the same lines would be added twice. Resolves to false when there is no log.
+  // One request at a time
   const refresh = () => (busy = busy || fetchNew().catch(() => false).finally(() => { busy = null; }));
   async function loop() { await refresh(); if (!stopped) timer = setTimeout(loop, 1000); }
   setOpen(open);
@@ -232,7 +212,7 @@ function processLog(key, { open = false, live = true, toggle = true, onPct } = {
     show: () => setOpen(true),
   };
 }
-/* The newest training or Auto-tune log of each subject, so it can be read after the screen has closed. */
+/* Latest log of each subject */
 const lastLog = {
   get(subID) { try { return localStorage.getItem('emse-last-log-' + subID); } catch (e) { return null; } },
   set(subID, key) { try { localStorage.setItem('emse-last-log-' + subID, key); } catch (e) { /* storage blocked */ } },
@@ -246,13 +226,7 @@ const lastLog = {
   },
 };
 
-/* ---------- WAITING SCREEN for slow server work ----------
-   const done = showBusy({ title, reason, estimateSec, tips, steps }); ... await done(error);
-   steps: key of the process log, adds "Show more". If the log is open when the work ends, or the
-   work failed, the screen stays until Close is clicked, so the log can be read.
-   Says what is running, why it takes time and roughly how long is left. It cannot be closed, and
-   the page behind it is locked, so nobody starts the same job twice. After 5 seconds the tips
-   start to rotate. The bar is an estimate, so it stops at 95% until the server really answers. */
+/* Waiting screen for slow work (the bar is an estimate) */
 const waitText = sec => sec < 55 ? `about ${Math.max(5, Math.ceil(sec / 5) * 5)} seconds`
   : `about ${Math.round(sec / 60) || 1} minute${Math.round(sec / 60) > 1 ? 's' : ''}`;
 function showBusy({ title, reason, estimateSec, tips = [], steps }) {
@@ -294,7 +268,7 @@ function showBusy({ title, reason, estimateSec, tips = [], steps }) {
   const warn = e => { e.preventDefault(); };
   window.addEventListener('beforeunload', warn);
   return async function done(error) {
-    const early = 600 - (Date.now() - start);   // a quick job should not just flash by
+    const early = 600 - (Date.now() - start);   // Show for a short minimum time
     if (early > 0) await new Promise(r => setTimeout(r, early));
     clearInterval(timer); window.removeEventListener('beforeunload', warn);
     if (log) await log.finish();
@@ -317,7 +291,7 @@ function showBusy({ title, reason, estimateSec, tips = [], steps }) {
     if (back && document.body.contains(back)) back.focus();
   };
 }
-/* Training: the estimate is how long this subject took last time in this browser (none the first time). */
+/* Remember how long training took */
 async function withTrainingScreen(sub, title, work) {
   const key = 'emse-train-sec-' + sub.subID;
   let last = 0;
@@ -335,7 +309,7 @@ async function withTrainingScreen(sub, title, work) {
     lastLog.set(sub.subID, steps);
     try { localStorage.setItem(key, String(Math.ceil((Date.now() - start) / 1000))); } catch (e) { /* storage blocked */ }
     return r;
-  } catch (err) { failed = err; throw err; }   // done() marks it as shown when the screen displayed it
+  } catch (err) { failed = err; throw err; }   // Mark the log as seen
   finally { await done(failed); }
 }
 
@@ -349,19 +323,13 @@ function toast(msg, tone) {
 }
 
 
-/* ---------- CHART THEME: read colors from CSS variables, restyle on theme toggle ---------- */
+/* Chart colours */
 function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 function chartTheme() {
   return { grid: cssVar('--border-subtle'), tick: cssVar('--text-muted'), label: cssVar('--text-secondary'),
            atRisk: cssVar('--tier-at-risk'), monitor: cssVar('--tier-monitor'), onTrack: cssVar('--tier-on-track'), accent: cssVar('--accent-blue') };
 }
-/* Entry animation for a new chart, used as options.animation.
-   'bar'   bars rise from the axis one after another (left to right; stacked segments bottom-up)
-   'radar' each polygon grows out from the centre, one dataset after another
-   Chart.js starts bars at the axis and radar points at the centre; this sets the pace and the
-   stagger. The stagger applies to the first draw only, so a theme change restyles without
-   replaying it. Off when the device asks for reduced motion.
-   startDelay (ms) holds the whole chart back, e.g. to start several charts one after another. */
+/* Chart entry animation */
 function chartMotion(kind, startDelay = 0) {
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
   const step = kind === 'radar' ? 180 : 110;
@@ -375,15 +343,14 @@ function chartMotion(kind, startDelay = 0) {
 }
 
 const _charts = [];
-// colorsFn (optional): t => backgroundColor array for dataset 0, re-applied on theme change.
+// Restyle a chart when the theme changes
 function registerChart(chart, colorsFn, extraFn) { _charts.push({ chart, colorsFn, extraFn }); return chart; }
 document.addEventListener('themechange', () => {
   const t = chartTheme();
   styleChartTooltips();
   _charts.forEach(({ chart, colorsFn, extraFn }) => {
     if (!chart.canvas || !document.body.contains(chart.canvas)) return;
-    // Set the colours in place: Chart.js options are proxies, and assigning one back into itself
-    // (e.g. ax.ticks = ax.ticks) recurses until the stack overflows.
+    // Set colours in place to avoid endless recursion
     Object.values(chart.options.scales || {}).forEach(ax => {
       if (ax.ticks) ax.ticks.color = t.tick;
       if (ax.grid) ax.grid.color = t.grid;
@@ -396,10 +363,7 @@ document.addEventListener('themechange', () => {
   });
 });
 
-/* ---------- LOGOUT + BACK BUTTON ----------
-   Log out with replace(), so the dashboard is not left in the history for Back to return to.
-   And if the browser still restores this page from its back/forward cache, check the
-   session once and leave for the landing page when it is gone. */
+/* Log out and block the Back button */
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href="/logout"]');
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -422,10 +386,8 @@ window.addEventListener('pageshow', e => {
     .catch(() => { /* offline: leave the page as it is */ });
 });
 
-/* ---------- SERVER API ----------
-   api('GET', '/student/api/subjects') -> parsed JSON. Throws an Error with the server's
-   message on a non-2xx reply. A 401 means the session is gone: back to the landing page. */
-window.pendingGets = 0;   // skeleton.js keeps the placeholder up until page data has arrived
+/* Call the server; a 401 returns to the landing page */
+window.pendingGets = 0;   // Number of requests still loading
 async function api(method, url, body) {
   if (method !== 'GET') return request(method, url, body);
   window.pendingGets++;
@@ -443,8 +405,7 @@ async function request(method, url, body) {
   return data;
 }
 
-/* ---------- PASSWORD FIELDS: eye button on each, strength meter where a new one is chosen ----------
-   Same markup and look as the eye on the login page (landing.html). */
+/* Password fields */
 const PW_EYES = `<svg class="pw-eye" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="pw-eye-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 8 10 8a17.6 17.6 0 0 1-2.16 3.19M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`;
 function pwField(id, label, { fresh = false, meter = false } = {}) {
   return `<div class="form-row"><label class="form-label" for="${id}">${esc(label)}</label>
@@ -462,12 +423,10 @@ function clearPassword(input) {
   input.value = ''; showPassword(input, false);
   if ('meter' in input.dataset) paintMeter(input);
 }
-/* How hard a password is to guess: { level: 0 empty, 1 weak .. 4 strong, tip }. Mostly length, but the
-   parts a guesser tries first (common words, runs like 1234 or aaaa, the user's own name, email or
-   number) count as one character each. Advice only: the server's rule is still 8 characters. */
+/* Password strength from 0 to 4 (advice only) */
 const PW_COMMON = ['password', 'qwerty', 'asdf', 'zxcv', 'letmein', 'welcome', 'iloveyou', 'monkey', 'dragon', 'football',
   'admin', 'student', 'lecturer', 'emse', 'login', 'master', 'secret', 'abc123'];
-let pwOwn = [];   // the signed-in user's name parts, email name and ID number, set in loadSession
+let pwOwn = [];   // The user's own details, which make a password weaker
 function passwordStrength(pw) {
   if (!pw) return { level: 0, tip: '' };
   if (pw.length < 8) return { level: 1, tip: `${8 - pw.length} more character${pw.length === 7 ? '' : 's'} needed` };
@@ -477,7 +436,7 @@ function passwordStrength(pw) {
     .forEach(w => { if (left.includes(w)) { left = left.split(w).join('*'); found(); } });
   strip(pwOwn, () => { own = true; });
   strip(PW_COMMON, () => { known = true; });
-  // Runs are looked for in the real characters, because the swaps above would hide 1234.
+  // Look for runs such as 1234
   let runs = 0;
   const low = pw.toLowerCase();
   for (let i = 0; i < low.length;) {
@@ -505,8 +464,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => { if (e.target.dataset && 'meter' in e.target.dataset) paintMeter(e.target); });
 
-/* Signed-in user. Fills the name/avatar slots, and if the account still has its
-   default password, blocks the page until a new one is set. Resolves only after that. */
+/* Load the user and force a password change if needed */
 async function loadSession() {
   const me = await api('GET', '/api/me');
   applyName(me.name);
@@ -546,11 +504,11 @@ function fmtDateTime(iso) {
   const d = new Date(iso);
   return fmtDate(d) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
-// Tier code (predTier 0/1/2) -> CSS key used by the badges and dots.
+// Tier code to CSS name
 const TIER_KEY = ['at-risk', 'monitor', 'on-track'];
 const tierKey = t => (t === null || t === undefined ? 'pending' : TIER_KEY[t]);
 
-/* ---------- PROFILE (shared by all three roles) ---------- */
+/* Profile page */
 function initialsOf(name) {
   const t = name.trim().split(/\s+/);
   return (((t[0] || '')[0] || '') + ((t[1] || '')[0] || '')).toUpperCase();
@@ -559,11 +517,11 @@ function applyName(name) {
   document.querySelectorAll('.user-name').forEach(e => { e.textContent = name; });
   document.querySelectorAll('.avatar').forEach(e => { e.textContent = initialsOf(name); });
   const w = document.querySelector('.welcome-text strong');
-  // First name, keeping a leading title with it ("Dr. Aiman", not "Dr.").
+  // First name, with any title
   const parts = name.trim().split(/\s+/);
   if (w) w.textContent = /\.$/.test(parts[0]) && parts[1] ? parts[0] + ' ' + parts[1] : parts[0];
 }
-// p: { name, email, roleLabel, noLabel, no }. Email and numbers are identity fields: read-only here.
+// Email and ID are read-only
 function initProfile(mountId, p) {
   const m = document.getElementById(mountId);
   const ro = (label, val) => `<div class="form-row"><label class="form-label">${esc(label)}</label><input class="text-input" value="${esc(val)}" disabled></div>`;
@@ -604,14 +562,7 @@ function initProfile(mountId, p) {
     toast('Password updated.');
   });
 }
-/* ---------- WHY A TIER WAS PREDICTED (student My Results, lecturer My Classes and Reports) ----------
-   Turns the SHAP values stored with a prediction (XGBoost TreeSHAP, log-odds) into one signed score per
-   factor. POSITIVE always means it helps the student move up, negative that it holds them back:
-     - below On Track, the score is what the factor adds to the next tier minus what it adds to the
-       current one, i.e. how far it tips the model from this tier to the one above;
-     - at On Track (or a prediction stored before the next tier was kept), toward On Track = helps,
-       and away from At Risk / Monitor = helps.
-   Carry marks that were not entered yet at that checkpoint are left out. */
+/* Turn SHAP values into scores: positive helps, negative holds back */
 const STUDY_LABEL = { 1: '< 2 h', 2: '2–5 h', 3: '5–10 h', 4: '> 10 h' };
 const FACTOR_LABEL = { absences: 'Absences', study_time: 'Study time', past_failures: 'Past failures', activities: 'Activities' };
 const factorLabel = f => FACTOR_LABEL[f] || f;
@@ -623,7 +574,7 @@ function helpScores(shap) {
     .filter(x => !(masked.has(x.f) && /^CM\d$/.test(x.f)))
     .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
 }
-// The student's own value for one factor, in plain words. s: { cm, max, absences, study, fail, act }
+// The student's value for one factor
 function factorValue(s, f) {
   const m = /^CM(\d)$/.exec(f);
   if (m) { const k = +m[1] - 1, v = s.cm[k]; return v == null ? 'not entered' : `${v} / ${s.max[k]} (${Math.round(v / s.max[k] * 100)}%)`; }
@@ -635,9 +586,7 @@ function factorValue(s, f) {
 }
 function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.6 ? 'strong' : r >= 0.25 ? 'moderate' : 'slight'; }
 
-/* ---------- NUMBER FIELDS: up/down arrows for every number-only input ----------
-   Covers type="number" and inputmode="decimal". Limits come from the input's min / max / step.
-   Holding an arrow repeats; "change" fires once, on release. */
+/* Up and down arrows for number fields */
 (() => {
   const NUMERIC = 'input[type="number"], input[inputmode="decimal"]:not(.tune-input)';   // tuning values have a slider instead
   const chevron = d => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -676,7 +625,7 @@ function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.
     input.before(box);
     arrows.append(arrow(input, 1, 'Increase', 'M2.5 7.5 6 4l3.5 3.5'), arrow(input, -1, 'Decrease', 'M2.5 4.5 6 8l3.5-3.5'));
     box.append(input, arrows);
-    if (input.type !== 'number') input.addEventListener('keydown', e => { // type="number" already does this
+    if (input.type !== 'number') input.addEventListener('keydown', e => { // Already built in
       const dir = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
       if (!dir) return;
       e.preventDefault();
@@ -691,7 +640,7 @@ function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.
   });
 })();
 
-/* ---------- CHART TOOLTIPS: same look as the ones in tooltip.js, following the theme ---------- */
+/* Chart tooltips */
 function styleChartTooltips() {
   if (!window.Chart) return;
   Object.assign(Chart.defaults.plugins.tooltip, {

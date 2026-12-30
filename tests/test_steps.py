@@ -1,4 +1,4 @@
-"""Process logs behind "Show more": real steps, in order, without personal data."""
+"""Tests for the process log."""
 import os
 import time
 

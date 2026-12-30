@@ -1,6 +1,4 @@
--- Auto-tune: adds ml_model.modelParams, tuning_job and system_setting to an existing
--- emse database without touching its data. Run once, after a backup:
---   mysql.exe -u root -h 127.0.0.1 emse < database\migrations\2026-12-20-auto-tune.sql
+-- Adds the Auto-tune tables
 USE emse;
 
 ALTER TABLE ml_model
@@ -10,12 +8,7 @@ ALTER TABLE ml_model
   MODIFY COLUMN modelAlgorithm CHAR(1) NOT NULL
     COMMENT 'X = XGBoost (serves predictions), R = Random Forest (baseline on masked data, evaluation only)';
 
--- ---------------------------------------------------------------------
--- TUNING_JOB: one row per Auto-tune run (kind A, background process) or
--- manual train (kind M). A subject's waiting result is its latest 'done' job;
--- applying activates the job's XGBoost. Candidate models stay inactive
--- ml_model versions until applied.
--- ---------------------------------------------------------------------
+-- Auto-tune and training runs
 CREATE TABLE tuning_job (
   jobID              INT UNSIGNED  NOT NULL AUTO_INCREMENT,
   subID              INT UNSIGNED  NOT NULL,
@@ -47,7 +40,7 @@ CREATE TABLE tuning_job (
   CONSTRAINT fk_job_user FOREIGN KEY (userID) REFERENCES `user` (userID)
 ) ENGINE=InnoDB;
 
--- System-wide settings the server must read (e.g. autoTuneLevel).
+-- System-wide settings
 CREATE TABLE system_setting (
   setKey       VARCHAR(50)  NOT NULL,
   setValue     VARCHAR(255) NOT NULL,

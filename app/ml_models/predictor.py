@@ -1,15 +1,4 @@
-"""Serve one prediction: load the subject's XGBoost model, mask to the
-checkpoint, predict the tier, explain it with SHAP.
-
-The SHAP values come from XGBoost's built-in TreeSHAP (pred_contribs=True).
-This is the same exact algorithm shap.TreeExplainer runs on an XGBoost model,
-so we don't need the `shap` package at serve time. Values are in log-odds
-(margin) space for the predicted class, and base_value + sum(values) equals
-that class's raw margin.
-
-This module knows nothing about Flask or the database. The prediction
-service in app/services.py builds the inputs and stores the result.
-"""
+"""Load a subject's XGBoost model, predict a tier and explain it with SHAP."""
 from __future__ import annotations
 
 import hashlib
@@ -24,16 +13,12 @@ import xgboost as xgb
 
 from .features import BEHAVIOURAL_COLS, CM_COLS, N_CLASSES, TIER_LABELS, feature_names
 
-# Open question in CLAUDE.md: null policy at prediction time for behavioural
-# features. Current behaviour: a missing value is passed as NaN and XGBoost
-# takes its learned "missing" branch. The UCI proxy has no missing behavioural
-# values, so that branch was never trained on real gaps. Treat the result as
-# provisional. Change this flag (or add imputation) once the policy is decided.
+# Allow blank behavioural values (XGBoost handles missing values)
 ALLOW_MISSING_BEHAVIOURAL = True
 
 
 class PredictionError(ValueError):
-    """Input can't be predicted (bad checkpoint, gap in CM slots, etc.)."""
+    """The input can't be predicted."""
 
 
 @dataclass(frozen=True)
@@ -69,13 +54,12 @@ def _load_cached(path_str: str, sha256: str) -> LoadedModel:
 
 
 def load_model(artifact_root: Path, relative_path: str, sha256: str) -> LoadedModel:
-    """relative_path and sha256 come from ml_model.modelArtifactPath / modelArtifactSha256."""
+    """Load a model file and check its hash."""
     return _load_cached(str((Path(artifact_root) / relative_path).resolve()), sha256)
 
 
 def resolve_checkpoint(carry_marks: dict[int, float]) -> int:
-    """Checkpoint = the highest CM slot entered. Slots 1..k must all be present
-    (CM1 is mandatory, and the model only learned prefix patterns CM1..CMk)."""
+    """Checkpoint = the highest carry mark entered, with no gaps."""
     if not carry_marks:
         raise PredictionError("no carry marks entered; CM1 is required")
     k = max(carry_marks)
@@ -87,11 +71,9 @@ def resolve_checkpoint(carry_marks: dict[int, float]) -> int:
 
 def build_row(model: LoadedModel, carry_marks: dict[int, float],
               behaviour: dict[str, float | None], checkpoint: int) -> np.ndarray:
-    """One input row in the model's column order, masked to the checkpoint.
-    carry_marks must already be on the 0-20 scale."""
+    """Build one input row, masked to the checkpoint."""
     if checkpoint > model.cm_slots_trained:
-        # Open question: slots beyond what the training data populates.
-        # We refuse rather than silently ignore CM marks the model never saw.
+        # Refuse carry marks the model was never trained on
         raise PredictionError(
             f"checkpoint CM{checkpoint} is beyond this model's training data "
             f"(trained up to CM{model.cm_slots_trained})")
@@ -108,9 +90,7 @@ def build_row(model: LoadedModel, carry_marks: dict[int, float],
 
 def predict(model: LoadedModel, carry_marks: dict[int, float],
             behaviour: dict[str, float | None], checkpoint: int | None = None) -> dict:
-    """Returns everything the prediction row needs:
-    tier, probabilities, SHAP payload (predShap) and inputs snapshot (predInputsSnapshot).
-    The snapshot holds feature values only, no names or IDs."""
+    """Return the tier, probabilities, SHAP values and inputs used."""
     checkpoint = checkpoint or resolve_checkpoint(carry_marks)
     row = build_row(model, carry_marks, behaviour, checkpoint)
     dm = xgb.DMatrix(row, feature_names=model.feature_names, missing=np.nan)
@@ -134,8 +114,7 @@ def predict(model: LoadedModel, carry_marks: dict[int, float],
         "base_value": round(float(cls[-1]), 6),
         "masked_features": [f for f, x in zip(model.feature_names, row[0]) if math.isnan(x)],
     }
-    # Below On Track, also keep the SHAP for the tier just above, so the student view can say
-    # what pushes toward the next tier (positive) and what holds them back (negative).
+    # Also keep the SHAP values for the next tier up
     if tier + 1 < N_CLASSES:
         nxt = contribs[tier + 1]
         shap_payload["next_class"] = {
@@ -160,8 +139,7 @@ def predict(model: LoadedModel, carry_marks: dict[int, float],
 
 
 def scale_to_20(mark: float, slot_max: float) -> float:
-    """Carry marks are stored and modelled on 0-20. If a slot is marked out of
-    something else, rescale before predicting."""
+    """Rescale a mark to 0-20."""
     if slot_max <= 0:
         raise PredictionError("slot max must be positive")
     if not 0 <= mark <= slot_max:

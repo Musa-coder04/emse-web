@@ -1,15 +1,4 @@
-/* Search, filters, sorting and paging for a table whose rows are all in the browser.
-   The page still draws its own rows: create the controls once, then every render calls
-   view(allRows) and draws what comes back.
-
-     thead       its cells are clicked to sort (the thead may be re-rendered)
-     columns     one entry per cell: row => text or number to sort by, null = not sortable
-                 (or a function returning that list, when the columns can change)
-     search      the search box, matched against searchText(row)
-     filters     [{ el: <select>, value: row => string }]; an empty selection keeps every row
-     size        rows-per-page <select>; "all" shows everything
-     footer      element that receives "Showing x–y of n" and the page buttons
-     onChange    called when the page needs to render again */
+/* Search, filter, sort and page a table */
 function tableControls({ thead, columns, search, searchText, filters = [], size, footer, onChange }) {
   let page = 1, sortCol = null, dir = 1;
   const cols = () => typeof columns === 'function' ? columns() : columns;
@@ -17,7 +6,7 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
   search.addEventListener('input', fromStart);
   [...filters.map(f => f.el), size].forEach(el => el.addEventListener('change', fromStart));
 
-  /* a second click on the same heading reverses the order */
+  /* A second click reverses the order */
   function sortBy(th) {
     if (!th || !cols()[th.cellIndex]) return;
     const i = th.cellIndex;
@@ -40,7 +29,7 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
     if (current) current.focus({ preventScroll: true });
   });
 
-  /* empty values stay last in both directions */
+  /* Empty values go last */
   function compare(a, b) {
     const value = cols()[sortCol], x = value(a), y = value(b);
     const noX = x === null || x === undefined || x === '', noY = y === null || y === undefined || y === '';
@@ -90,12 +79,12 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
     drawFooter(found.length, rows.length, from, Math.min(from + per, found.length), pages);
     return found.slice(from, from + per);
   }
-  /* for showing a different set of rows: first page, no sorting, search and filters cleared */
+  /* Reset the controls */
   function reset() {
     page = 1; sortCol = null; dir = 1; search.value = '';
     filters.forEach(f => { f.el.value = ''; });
   }
-  /* go to the page holding this row; search and filters are cleared so it can't be hidden */
+  /* Go to the page with this row */
   function reveal(rows, row) {
     search.value = '';
     filters.forEach(f => { f.el.value = ''; });

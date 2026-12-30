@@ -1,6 +1,4 @@
-/* Auto-tune panel on the admin Model Configuration page.
-   initTuning({ getSubject, onApplied }) -> { render() }.
-   Uses the globals api, esc, openModal, closeModal and toast from app.js. */
+/* Auto-tune panel */
 (function () {
   const FIELDS = {
     xgb: [['balanced', 'Class balancing'], ['learning_rate', 'Learning rate'], ['max_depth', 'Tree depth'], ['min_child_weight', 'Min child weight']],
@@ -33,8 +31,7 @@
   const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fmt = v => (v == null ? '' : String(v));
-  /* Slider <-> number. Learning rate uses a log scale: the useful values (0.01 to 0.2) would be squeezed
-     into the first fifth of a plain slider. A field that may be blank gets one extra stop on the right: no limit. */
+  /* Slider and number field (learning rate uses a log scale) */
   function scale(kind, field, [lo, hi, integer]) {
     if (field === 'learning_rate') {
       const span = Math.log(hi / lo);
@@ -117,7 +114,7 @@
         : !st.autoAllowed ? (st.autoBlockedReason || '') : '';
     }
 
-    // Update the bar in place while tuning, so the open log keeps its scroll position and focus.
+    // Update the bar without redrawing the log
     function paintProgress() {
       const foot = document.getElementById('tuneFoot');
       if (!open || !log || logJob !== st.running.jobID || !foot || !foot.contains(log.el)) return paint();
@@ -137,7 +134,7 @@
       return `<div class="preview-error">${esc(st.lastNote)}${retry ? ' <a href="#" id="tuneRetry">Try again</a>' : ''}</div>`;
     }
 
-    // Cross-fade the action button; it stays disabled for the fade so a double-click cannot apply.
+    // Fade the button and block double-clicks
     function morphAction() {
       const b = document.getElementById('tuneAction');
       if (!b || reduced()) return;
@@ -156,7 +153,7 @@
       showingResults = true; confirmed = false; open = true;
       paint(); morphAction(); revealRows();
     }
-    // Keep what the admin typed when the panel is redrawn.
+    // Keep typed values
     function snapshot() {
       return [...root.querySelectorAll('[data-kind]')].map(el => [el.dataset.kind, el.dataset.field,
         el.classList.contains('toggle') ? el.classList.contains('on') : el.value]);
@@ -189,10 +186,10 @@
         return;
       }
       paint();
-      if (st.running) timer = setTimeout(poll, 5000);  // another subject is tuning: re-check until it ends
+      if (st.running) timer = setTimeout(poll, 5000);  // Check again until the other run ends
     }
 
-    // A typed value as { value } or { error }; also used while typing.
+    // Check a typed value
     function check(el) {
       const { kind: k, field: f } = el.dataset, raw = el.value.trim(), [lo, hi, integer] = st.ranges[k][f];
       if (raw === '' && k === 'rf' && f === 'max_depth') return { value: null };
@@ -203,7 +200,7 @@
       return { value: n };
     }
     const showErr = (el, msg) => { el.closest('.tune-field').querySelector('.tune-err').textContent = msg || ''; };
-    // Typed number -> slider. An invalid number leaves the slider where it was.
+    // Move the slider to the typed number
     function syncSlider(el) {
       const { kind, field } = el.dataset, r = check(el), s = document.getElementById(el.id + '-s');
       if (r.error) return;
@@ -280,7 +277,7 @@
     root.addEventListener('change', e => {
       const el = e.target.classList.contains('tune-slider') ? inputOf(e.target) : e.target;
       if (!el.classList.contains('tune-input')) return;
-      // Cancel puts back the value of the result on screen (the tuned value).
+      // Cancel restores the tuned value
       onEdit(el, () => { el.value = fmt(st.pending.settings[el.dataset.kind][el.dataset.field]); showErr(el, ''); syncSlider(el); });
     });
     autoBtn.addEventListener('click', async () => {

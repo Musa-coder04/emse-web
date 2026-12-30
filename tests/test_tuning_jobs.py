@@ -159,8 +159,7 @@ def test_process_start_time_of_this_process_is_stable():
     assert a and a == b and tuning.process_start_time(4_000_000) is None
 
 
-# ---- races between the worker process and web requests -----------------------
-# "Another process" is simulated with a separate connection that commits on its own.
+# races between the worker and web requests
 from sqlalchemy import text  # noqa: E402
 
 from app import services  # noqa: E402
@@ -193,7 +192,7 @@ def test_apply_after_discard_by_another_request_conflicts(app, admin_client):
     active = lambda: [m.modelID for m in MlModel.query.filter_by(subID=sub.subID, modelAlgorithm="X", modelIsActive=True)]
     active_before = active()
     job = _manual(sub, user, max_depth=3)
-    assert job.jobState == "done"  # this request has seen it waiting...
+    assert job.jobState == "done"  # this request has seen it waiting
     _elsewhere("UPDATE tuning_job SET jobState='discarded' WHERE jobID=:j", j=job.jobID)  # ...another discards it
     with pytest.raises(tuning.TuningConflict):
         tuning.apply(job.jobID, sub.subID, user)

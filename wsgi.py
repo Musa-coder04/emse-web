@@ -1,7 +1,4 @@
-"""Local entry point.
-    python wsgi.py                 # dev server on http://127.0.0.1:5000
-    flask --app wsgi train-subject --sub POR101 --ds 1
-"""
+"""Run the app locally on http://127.0.0.1:5000."""
 from app import create_app
 
 app = create_app()

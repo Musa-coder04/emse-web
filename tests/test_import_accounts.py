@@ -1,4 +1,4 @@
-"""Bulk account import: passwords are hashed in parallel, so each must still land on its own account."""
+"""Each imported account gets its own password."""
 from werkzeug.security import check_password_hash
 
 from app.db_models import User

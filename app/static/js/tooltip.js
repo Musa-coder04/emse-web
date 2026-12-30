@@ -1,9 +1,8 @@
-/* ---------- TOOLTIPS: anything with a title gets our own tooltip ----------
-   The title is set aside while ours shows (so the browser's does not) and put back afterwards. */
+/* Custom tooltips for anything with a title */
 (() => {
   let owner = null, tip = null, timer = 0;
 
-  // A title rewritten while ours shows (Show/Hide password) becomes our new text
+  // Update the text if the title changes
   const watch = new MutationObserver(() => {
     const text = owner && owner.getAttribute('title');
     if (text === null) return;
@@ -39,7 +38,7 @@
 
   document.addEventListener('pointerover', e => {
     const el = find(e.target);
-    // A tap on a working button just does its job; a tooltip would only be left hanging there
+    // No tooltip when tapping a button
     if (!el || (e.pointerType !== 'mouse' && el.matches('button:not(:disabled)'))) return hide();
     show(el, e.pointerType === 'mouse' ? 250 : 0);
   });

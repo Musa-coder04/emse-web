@@ -2,12 +2,11 @@
 <html lang="en" class="landing-page">
 <head>
 <script>
-  // Apply the theme before first paint. The choice (light | dark | system) is stored in emse-theme-mode;
-  // emse-theme always holds the resolved "light" or "dark", because the dashboards read it straight into data-theme.
+  // Set the theme before the page is drawn
   (function () {
     var mode, saved, valid = /^(light|dark|system)$/;
     try { mode = localStorage.getItem("emse-theme-mode"); saved = localStorage.getItem("emse-theme"); } catch (e) {}
-    // No mode yet: a theme saved earlier counts as the person's choice; a new visitor follows the system.
+    // First visit: follow the device theme
     if (!valid.test(mode)) mode = saved === "light" || saved === "dark" ? saved : "system";
     var theme = mode !== "system" ? mode : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     var root = document.documentElement;
@@ -52,11 +51,11 @@
 </svg>
 
  
-<!-- Background: faint grid, then the particle / brain canvas drawn by particles.js -->
+<!-- Background -->
 <div class="lp-grid" aria-hidden="true"></div>
 <canvas id="bgCanvas" class="bg-canvas" aria-hidden="true"></canvas>
 
-<!-- ============ MAIN CONTENT (fades/slides out during login) ============ -->
+<!-- Main content -->
 <div class="main-content" id="mainContent">
 
   <nav class="landing-nav">
@@ -169,10 +168,10 @@
   </div>
 
 </div>
-<!-- ============ /MAIN CONTENT ============ -->
+<!-- End of main content -->
 
 
-<!-- ============ EXPANDABLE LOGIN ============ -->
+<!-- Login card -->
 <div class="login-overlay" id="loginOverlay">
   <div class="login-expand" id="loginExpand">
     <div class="login-card" id="expandInner">
@@ -215,21 +214,11 @@
     </div>
   </div>
 </div>
-<!-- ============ /EXPANDABLE LOGIN ============ -->
+<!-- End of login card -->
  
  
 <script>
-  // ---- Expandable login, four-step sequence: ----
-  // 1) main content (nav/arrows/dots/slides) fades out, leaving only particles
-  // 2) the real "Log In as [Role]" submit button pops in at screen center
-  //    (card-above/card-below are 0-height at this point, so it's the only
-  //    thing visible)
-  // 3) the wrapper grows to full card size AND card-above/card-below grow
-  //    from 0 to their natural height at the same time — since the button
-  //    sits between them in the flex column, this is what pushes it down
-  //    to its real position, while the card's background/padding fade in
-  // 4) once the layout has settled, card-above/card-below fade to opaque
-  // closeLogin() runs the exact same four steps in reverse.
+  // Login animation: page fades out, button appears, card opens
  
   (function () {
     const mainContent = document.getElementById('mainContent');
@@ -243,9 +232,7 @@
     let isAnimating = false;
     let isOpen = false;
  
-    // Durations must match the CSS transitions they wait on:
-    // content-exit fade (.5s), the pop scale-transform (.4s),
-    // the width/height/max-height grow (.6s) — plus small buffers.
+    // Times match the CSS transitions
     const CONTENT_FADE_MS = 550;
     const POP_MS = 400;
     const GROW_MS = 650;
@@ -262,12 +249,10 @@
       };
     }
  
-    // Card height is the real, measured content height (not a guess) —
-    // scrollHeight reports each section's natural height even while it's
-    // collapsed to max-height:0, which is exactly what we need here.
+    // Measure the card's full height
     function finalRect() {
       const w = Math.min(350, window.innerWidth - 32);
-      const cardPadding = 64; // 32px top + 32px bottom, matches .open .login-card
+      const cardPadding = 64; // Top and bottom padding
       const contentH = cardAbove.scrollHeight + submitBtn.offsetHeight + cardBelow.scrollHeight;
       const h = Math.min(contentH + cardPadding, window.innerHeight - 32);
       return {
@@ -301,27 +286,26 @@
  
       collapseSections();
  
-      // 1) landing content slides/fades away, leaving only the particles.
+      // 1. Hide the page
       mainContent.classList.add('content-exit');
       mainContent.setAttribute('aria-hidden', 'true');
  
       setTimeout(() => {
-        // 2) the submit button pops in at screen center, alone.
+        // 2. Show the button
         expand.style.transition = 'none';
         setRect(expand, buttonRect());
-        void expand.offsetWidth; // force reflow so the pop-in can play
+        void expand.offsetWidth; // Restart the animation
         expand.style.transition = '';
         expand.classList.add('visible');
  
         setTimeout(() => {
-          // 3) grow the wrapper AND unfurl card-above/card-below together —
-          // the button gets pushed down to its real position as a result.
+          // 3. Open the card
           setRect(expand, finalRect());
           expandSections();
           expand.classList.add('open');
  
           setTimeout(() => {
-            // 4) reveal the now-correctly-positioned content.
+            // 4. Show the content
             expand.classList.add('ready');
             isAnimating = false;
             isOpen = true;
@@ -334,22 +318,18 @@
       if (isAnimating || !isOpen) return;
       isAnimating = true;
  
-      // 4 reversed) hide the card's contents first.
+      // Closing: the same steps in reverse
       expand.classList.remove('ready');
  
       setTimeout(() => {
-        // 3 reversed) collapse card-above/card-below and shrink the wrapper
-        // back to button size — the button moves back up to center.
         expand.classList.remove('open');
         collapseSections();
         setRect(expand, buttonRect());
  
         setTimeout(() => {
-          // 2 reversed) the button pops back out.
           expand.classList.remove('visible');
  
           setTimeout(() => {
-            // 1 reversed) the landing page fades back in.
             mainContent.classList.remove('content-exit');
             mainContent.setAttribute('aria-hidden', 'false');
             isAnimating = false;
@@ -365,7 +345,7 @@
     expandClose.addEventListener('click', (e) => { e.stopPropagation(); closeLogin(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen) closeLogin(); });
  
-    // Recompute the expanded card size on resize, if it's currently open.
+    // Resize the open card with the window
     window.addEventListener('resize', () => {
       if (isOpen) {
         setRect(expand, finalRect());
@@ -373,16 +353,14 @@
       }
     });
  
-    // ---- Login ----
-    // There is no role picker: the server checks the password, reads the role on the account and
-    // returns where to go. One generic message for every failure.
+    // Login: the server decides the role
     const loginSub = document.getElementById('loginSub');
     const loginSubDefault = loginSub.textContent;
 
     const emailInput = document.getElementById('email');
     const passwordInput = document.getElementById('password');
 
-    // Eye icon: toggle the password between hidden and plain text, keeping the caret where it was.
+    // Show or hide the password
     const pwToggle = document.getElementById('pwToggle');
     pwToggle.addEventListener('click', () => {
       const show = passwordInput.type === 'password';
@@ -395,13 +373,12 @@
     });
 
     [emailInput, passwordInput].forEach(input => {
-      // Suppress the native browser validation tooltip and show our own
-      // card-shake + red-glow feedback on that field instead.
+      // Use our own error effect instead of the browser's
       input.addEventListener('invalid', (e) => {
         e.preventDefault();
         input.closest('.field').classList.add('field-error');
       });
-      // Clear the error state as soon as the person starts fixing it.
+      // Clear the error while typing
       input.addEventListener('input', () => {
         input.closest('.field').classList.remove('field-error');
         loginSub.textContent = loginSubDefault; loginSub.classList.remove('login-sub-error');
@@ -414,7 +391,7 @@
  
       if (!form.checkValidity()) {
         expandInner.classList.remove('shake');
-        void expandInner.offsetWidth; // force reflow so the shake can replay on repeated attempts
+        void expandInner.offsetWidth; // Restart the shake
         expandInner.classList.add('shake');
         form.reportValidity(); // triggers 'invalid' on each empty/invalid field above
         return false;

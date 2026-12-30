@@ -1,17 +1,4 @@
-# Empty the EMSE database and keep only the admin account(s), to show what a school
-# starts with: no students, lecturers, subjects, classes, datasets, models or predictions.
-# The admin keeps the same email, name and password.
-#
-#   powershell -ExecutionPolicy Bypass -File database\start-fresh.ps1
-#
-# DESTRUCTIVE, so it asks you to type YES, and first saves the old data and model files to
-# backups\before-start-fresh-<date>\ . To get the demo data instead, use rebuild.ps1.
-#
-# -NoBackup     do not keep a copy of the old data (it cannot be undone)
-# -Force        do not ask for YES
-# -MySqlBin     folder holding mysql.exe (default: the portable copy in C:\Users\Musa\mysql-portable)
-# -User         MySQL account (default root, empty password)
-# -Database, -Artifacts, -BackupRoot   only for testing this script on a copy
+# WARNING: empties the database and keeps only the admin account
 param(
     [string]$MySqlBin = "C:\Users\Musa\mysql-portable\mysql-8.4.11-winx64\bin",
     [string]$User = "root",
@@ -31,7 +18,7 @@ $auth = @("-u", $User, "-h", $HostName)
 if ($Password) { $auth += "-p$Password" }
 if (-not $BackupRoot) { $BackupRoot = Join-Path $project "backups" }
 
-# Same model folder the app uses: environment first, then .env, then the default.
+# Find the model folder
 if (-not $Artifacts) { $Artifacts = $env:EMSE_ARTIFACT_ROOT }
 $envFile = Join-Path $project ".env"
 if (-not $Artifacts -and (Test-Path $envFile)) {
@@ -40,14 +27,14 @@ if (-not $Artifacts -and (Test-Path $envFile)) {
 }
 if (-not $Artifacts) { $Artifacts = Join-Path $project "app\ml_models\artifacts" }
 
-# mysql's own "source" command reads the file, so PowerShell never re-encodes it.
+# Let mysql read the file, to keep its encoding
 function Invoke-SqlFile([string]$Path, [string]$Db) {
     $into = if ($Db) { @("-D", $Db) } else { @() }
     & $mysql @auth @into --default-character-set=utf8mb4 -e "source $($Path -replace '\\', '/')"
     if ($LASTEXITCODE) { throw "MySQL could not run $Path" }
 }
 
-# 1. Look before touching anything: stop if there is no admin to keep.
+# 1. Stop if there is no admin
 $admins = @(& $mysql @auth -N -B -D $Database -e "SELECT userEmail FROM user WHERE userRole='A' ORDER BY userID")
 if ($LASTEXITCODE) { throw "Could not read the database '$Database'. Is MySQL running?" }
 if (-not $admins) { throw "No admin account found in '$Database', so nothing was changed." }
@@ -64,7 +51,7 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ("emse-fresh-" + [guid]::NewGuid().
 New-Item -ItemType Directory $work | Out-Null
 $cleanUp = $true
 try {
-    # 2. Save the admin rows, and the old data unless told not to.
+    # 2. Save the admin and back up the old data
     $adminSql = Join-Path $work "admin.sql"
     & $mysqldump @auth --no-create-info --skip-triggers --complete-insert --default-character-set=utf8mb4 `
         "--where=userRole='A'" "--result-file=$adminSql" $Database user
@@ -79,20 +66,20 @@ try {
         if (Test-Path $Artifacts) { Copy-Item -Recurse $Artifacts (Join-Path $backup "artifacts") }
     }
 
-    # 3. Recreate the empty tables and put the admin back.
+    # 3. Recreate the tables and restore the admin
     $schema = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "schema.sql"))
     $schema = $schema.Replace("CREATE DATABASE IF NOT EXISTS emse", "CREATE DATABASE IF NOT EXISTS $Database")
     $schema = $schema -replace '(?m)^USE emse;', "USE $Database;"
     $schemaSql = Join-Path $work "schema.sql"
     [IO.File]::WriteAllText($schemaSql, $schema)
-    $cleanUp = $false   # from here until the admin is back, keep admin.sql if anything fails
+    $cleanUp = $false   # Keep admin.sql if anything fails from here
     & $mysql @auth -e "DROP DATABASE IF EXISTS $Database"
     if ($LASTEXITCODE) { throw "Could not drop the database." }
     Invoke-SqlFile $schemaSql ""
     Invoke-SqlFile $adminSql $Database
     $cleanUp = $true
 
-    # 4. The model files belonged to the models that were just removed.
+    # 4. Remove the old model files
     if (Test-Path $Artifacts) { Get-ChildItem -Force $Artifacts | Remove-Item -Recurse -Force }
 } finally {
     if ($cleanUp) { Remove-Item -Recurse -Force $work }

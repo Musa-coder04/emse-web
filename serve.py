@@ -1,12 +1,4 @@
-r"""Production entry point: serves the prototype (the app in wsgi.py) with waitress.
-
-    .venv\Scripts\python.exe serve.py                      # output to the console
-    .venv\Scripts\python.exe serve.py --log logs\emse.log  # output appended to a file
-
-Reads EMSE_HOST (default 0.0.0.0, every network interface) and EMSE_PORT (default 8000)
-from the environment or .env. Use `python wsgi.py` only for local development.
-The "EMSE prototype" scheduled task runs the second form (deploy\install-hosting.ps1).
-"""
+"""Run the prototype with the waitress server."""
 import argparse
 import logging
 import os
@@ -19,7 +11,7 @@ if __name__ == "__main__":
     ap.add_argument("--log", type=Path, help="append all output to this file instead of the console")
     args = ap.parse_args()
     if args.log:
-        # Redirect before importing the app, so start-up errors land in the log too.
+        # Log start-up errors too
         args.log.parent.mkdir(parents=True, exist_ok=True)
         sys.stdout = sys.stderr = open(args.log, "a", encoding="utf-8", buffering=1)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",

@@ -1,29 +1,4 @@
-"""Train one subject's models: 1 XGBoost (serves) + 1 Random Forest (baseline).
-
-Pipeline (locked decisions, see CLAUDE.md):
-  0. Records without both CM1 and CM2 are left out: one mark alone cannot show how
-     a result develops. (Predictions still start from CM1, see step 2.)
-  1. Stratified train/test split on the tier label. Split happens FIRST so no
-     student's masked copies leak into the test set.
-  2. Masking augmentation on TRAIN rows only: each train row is copied once per
-     checkpoint k = 1..K with CM slots after k set to NaN (cumulative cutoff).
-     One model therefore learns every checkpoint.
-  3. Test rows are evaluated at every checkpoint k = 1..K (accuracy, macro F1,
-     n rows). K = number of CM slots the data actually populates. Slots after
-     K get NO metrics (nothing is fabricated for them).
-  4. Random Forest gets the same masked training and the same per-checkpoint
-     evaluation, so the comparison with XGBoost is fair.
-  5. Both models take their settings from ml.params (see that module); the
-     settings used are recorded in meta.json.
-
-Usage (UCI proxy):
-  python ml/train_subject.py --subject POR101 --uci path/to/student-por.csv
-Usage (dataset CSV already in CM column format):
-  python ml/train_subject.py --subject POR101 --csv path/to/records.csv
-
-Artifacts go to app/ml_models/artifacts/<SUBJECT>/v<N>/ (new version per run):
-  xgb.json, rf.joblib, meta.json, metrics.json
-"""
+"""Train one subject's XGBoost model and Random Forest baseline."""
 from __future__ import annotations
 
 import argparse
@@ -52,11 +27,9 @@ from ml.params import DEFAULT_SETTINGS, build_estimator, sample_weight, split_te
 DEFAULT_ARTIFACT_ROOT = ROOT / "app" / "ml_models" / "artifacts"
 
 
-# ---------------------------------------------------------------- loading
+# loading
 def load_uci(path: str | Path) -> pd.DataFrame:
-    """UCI student-por/mat CSV -> EMSE column names.
-    G1 -> CM1, G2 -> CM2, G3 -> final_mark (terminal-outcome proxy).
-    activities comes from UCI 'activities' (extra-curricular yes/no)."""
+    """Load a UCI student CSV: G1 = CM1, G2 = CM2, G3 = final mark."""
     raw = pd.read_csv(path, sep=None, engine="python")
     return pd.DataFrame({
         "CM1": raw["G1"].astype(float),
@@ -70,8 +43,7 @@ def load_uci(path: str | Path) -> pd.DataFrame:
 
 
 def load_records_csv(path: str | Path) -> pd.DataFrame:
-    """CSV already using EMSE names: CM1..CM5, absences, study_time,
-    past_failures, activities, final_mark (CM3-CM5 may be missing)."""
+    """Load a CSV that already uses the EMSE column names."""
     df = pd.read_csv(path)
     missing = [c for c in BEHAVIOURAL_COLS + [TARGET_COL, "CM1", "CM2"] if c not in df.columns]
     if missing:
@@ -80,7 +52,7 @@ def load_records_csv(path: str | Path) -> pd.DataFrame:
 
 
 def populated_slots(df: pd.DataFrame) -> int:
-    """K = how many CM slots the data populates. Must be a prefix CM1..CMK."""
+    """Count how many carry marks the data has."""
     k = 0
     for col in CM_COLS:
         if col in df.columns and df[col].notna().any():
@@ -95,14 +67,13 @@ def populated_slots(df: pd.DataFrame) -> int:
     return k
 
 
-# ---------------------------------------------------------------- training
+# training
 Split = namedtuple("Split", "cols k_max X_tr X_te y_tr y_te counts")
 
 
 def make_split(df: pd.DataFrame, num_slots: int, seed: int = 42, test_size: float = 0.2,
                min_per_tier: int = 2) -> Split:
-    """Stratified train/test split on the tier label (done before any masking).
-    Uses only records that have at least two carry marks (CM1 and CM2)."""
+    """Split by tier before masking, so no student is in both sets."""
     k_max = populated_slots(df)
     if k_max < MIN_TRAIN_SLOTS:
         raise ValueError("training needs at least two carry marks (CM1 and CM2)")
@@ -127,7 +98,7 @@ def note_skipped(note, df: pd.DataFrame, split: Split) -> None:
 
 
 def fit_masked(kind: str, one_model: dict, X: pd.DataFrame, y: pd.Series, k_max: int, seed: int):
-    """Fit one model on the checkpoint-masked augmentation of (X, y)."""
+    """Train one model on the masked copies."""
     X_aug = pd.concat([mask_to_checkpoint(X, k) for k in range(1, k_max + 1)], ignore_index=True)
     y_aug = pd.concat([y] * k_max, ignore_index=True)
     model = build_estimator(kind, one_model, seed)
@@ -145,7 +116,7 @@ def _metrics(y_true, y_pred) -> dict:
 
 
 def evaluate(model, X_te: pd.DataFrame, y_te: pd.Series, k_max: int) -> dict[str, dict]:
-    """Score a model at every checkpoint 1..k_max on (masked) test rows."""
+    """Score a model at every checkpoint."""
     return {str(k): _metrics(y_te, model.predict(mask_to_checkpoint(X_te, k)))
             for k in range(1, k_max + 1)}
 
@@ -154,8 +125,8 @@ def build_meta(split: Split, num_slots: int, settings: dict, xgb, rf,
                seed: int, test_size: float) -> dict:
     return {
         "feature_names": split.cols,
-        "cm_slots_trained": split.k_max,  # checkpoints the model has evidence for
-        "subject_num_slots": num_slots,   # subNumSlots; slots > cm_slots_trained have no metrics
+        "cm_slots_trained": split.k_max,  # Carry marks found in the data
+        "subject_num_slots": num_slots,   # Carry marks the subject has
         "tier_labels": {str(k): v for k, v in TIER_LABELS.items()},
         "random_seed": seed,
         "test_size": test_size,
@@ -174,9 +145,7 @@ def build_meta(split: Split, num_slots: int, settings: dict, xgb, rf,
 
 def train(df: pd.DataFrame, num_slots: int, settings: dict = DEFAULT_SETTINGS, seed: int = 42,
           test_size: float = 0.2, with_baseline: bool = True, note=lambda text: None):
-    """Returns (xgb_model, rf_model, meta, metrics). Nothing is written here.
-    with_baseline=False skips the Random Forest (coursework-only subjects): rf_model
-    is None and metrics["random_forest"] is empty. note(text) is called as each step starts."""
+    """Train both models and return them with their scores."""
     split = make_split(df, num_slots, seed, test_size)
     note_skipped(note, df, split)
     note(f"Split {split_text(test_size)}: learning from {len(split.X_tr)} records, testing on the other {len(split.X_te)}")
@@ -194,7 +163,7 @@ def train(df: pd.DataFrame, num_slots: int, settings: dict = DEFAULT_SETTINGS, s
     return xgb, rf, meta, metrics
 
 
-# ---------------------------------------------------------------- saving
+# saving
 def sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -210,8 +179,7 @@ def next_version(subject_dir: Path) -> int:
 
 def save(subject: str, xgb, rf, meta: dict, metrics: dict,
          artifact_root: Path = DEFAULT_ARTIFACT_ROOT, version: int | None = None) -> dict:
-    """Writes a new versioned artifact folder. Returns paths and hashes for
-    the ml_model rows (paths are relative to artifact_root)."""
+    """Save the models and scores as a new version."""
     artifact_root = Path(artifact_root)
     subject_dir = artifact_root / subject
     subject_dir.mkdir(parents=True, exist_ok=True)

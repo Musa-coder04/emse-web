@@ -1,13 +1,4 @@
-# Rebuild the EMSE MySQL database from schema.sql and load the demo data.
-# DESTRUCTIVE: drops the whole `emse` database and the saved model files.
-#
-#   powershell -ExecutionPolicy Bypass -File database\rebuild.ps1
-#   powershell -ExecutionPolicy Bypass -File database\rebuild.ps1 -NoDemo
-#
-# -MySqlBin  folder holding mysql.exe (default: the portable copy in C:\Users\Musa\mysql-portable)
-# -User      MySQL account (default root, empty password, as created by --initialize-insecure)
-# -NoDemo    load the schema only
-# -NoTrain   seed demo data but skip training models and running predictions
+# WARNING: deletes the database and model files, then loads the demo data
 param(
     [string]$MySqlBin = "C:\Users\Musa\mysql-portable\mysql-8.4.11-winx64\bin",
     [string]$User = "root",
@@ -28,7 +19,7 @@ if ($LASTEXITCODE) { throw "mysql failed (is the server running?)" }
 Get-Content -Raw (Join-Path $PSScriptRoot "schema.sql") | & $mysql @auth --default-character-set=utf8mb4
 if ($LASTEXITCODE) { throw "schema.sql failed" }
 
-# Model files belong to the ml_model rows that were just dropped.
+# Remove the old model files
 $artifacts = Join-Path $project "app\ml_models\artifacts"
 if (Test-Path $artifacts) { Remove-Item -Recurse -Force $artifacts }
 

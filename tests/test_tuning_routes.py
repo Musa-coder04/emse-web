@@ -83,8 +83,8 @@ def test_dataset_change_discards_pending(admin_client):
 def test_job_finishing_after_dataset_change_is_discarded(app, admin_client):
     sub_id = make_subject(admin_client)
     job_id = admin_client.post(f"/admin/api/subjects/{sub_id}/auto-tune").json["jobID"]
-    admin_client.post("/admin/api/datasets", json={})  # no-op guard: unrelated bad request must not discard
-    make_subject(admin_client, code="MAT101")          # another subject's upload must not discard either
+    admin_client.post("/admin/api/datasets", json={})  # An invalid request must not discard the result
+    make_subject(admin_client, code="MAT101")          # Nor another subject's upload
     assert db.session.get(TuningJob, job_id).jobNote is None
     admin_client.post(f"/admin/api/datasets/{_ds_id(sub_id)}/retire", json={"retired": True})
     run_job(job_id, n_per_model=2)
@@ -140,7 +140,7 @@ def test_train_manual_datasets_changed_is_409(app, admin_client, monkeypatch):
     assert r.status_code == 409 and r.get_json()["error"] == "Results discarded: the datasets changed."
 
 
-# ---- dataset lock: only models that were put into use freeze a dataset -------------
+# only models in use lock a dataset
 from pathlib import Path  # noqa: E402
 
 from app.db_models import MlModel  # noqa: E402

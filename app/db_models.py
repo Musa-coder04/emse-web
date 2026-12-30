@@ -1,14 +1,9 @@
-"""SQLAlchemy ORM mapped onto database/schema.sql.
-
-schema.sql is the source of truth: tables are created by running that file,
-never by db.create_all(). The generated helper columns (modelActiveKey,
-predCurrentKey) are left out on purpose because MySQL computes them.
-"""
+"""Database tables as Python classes (mirrors database/schema.sql)."""
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
 
-# BIGINT PKs auto-increment on MySQL; the sqlite variant only matters for tests.
+# BIGINT keys on MySQL, plain integers on SQLite
 BigIntPK = db.BigInteger().with_variant(db.Integer, "sqlite")
 
 ROLE_LABELS = {"S": "student", "L": "lecturer", "A": "admin"}
@@ -68,7 +63,7 @@ class Subject(db.Model):
 
 
 class SubjectSlot(db.Model):
-    """Max score per carry-mark slot. No row = 20 (see records.slot_maxes)."""
+    """Maximum score of each carry mark; no row means 20."""
     __tablename__ = "subject_slot"
     subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), primary_key=True)
     cmSlot = db.Column(db.SmallInteger, primary_key=True)

@@ -2,12 +2,11 @@
 <html lang="en">
 <head>
 <script>
-  // Apply the theme before first paint. The choice (light | dark | system) is stored in emse-theme-mode;
-  // emse-theme always holds the resolved "light" or "dark", because the dashboards read it straight into data-theme.
+  // Set the theme before the page is drawn
   (function () {
     var mode, saved, valid = /^(light|dark|system)$/;
     try { mode = localStorage.getItem("emse-theme-mode"); saved = localStorage.getItem("emse-theme"); } catch (e) {}
-    // No mode yet: a theme saved earlier counts as the person's choice; a new visitor follows the system.
+    // First visit: follow the device theme
     if (!valid.test(mode)) mode = saved === "light" || saved === "dark" ? saved : "system";
     var theme = mode !== "system" ? mode : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     var root = document.documentElement;
@@ -118,7 +117,7 @@
       </div>
     </div>
 
-    <!-- ============ DASHBOARD VIEW ============ -->
+    <!-- DASHBOARD VIEW -->
     <div class="view active" id="view-dashboard">
       <div class="topbar">
         <div><div class="page-title">Dashboard</div><div class="page-sub">System-wide overview</div></div>
@@ -166,7 +165,7 @@
       </div>
     </div>
 
-    <!-- ============ USERS & ROLES VIEW ============ -->
+    <!-- USERS & ROLES VIEW -->
     <div class="view" id="view-users">
       <div class="topbar">
         <div><div class="page-title">Users &amp; Roles</div><div class="page-sub">Manage all accounts across the system</div></div>
@@ -196,7 +195,7 @@
       </div>
     </div>
 
-    <!-- ============ SUBJECTS VIEW ============ -->
+    <!-- SUBJECTS VIEW -->
     <div class="view" id="view-subjects">
       <div class="topbar">
         <div><div class="page-title">Subjects</div><div class="page-sub">Subjects, their carry-mark slots and each slot's maximum score</div></div>
@@ -245,7 +244,7 @@
       </div>
     </div>
 
-    <!-- ============ MODEL CONFIGURATION VIEW ============ -->
+    <!-- MODEL CONFIGURATION VIEW -->
     <div class="view" id="view-model">
       <div class="topbar">
         <div><div class="page-title">Model Configuration</div><div class="page-sub">One XGBoost model per subject, evaluated per carry-mark checkpoint</div></div>
@@ -300,7 +299,7 @@
       </div>
     </div>
 
-    <!-- ============ DATASET MANAGEMENT VIEW ============ -->
+    <!-- DATASET MANAGEMENT VIEW -->
     <div class="view" id="view-datasets">
       <div class="topbar">
         <div><div class="page-title">Dataset Management</div><div class="page-sub">Datasets used for model training</div></div>
@@ -330,7 +329,7 @@
       </div>
     </div>
 
-    <!-- ============ SYSTEM SETTINGS VIEW ============ -->
+    <!-- SYSTEM SETTINGS VIEW -->
     <div class="view" id="view-settings">
       <div class="topbar">
         <div><div class="page-title">System Settings</div><div class="page-sub">Configure system preferences and thresholds</div></div>
@@ -371,7 +370,7 @@
       </div>
     </div>
 
-    <!-- ============ PROFILE VIEW ============ -->
+    <!-- PROFILE VIEW -->
     <div class="view" id="view-profile">
       <div class="topbar">
         <div><div class="page-title">Profile</div><div class="page-sub">Your personal information and password</div></div>
@@ -389,10 +388,7 @@
 <script src="../../static/js/tooltip.js"></script>
 <script src="../../static/js/theme.js"></script>
 <script>
-  /* ============ ADMIN: accounts, datasets, models (server data) ============
-     user: id, name, email, role S/L/A, no, active, must, offerings.
-     Disable instead of delete. Every change is logged server-side with old and new values.
-     CSV files are read in the browser and sent as text; the server builds every preview and re-checks on commit. */
+  /* Admin page: accounts, subjects, datasets and models */
   const ROLE_LABEL = { S: 'Student', L: 'Lecturer', A: 'Admin' };
   const ROLE_BADGE = { S: 'badge-role-student', L: 'badge-role-lecturer', A: 'badge-role-admin' };
   let ME = null, users = [], datasets = [], subjects = [];
@@ -423,7 +419,7 @@
     footer: document.getElementById('usersFoot'),
     onChange: () => renderUsers(),
   });
-  /* the arrows in the Role Assignment table: open Users & Roles showing only that role */
+  /* Show only the chosen role */
   function showUsersWithRole(role) {
     switchView('users', document.querySelector('.nav-item[onclick*="\'users\'"]'));
     usersTable.reset();
@@ -441,7 +437,7 @@
     }).join('') || '<tr><td colspan="6" class="cell-muted">No users match your search or filters.</td></tr>';
   }
 
-  /* ---- fix a wrongly assigned role: student <-> lecturer, only while the account has no class records ---- */
+  /* Change a wrong role */
   function roleButton(u) {
     if (u.role === 'A') return '';
     const why = !u.hasRecords ? `Change to ${ROLE_LABEL[u.role === 'S' ? 'L' : 'S']}`
@@ -489,7 +485,7 @@
     });
   }
 
-  /* ---- bulk account import: email, fullName, role (S/L), studNo or lectNo ---- */
+  /* bulk account import: email, fullName, role (S/L), studNo or lectNo */
   function openImport() {
     let body = null, count = 0, estimate = 0;
     const el = openModal({
@@ -541,8 +537,8 @@
     });
   }
 
-  /* ---- datasets: admin-only CSV upload (de-identified) and manual harvest ---- */
-  // Used by a model that was put into use -> Retire (no longer deletable); retired -> Restore; otherwise -> Delete.
+  /* datasets: admin-only CSV upload (de-identified) and manual harvest */
+  // Retire if in use, Restore if retired, otherwise Delete
   function datasetAction(d) {
     if (d.retired) return `<button class="btn btn-compact" data-retire-ds="${d.id}" data-retire="0" title="Include this dataset in training again">Restore</button>`;
     if (d.usedByModel) return `<button class="btn btn-compact btn-warn" data-retire-ds="${d.id}" data-retire="1" title="A model trained on this dataset has been put into use, so it is kept as that model's evidence. Retire it to leave it out of later training.">Retire</button>`;
@@ -605,7 +601,7 @@
     });
   });
 
-  /* ---- subjects: create / edit / delete. Slot count follows the schema lock (no marks, no model). ---- */
+  /* subjects: create / edit / delete */
   const subjectsTable = tableControls({
     thead: document.getElementById('subjectsHead'),
     columns: [s => s.code, s => s.name, s => s.max.length, s => s.usage.offerings, s => s.usage.datasets, s => s.usage.models, null],
@@ -638,7 +634,7 @@
                     catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
     }
   });
-  /* ---- offerings: subject x semester x one lecturer ---- */
+  /* offerings: subject x semester x one lecturer */
   let offerings = [], lecturers = [];
   async function loadOfferings() { const r = await api('GET', '/admin/api/offerings'); offerings = r.offerings; lecturers = r.lecturers; renderOfferings(); }
   const offeringsTable = tableControls({
@@ -800,7 +796,7 @@
                 { id: 'dsCommit', label: 'Add dataset', cls: 'btn-primary', disabled: true, onClick: commit }],
     });
     const sub = () => el.querySelector('#dsSub').value, prev = el.querySelector('#dsPreview'), btn = el.querySelector('#dsCommit');
-    // Per-slot maximum for THIS file, prefilled with the subject's own slot maximums.
+    // Maximum of each carry mark in this file
     const maxes = () => [...el.querySelectorAll('#dsMax input')].map(i => i.value.trim());
     async function loadMaxes() {
       const box = el.querySelector('#dsMax'); box.innerHTML = '';
@@ -811,7 +807,7 @@
       } catch (err) { box.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; }
       drawExample();
     }
-    // Follows the subject's carry-mark slots and the maximums typed above, so the example is always valid.
+    // Example table for the chosen subject
     function drawExample() {
       const caps = maxes();
       if (!caps.length) return;
@@ -887,14 +883,13 @@
     const b = e.target.closest('button[data-id]'); if (b) toggleActive(Number(b.dataset.id));
   });
 
-  /* ---- models: per subject, per checkpoint, from model_evaluation. Checkpoints the training data
-     never populated show "No data" instead of a number. ---- */
+  /* Models and their scores */
   const modelSel = document.getElementById('modelSubject');
   const tuner = initTuning({ getSubject: () => subjectById(modelSel.value), onApplied: () => renderModel() });
   const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
   const splitSel = document.getElementById('splitSel');
   const splitText = size => (size === 0.3 ? '70/30' : '80/20');
-  /* ---- "Learn More" on the two score tables ---- */
+  /* "Learn More" on the two score tables */
   const help = (name, who, what, tips) => `<section class="tune-help"><h4>${name} <span>${who}</span></h4>
     <p>${what}</p><ul>${tips.map(([k, v]) => `<li><strong>${k}:</strong> ${v}</li>`).join('')}</ul></section>`;
   const MODEL_HELP = {
@@ -969,7 +964,7 @@
         ? '<tr><td colspan="4" class="cell-muted"><strong>No baseline:</strong> coursework-only subjects skip the Random Forest, because with every carry mark in the result is already known.</td></tr>'
         : '<tr><td colspan="4" class="cell-muted">No baseline for this version.</td></tr>';
   }
-  /* ---- carry-mark slot maxima (subject_slot; no row = 20). Locked slots cannot change. ---- */
+  /* Carry-mark maximums */
   async function renderSlots() {
     const s = subjectById(modelSel.value), body = document.getElementById('slotsBody'), btn = document.getElementById('saveSlots');
     document.getElementById('slotsMsg').innerHTML = '';
@@ -1010,7 +1005,7 @@
                   catch (err) { if (!err.shown) toast(err.message, 'bad'); } } }] });
   });
 
-  /* ---- Advanced Options: Auto-tune search level, saved on the server (the tuning process reads it) ---- */
+  /* Auto-tune level */
   (function () {
     const toggle = document.getElementById('advToggle'), body = document.getElementById('advBody');
     const sel = document.getElementById('tuneLevel'), hint = document.getElementById('tuneLevelHint'), time = document.getElementById('tuneLevelTime');
@@ -1038,7 +1033,7 @@
     });
   })();
 
-  /* ---- system settings: configuration only, kept in the browser for now (no backing entity) ---- */
+  /* System settings, saved in this browser */
   const CFG_KEY = 'emse-config';
   const cfgEls = [...document.querySelectorAll('#view-settings [data-key]')];
   let cfg = {};

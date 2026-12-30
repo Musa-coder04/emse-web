@@ -1,13 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap');
 
-/* ===================================================================
-   EMSE Design System. Black / blue / white, dark by default.
-   Dark is :root; light is the opt-in override, toggled via
-   data-theme="light" on <html> (the inline head script always sets
-   the attribute, defaulting to "dark").
-   Tier colors are the only non-blue hues, reserved for prediction
-   output: At Risk / Monitor / On Track.
-   =================================================================== */
+/* EMSE styles; dark by default, light with data-theme="light" */
 
 :root {
   --bg-primary: #05070D;
@@ -34,8 +27,7 @@
   --tier-at-risk: #EF4444;
   --tier-at-risk-bg: rgba(239, 68, 68, 0.12);
 
-  /* Legacy names still used by the current HTML. Remove once every
-     page has moved to the tier classes. */
+  /* Older colour names */
   --badge-excellent: var(--tier-on-track);
   --badge-excellent-bg: var(--tier-on-track-bg);
   --badge-moderate: var(--tier-monitor);
@@ -113,7 +105,7 @@ a { color: inherit; text-decoration: none; }
   outline-offset: 2px;
 }
 
-/* ---------- APP SHELL (admin/lecturer/student) ---------- */
+/* App layout */
 .app-shell { display: flex; min-height: 100vh; }
 
 .sidebar {
@@ -132,10 +124,7 @@ a { color: inherit; text-decoration: none; }
   transition: width 0.2s ease;
 }
 
-/* Desktop: closed by default, an icon-only rail. Hovering it (or tabbing into it) adds .peek, which opens
-   the full menu ON TOP of the page: the negative margin keeps the page where it is. Choosing a menu item
-   or the toolbar button removes .collapsed, so it stays open beside the page (see SIDEBAR in app.js).
-   Side paddings below centre icons, logo and avatar in the rail, so they do not move when it opens. */
+/* Closed sidebar shows icons only; .peek opens it over the page */
 @media (min-width: 981px) {
   .sidebar { transition: width 0.2s ease, margin-right 0.2s ease; }
   .sidebar.collapsed { width: 72px; }
@@ -174,11 +163,7 @@ a { color: inherit; text-decoration: none; }
 .nav-item.active { background: var(--accent-blue-glow); color: var(--accent-blue); font-weight: 600; }
 .nav-item svg { width: 17px; height: 17px; flex-shrink: 0; }
 
-/* ---------- SIDEBAR TOGGLE (shared button — see app.js toggleSidebar) ----------
-   Same button drives two different behaviors depending on viewport:
-   desktop = collapse to icon rail, mobile = slide the off-canvas sidebar
-   open/closed. Lives inside .main, not inside .sidebar itself, so it
-   stays reachable even when the sidebar is fully off-screen on mobile. */
+/* Sidebar button */
 .sidebar-toggle {
   width: 36px; height: 36px; border-radius: 8px; flex-shrink: 0;
   background: var(--bg-card); border: 1px solid var(--border-subtle);
@@ -197,8 +182,7 @@ a { color: inherit; text-decoration: none; }
 }
 .sidebar-backdrop.visible { display: block; }
 
-/* ---------- THEME PILL (shared, see theme.js): collapsed to the current mode,
-   expands to Light / System / Dark ---------- */
+/* Theme switch */
 .theme-pill {
   position: relative; width: 46px; height: 42px; overflow: hidden; padding: 3px; flex-shrink: 0;
   border: 1px solid var(--pill-border, var(--border-subtle)); border-radius: 999px; background: var(--pill-bg, var(--bg-card));
@@ -259,12 +243,12 @@ a { color: inherit; text-decoration: none; }
 .welcome-text { font-size: 13px; color: var(--text-secondary); }
 .welcome-text strong { color: var(--text-primary); font-weight: 600; }
 
-/* ---------- GRID / CARDS ---------- */
+/* GRID / CARDS */
 .grid-2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; margin-bottom: 18px; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 18px; }
 .grid-upload { grid-template-columns: 1fr 1.3fr; }
 .grid-even { grid-template-columns: 1fr 1fr; }
-/* let cards shrink below their tables, so wide tables scroll inside the card instead of widening the page */
+/* Let wide tables scroll inside their card */
 .grid-2 > *, .grid-4 > * { min-width: 0; }
 
 .card {
@@ -278,7 +262,7 @@ a { color: inherit; text-decoration: none; }
 .card-title { font-size: 14.5px; font-weight: 600; }
 .card-title-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
-/* ---------- STAT CARDS (admin) ---------- */
+/* STAT CARDS (admin) */
 .stat-card { display: flex; align-items: center; gap: 14px; }
 .stat-icon {
   width: 42px; height: 42px; border-radius: 10px;
@@ -293,7 +277,7 @@ a { color: inherit; text-decoration: none; }
 .stat-value { font-size: 22px; font-weight: 800; line-height: 1.1; }
 .stat-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
-/* ---------- BUTTONS ---------- */
+/* BUTTONS */
 .btn {
   font-family: var(--font-ui); font-size: 12.5px; font-weight: 600;
   padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border-strong);
@@ -307,10 +291,9 @@ a { color: inherit; text-decoration: none; }
 .btn-sm { padding: 4px 10px; font-size: 11.5px; }
 .btn-block { width: 100%; justify-content: center; padding: 11px 14px; font-size: 13.5px; }
 
-/* ---------- CHART ---------- */
+/* CHART */
 .chart-wrap { height: 250px; position: relative; }
-/* Lecturer "Stats": three radars side by side; the card takes the full grid row meanwhile.
-   Cells wrap onto more rows when the card is too narrow for three. */
+/* Lecturer Stats: three radars */
 .grid-2 > .card-span { grid-column: 1 / -1; }
 .radar-trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
 .radar-trio[hidden] { display: none; }
@@ -318,7 +301,7 @@ a { color: inherit; text-decoration: none; }
 .radar-cell figcaption { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }
 .radar-wrap { height: 250px; position: relative; }
 
-/* ---------- CATEGORY LIST ---------- */
+/* CATEGORY LIST */
 .category-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
 .category-row:last-child { border-bottom: none; }
 .category-label { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 500; }
@@ -331,7 +314,7 @@ a { color: inherit; text-decoration: none; }
 .category-count { font-size: 13px; font-weight: 600; }
 .category-pct { font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); }
 
-/* ---------- DROPZONE ---------- */
+/* DROPZONE */
 .dropzone {
   border: 1.5px dashed var(--border-strong); border-radius: var(--radius-md);
   padding: 26px 16px; text-align: center; background: var(--bg-input);
@@ -343,10 +326,10 @@ a { color: inherit; text-decoration: none; }
 .dropzone-sub { font-size: 11.5px; color: var(--text-muted); }
 .dropzone-meta { font-size: 11px; color: var(--text-muted); margin-top: 12px; }
 
-/* ---------- TABLES ---------- */
+/* TABLES */
 .table-wrap { overflow-x: auto; }
 
-/* ---------- TABLE CONTROLS (static/js/table.js) ---------- */
+/* Table controls */
 .table-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 16px; }
 .table-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .table-filters .table-search { width: 230px; padding: 7px 10px; font-size: 12.5px; }
@@ -366,7 +349,7 @@ thead th[aria-sort="descending"]::after { content: '↓'; opacity: 1; color: var
 .pager-gap { color: var(--text-muted); padding: 0 2px; }
 .pager-compact { display: none; font-size: 12px; color: var(--text-secondary); padding: 0 8px; }
 
-/* My Classes: title with search and filters, a toolbar above the table, class actions below it */
+/* My Classes toolbar */
 .unsaved-note { font-size: 12px; color: var(--tier-monitor); margin-top: 10px; }
 .unsaved-note:empty { display: none; }
 .class-overview .section-title { font-size: 21px; }
@@ -416,7 +399,7 @@ tbody tr:hover { background: var(--row-hover); }
 .row-actions { display: flex; gap: 6px; }
 @media (min-width: 641px) { #usersBody .row-actions { flex-wrap: wrap; } }
 
-/* ---------- SECTION HEADER ---------- */
+/* SECTION HEADER */
 .section-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 18px; margin: 34px 0 14px; }
 .section-header > div:first-child { flex: 1 1 280px; min-width: 0; }
 .class-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
@@ -426,7 +409,7 @@ tbody tr:hover { background: var(--row-hover); }
 .section-title { font-size: 16px; font-weight: 700; }
 .section-title-sub { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
 
-/* ---------- PREDICT / LOADING LOCK ---------- */
+/* Loading overlay */
 .class-card { position: relative; }
 .predict-overlay {
   position: absolute; inset: 0; background: var(--scrim-heavy); backdrop-filter: blur(2px);
@@ -447,7 +430,7 @@ tbody tr:hover { background: var(--row-hover); }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-top-color: var(--accent-blue); } }
 .spinner-sm { display: inline-block; width: 14px; height: 14px; border-width: 2px; flex: none; }
 
-/* ---------- WAITING FEEDBACK (showBusy, checkingFile, log out in app.js) ---------- */
+/* Waiting screen */
 #busyModal { z-index: 210; }
 .busy-card { align-items: center; text-align: center; padding: 32px 28px 26px; max-width: 460px; outline: none; }
 .busy-title { font-size: 16px; font-weight: 700; color: var(--text-primary); margin-top: 18px; }
@@ -491,13 +474,13 @@ tbody tr:hover { background: var(--row-hover); }
 .time-pill strong { color: var(--accent-blue); font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .busy-bar { transition: none; } .busy-tip span { animation: none; } }
 
-/* ---------- SHAP HORIZONTAL CHART WRAP ---------- */
+/* SHAP chart */
 .shap-wrap { height: 230px; position: relative; }
 .shap-axis-label { text-align: center; font-size: 11px; color: var(--text-muted); margin-top: 8px; }
 .shap-legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); }
 .shap-legend span { display: inline-flex; align-items: center; gap: 6px; }
 
-/* ---------- STUDENT MY RESULTS: plain-language explanation + next steps ---------- */
+/* Student results */
 .res-hero { display: flex; align-items: center; gap: 16px; padding: 4px 0 18px; border-bottom: 1px solid var(--border-subtle); margin-bottom: 18px; }
 .res-badge { font-size: 16px; padding: 8px 18px; }
 .res-hero-text { font-size: 15px; color: var(--text-primary); line-height: 1.5; }
@@ -521,14 +504,14 @@ tbody tr:hover { background: var(--row-hover); }
 @media (max-width: 760px) { .res-why { grid-template-columns: 1fr; } .res-hero { flex-direction: column; align-items: flex-start; } }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* ---------- LECTURER: reasons under a class row, and strengths and gaps in Reports ---------- */
+/* Reasons, strengths and gaps */
 .why-btn svg { transition: transform .2s ease; }
 .why-btn[aria-expanded="true"] { color: var(--accent-blue); border-color: var(--accent-blue); }
 .why-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
 .why-row > td { padding: 0 !important; background: var(--bg-input); white-space: normal; }
 .why-student { display: flex; align-items: center; gap: 10px; }
 .why-student .why-btn { flex: none; }
-/* the class table can scroll sideways: the reasons stay within the part that is visible */
+/* Keep the reasons in the visible part */
 .table-wrap:has(> table > #classTableBody) { container-type: inline-size; }
 .why-panel { position: sticky; left: 0; width: 100cqw; box-sizing: border-box; padding: 14px 16px 16px; border-left: 3px solid var(--accent-blue); }
 .why-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; font-size: 13px; color: var(--text-primary); margin-bottom: 12px; }
@@ -557,7 +540,7 @@ tbody tr:hover { background: var(--row-hover); }
 .str-table .res-list li { flex-wrap: nowrap; }
 .str-table .is-picked b { color: var(--accent-blue); }
 .str-table .res-imp { flex: none; }
-@media (max-width: 640px) {   /* one block per student, so the reasons need no sideways scrolling */
+@media (max-width: 640px) {   /* One block per student */
   .str-table thead { display: none; }
   .str-table, .str-table tbody, .str-table tr, .str-table td { display: block; }
   .str-table tr { padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
@@ -567,7 +550,7 @@ tbody tr:hover { background: var(--row-hover); }
 .str-slight { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) { .why-btn svg { transition: none; } }
 
-/* ---------- STUDENT CARRY MARKS: big value, label size unchanged ---------- */
+/* Student carry marks */
 .cm-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
 .cm-tile { background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 6px 12px 8px; min-width: 84px; }
 .cm-tile.empty { border-style: dashed; }
@@ -576,7 +559,7 @@ tbody tr:hover { background: var(--row-hover); }
 .cm-tile.empty .cm-tile-value { color: var(--text-muted); font-weight: 500; }
 .cm-tile-max { font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
 
-/* ---------- LANDING PAGE (full-screen pages over the particle / brain canvas) ---------- */
+/* Landing page */
 html.landing-page, body.landing-page { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body.landing-page {
   background:
@@ -586,7 +569,7 @@ body.landing-page {
   --pill-bg: var(--lp-control-bg);
   --pill-border: var(--lp-control-border);
 }
-/* light mode only: solid white header controls with a crisper border */
+/* Light mode header */
 [data-theme="light"] body.landing-page { --lp-control-bg: var(--bg-card); --lp-control-border: rgba(11, 20, 36, 0.4); }
 
 .lp-grid {
@@ -607,10 +590,10 @@ body.landing-page {
 .landing-nav .brand { padding: 0; min-width: 0; }
 .lp-nav-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .landing-nav .brand > div { transition: opacity .25s; }
-/* phones: the open theme pill needs the room the brand text takes */
+/* Phones: room for the theme switch */
 @media (max-width: 480px) { .landing-nav:has(.theme-pill.open) .brand > div { opacity: 0; } }
 
-/* Shared background layer, fixed to the viewport behind every page. */
+/* Background */
 .bg-canvas {
   position: fixed; inset: 0; width: 100vw; height: 100vh;
   z-index: 0; pointer-events: none;
@@ -645,7 +628,7 @@ body.landing-page {
   opacity: 0; transform: translateY(24px); transition: opacity .45s, transform .45s;
 }
 .lp-page.on .lp-card { opacity: 1; transform: none; transition-duration: .7s; transition-delay: .35s; }
-/* back to top drives the cards frame by frame, so their own transitions stay out of the way */
+/* No transitions while scrolling to the top */
 .lp-stage.touring .lp-page .lp-card { transition: none; }
 .lp-card::before, .lp-card::after {
   content: ""; position: absolute; width: 16px; height: 16px; border: 2px solid var(--accent-blue);
@@ -684,7 +667,7 @@ body.landing-page {
   margin-bottom: 16px;
 }
 
-/* progress bar, readout and hint */
+/* Progress bar and hint */
 .lp-bar { position: fixed; z-index: 3; left: 0; right: 0; bottom: env(safe-area-inset-bottom, 0px); height: 2px; background: var(--border-subtle); }
 .lp-bar i { display: block; height: 100%; background: var(--accent-blue); transform-origin: left; transform: scaleX(.14); }
 .lp-hud, .lp-hint {
@@ -695,7 +678,7 @@ body.landing-page {
 .lp-hud { left: 6vw; white-space: pre; }
 .lp-hint { left: 50%; transform: translateX(-50%); transition: opacity .5s; }
 
-/* back to top: from page 2 onward, in the strip below the cards */
+/* Back to top */
 .lp-top {
   position: fixed; z-index: 3; right: 6vw; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer;
@@ -722,9 +705,9 @@ body.landing-page {
   .lp-card .hero-eyebrow { margin-bottom: 10px; }
   .lp-card p { margin-bottom: 14px; }
 }
-/* short screens: the big logo goes so the hero text and buttons fit */
+/* Short screens */
 @media (max-height: 640px) { .lp-hero .hero-logo { display: none; } }
-/* very short (phone on its side): pages start below the header, and the bottom text makes way */
+/* Very short screens */
 @media (max-height: 520px) {
   .lp-page { top: 72px; padding-top: 4px; padding-bottom: 12px; }
   .lp-hud, .lp-hint { display: none; }
@@ -734,10 +717,7 @@ body.landing-page {
   .lp-card { transition: none !important; }
 }
 
-/* Themed scrollbar: applies anywhere a scrollbar can appear across the
-   whole app (sidebar overflow, table-wrap horizontal scroll, normal page
-   scroll on Admin/Lecturer/Student, and a tall landing page), since every
-   page shares this stylesheet. */
+/* Scrollbars */
 *::-webkit-scrollbar { width: 9px; height: 9px; }
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb {
@@ -753,16 +733,15 @@ body.landing-page {
 }
 html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 
-/* ---------- LOGIN PAGE ---------- */
+/* LOGIN PAGE */
 .login-shell {
-  position: relative; z-index: 1; /* sits above the fixed bg-canvas (z-index:0) */
+  position: relative; z-index: 1; /* Above the background */
   min-height: 100vh; display: flex; align-items: center; justify-content: center;
   padding: 24px;
 }
 .login-card {
   width: 100%; max-width: 380px;
-  background: var(--frost-panel); /* frosted, not solid — lets the
-    particle background show through blurred behind it */
+  background: var(--frost-panel); /* Frosted glass */
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
@@ -791,7 +770,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
   font-size: 13.5px;
 }
 .field input:focus { outline: none; border-color: var(--accent-blue); box-shadow: 0 0 0 3px var(--accent-blue-glow); }
-/* password field with a show/hide eye button inside its right edge */
+/* Password field */
 .pw-wrap { position: relative; }
 .pw-wrap input { padding-right: 42px !important; }
 .pw-toggle { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
@@ -816,8 +795,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 .login-footnote { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 18px; }
 .login-footnote a { color: var(--accent-blue); font-weight: 600; }
 
-/* Custom validation feedback — replaces the native browser tooltip with
-   a card shake + red glow on whichever field was left empty/invalid. */
+/* Shake and glow on invalid fields */
 @keyframes cardShake {
   10%, 90% { transform: translateX(-2px); }
   20%, 80% { transform: translateX(4px); }
@@ -848,11 +826,11 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
   .sidebar.mobile-open { transform: translateX(0); }
 }
 
-/* ---------- SPA VIEW SWITCHING ---------- */
+/* Page switching */
 .view { display: none; }
 .view.active { display: block; }
 
-/* ---------- CLASS PICKER (Lecturer > My Classes) ---------- */
+/* Class picker */
 .class-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 24px; }
 .closed-toggle { grid-column: 1 / -1; justify-self: start; }
 .class-pick-card {
@@ -865,7 +843,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 .class-pick-name { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
 .class-pick-meta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-secondary); }
 
-/* ---------- SIMPLE FORM CONTROLS (Admin > System Settings) ---------- */
+/* System settings controls */
 .setting-row {
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 0; border-bottom: 1px solid var(--border-subtle);
@@ -892,25 +870,22 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
   padding: 7px 10px; color: var(--text-primary); font-family: var(--font-ui); font-size: 12.5px;
 }
 
-/* ---------- SKELETON LOADING ----------
-   While a .loading-container loads, its real content is laid out as usual but greyed out: every piece of
-   text and every control becomes a plain bar, and one shimmer passes over the whole block. The placeholder
-   is the page itself, so it cannot drift from the layout. skeleton.js adds .is-loaded to reveal it. */
-.loading-container:not(.is-loaded) { position: relative; overflow: clip; } /* clip, not hidden: hidden would add the last card's margin to the height */
+/* Loading placeholders */
+.loading-container:not(.is-loaded) { position: relative; overflow: clip; } /* clip avoids extra height */
 .loading-container:not(.is-loaded) > .real-content { user-select: none; }
 .loading-container:not(.is-loaded) > .real-content * { color: transparent !important; box-shadow: none !important; }
 .loading-container:not(.is-loaded) > .real-content :is(svg, canvas, .status-dot, .dot) { visibility: hidden; }
 .loading-container:not(.is-loaded) > .real-content::before, .loading-container:not(.is-loaded) > .real-content::after,
 .loading-container:not(.is-loaded) > .real-content *::before, .loading-container:not(.is-loaded) > .real-content *::after { visibility: hidden; }
 .loading-container:not(.is-loaded) > .real-content ::placeholder { color: transparent !important; }
-/* the bars: elements holding only text, controls, and the few texts with bold or links inside */
+/* Grey bars */
 .loading-container:not(.is-loaded) > .real-content
   :is(:not(:has(> *)):not(tbody, th, td, option, canvas, svg *, :empty), select, input, button, .btn, .badge, .seg, .toggle, .stat-icon,
       .chart-wrap, .preview-note, .data-notice, .dropzone, .dropzone-meta, .card-title-sub, .section-title-sub, .cell-name:not(td)) {
   background: var(--skeleton) !important; border-color: transparent !important; border-radius: 6px;
 }
 .loading-container:not(.is-loaded) > .real-content :is(.dropzone, .seg, .stat-icon, button, .preview-note, .data-notice, .dropzone-meta, .card-title-sub, .section-title-sub) * { background: none !important; }
-/* :where keeps this weaker than any width an element sets itself (toggles, dots) */
+/* :where keeps this rule weak */
 :where(.loading-container:not(.is-loaded) > .real-content div:not(:has(> *))) { width: fit-content; max-width: 100%; }
 .loading-container:not(.is-loaded) > .real-content :is(th, td):not(:has(> *)):not(:empty) {
   background: var(--skeleton) content-box !important;
@@ -924,7 +899,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 @keyframes skeletonShimmer { 100% { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .loading-container:not(.is-loaded)::after { display: none; } }
 
-/* ---------- LOGIN PAGE: back button ---------- */
+/* Login back button */
 .login-back-btn {
   position: fixed; top: 24px; left: 24px; z-index: 10;
   display: inline-flex; align-items: center; gap: 6px;
@@ -940,14 +915,12 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .login-back-btn svg { width: 16px; height: 16px; }
 
 
-/* ---------- EXPANDABLE LOGIN ---------- 
-  clicking either "Log In to Dashboard" or nav "Log In" fades out the rest of the page, then a "Log In as Student" button pops in at screen center and grows into the real login card 
-  (login-card / role-select / field styles below are the same ones login.html already relies on from styles.css, so the expanded card matches that design). */
+/* Expanding login card */
 
 .login-overlay {
   position: fixed;
   inset: 0;
-  z-index: 200; /* above .landing-nav / .slide-arrow / .slide-dots, all z-index:100 */
+  z-index: 200; /* Above everything else */
   pointer-events: none;
 }
 
@@ -1000,8 +973,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .expand-close:hover { color: var(--badge-weak); background: var(--badge-weak-bg); border-color: var(--badge-weak); }
 .expand-close svg { width: 16px; height: 16px; }
 
-/* the real login card, dropped inside the growing wrapper. Starts with no padding/background of its own — those only appear once .open is added
-  so during the pop-in phase all you see is the bare submit button (card-above/card-below are 0-height at that point, below). */
+/* Login card */
 
 .login-expand .login-card {
   display: flex;
@@ -1025,9 +997,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
   padding: 32px 30px;
 }
 
-/* Collapsed to 0 height at rest (and while popping in) — this is what keeps only the submit button visible at first. 
-    Their max-height is set inline by JS (measured from scrollHeight) when the card opens, which is what pushes the button down to its real position; 
-    opacity is toggled separately afterward so the reveal happens only once the layout has already settled. */
+/* Closed until the card opens */
 #cardAbove, #cardBelow {
   max-height: 0;
   overflow: hidden;
@@ -1044,8 +1014,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 
 #loginSubmitBtn { flex-shrink: 0; }
 
-/* ---------- MAIN CONTENT EXIT ----------
-   nav, pages and progress bar fade away together, leaving only the background behind the expanding login card */
+/* Page fade-out */
 
 .landing-nav, .lp-stage, .lp-chrome {
   transition: opacity .5s ease, transform .5s ease;
@@ -1057,11 +1026,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .main-content.content-exit .lp-page     { pointer-events: none; }
 .main-content.content-exit .lp-chrome   { opacity: 0; }
 
-/* ===================================================================
-   v2 ADDITIONS
-   =================================================================== */
-
-/* ---------- DISPLAY TYPE: headings and numbers only ---------- */
+/* Heading font */
 .page-title, .brand-name, .stat-value, .section-title, .lp-card h1,
 .lp-card h2, .login-title {
   font-family: var(--font-display);
@@ -1069,9 +1034,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .page-title { font-size: 23px; letter-spacing: 0; }
 .stat-value { font-weight: 700; }
 
-/* ---------- CORNER BRACKETS: the one cyber accent ----------
-   Marks the top-left and bottom-right corners of cards and nothing
-   else, so tables and forms stay plain. */
+/* Card corners */
 .card, .class-pick-card { position: relative; }
 .card::before, .card::after {
   content: ''; position: absolute; width: 10px; height: 10px;
@@ -1084,8 +1047,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .btn-primary:hover:not(:disabled) { box-shadow: 0 0 16px var(--accent-blue-glow); }
 .nav-item.active { box-shadow: inset 2px 0 0 var(--accent-blue); }
 
-/* ---------- PREDICTION TIERS ----------
-   At Risk / Monitor / On Track. Use these in all new markup. */
+/* Tier colours */
 .badge-at-risk { background: var(--tier-at-risk-bg); color: var(--tier-at-risk); }
 .badge-monitor { background: var(--tier-monitor-bg); color: var(--tier-monitor); }
 .badge-on-track { background: var(--tier-on-track-bg); color: var(--tier-on-track); }
@@ -1094,9 +1056,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .dot-monitor { background: var(--tier-monitor); }
 .dot-on-track { background: var(--tier-on-track); }
 
-/* ---------- CARRY MARKS: variable count (1 required, up to 4 optional) ----------
-   Editor: rows are rendered from data, never hardcoded. Display: chips
-   render however many marks a record has. */
+/* Carry marks */
 .cm-editor { display: flex; flex-direction: column; gap: 8px; }
 .cm-row { display: grid; grid-template-columns: 44px 1fr 32px; gap: 8px; align-items: center; }
 .cm-tag {
@@ -1127,10 +1087,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .cm-chip.empty { border-style: dashed; color: var(--text-muted); }
 
 
-/* ---------- LOGO ----------
-   Two symbols are defined in an inline sprite at the top of each page
-   (#emse-logo full, #emse-mark small). Ink and accent come from theme
-   variables, so the toggle recolors them with no extra JS. */
+/* Logo */
 :root { --logo-ink: #E6EDF8; --logo-accent: #7DB2FF; --logo-sq-opacity: 0.5; }
 [data-theme="light"] { --logo-ink: #0A0F1A; --logo-accent: #0F6FE8; --logo-sq-opacity: 1; }
 .s-ink { fill: none; stroke: var(--logo-ink); stroke-linecap: round; stroke-linejoin: round; }
@@ -1145,11 +1102,9 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 @media (max-height: 760px) { .hero-logo { width: 96px; height: 86px; margin-bottom: 14px; } }
 
 
-/* ---------- MODAL, TOAST, UPLOAD PREVIEW ---------- */
+/* Popups and messages */
 .modal-backdrop { position: fixed; inset: 0; z-index: 200; background: var(--scrim-heavy); display: flex; align-items: center; justify-content: center; padding: 20px; }
-/* Only the body scrolls, and only when its content is taller than the space left: the title and the
-   buttons stay put, and the card's corner brackets (1px outside the card) never cause a scrollbar.
-   The body's 4px padding (cancelled by the negative margin) keeps input focus rings from being clipped. */
+/* Only the popup body scrolls */
 .modal { width: 100%; max-width: 520px; max-height: 90vh; display: flex; flex-direction: column; padding: 22px; }
 .modal-wide { max-width: 680px; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex: none; }
@@ -1158,7 +1113,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex: none; }
 .file-input { width: 100%; font-size: 12.5px; color: var(--text-secondary); cursor: pointer; }
 .field input.file-input { padding: 6px; }
-/* "Choose File" button in the theme's colours (both themes come from the CSS variables). */
+/* Choose File button */
 .file-input::file-selector-button {
   font-family: var(--font-ui); font-size: 12.5px; font-weight: 600;
   padding: 7px 14px; margin-right: 12px; border-radius: 6px; cursor: pointer;
@@ -1167,11 +1122,11 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 }
 .file-input:hover::file-selector-button { background: var(--accent-blue); color: white; }
 .file-input:focus-visible { outline: none; border-color: var(--accent-blue); box-shadow: 0 0 0 3px var(--accent-blue-glow); }
-/* A checkbox in a form row: its own size, not the text-box padding and width that .field input sets. */
+/* Checkbox in a form */
 .field input[type="checkbox"], .inline-field input[type="checkbox"] {
   width: 15px; height: 15px; padding: 0; margin: 0; flex: none; accent-color: var(--accent-blue); cursor: pointer;
 }
-/* Checkbox + text on one line (.field label would otherwise make it a block). */
+/* Checkbox with text */
 .field label.check-line { display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 0; }
 .btn-compact { padding: 5px 10px; font-size: 12px; }
 .btn-compact:disabled, .btn-compact:disabled:hover { opacity: 0.4; cursor: not-allowed; border-color: var(--border-strong); color: var(--text-secondary); }
@@ -1212,7 +1167,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .toast-bad { border-left-color: var(--tier-at-risk); }
 
 
-/* ---------- FORMS: profile, record editor ---------- */
+/* Forms */
 .profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
 @media (max-width: 900px) { .profile-grid { grid-template-columns: 1fr; } }
 .form-row { margin-bottom: 14px; }
@@ -1228,12 +1183,12 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .inline-field input { width: 64px; }
 
 
-/* ---------- ROLE BADGES: blue and neutral only, so they never read as prediction tiers ---------- */
+/* Role badges */
 .badge-role-admin { background: var(--accent-blue); color: #fff; }
 .badge-role-lecturer { background: var(--accent-blue-glow); color: var(--accent-blue); box-shadow: inset 0 0 0 1px var(--accent-blue); }
 .badge-role-student { background: var(--badge-scheduled-bg); color: var(--text-secondary); }
 
-/* ---------- LECTURER REPORT CARDS + PRINT ---------- */
+/* Reports and printing */
 .report-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .report-card { display: flex; flex-direction: column; }
 .rp-bar { display: flex; height: 10px; border-radius: 100px; overflow: hidden; background: var(--border-subtle); margin: 16px 0 10px; gap: 2px; }
@@ -1246,7 +1201,7 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 .rp-counts .badge b { margin-left: 5px; font-size: 12px; }
 .rp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
 .rp-actions .btn { justify-content: center; }
-/* on-screen report preview: the same body as the PDF, shown as a white sheet */
+/* Report preview */
 .modal:has(.report-preview) { max-width: min(1100px, 96vw); }
 .report-preview { overflow: auto; background: #fff; border-radius: var(--radius-md); padding: 18px; }
 .report-preview .print-report, .report-preview .print-report * { color: #111; }
@@ -1272,27 +1227,27 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
 }
 
 
-/* ---------- SEGMENTED TOGGLE (chart style) ---------- */
+/* Chart style buttons */
 .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
 .seg button { background: transparent; border: 0; color: var(--text-secondary); padding: 6px 13px; font: 600 12px var(--font-ui); cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--border-strong); }
 .seg button.on { background: var(--accent-blue-glow); color: var(--accent-blue); }
 .seg button:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: -2px; }
 .stat-tier { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 13px; }
-.stat-tier[hidden] { display: none; } /* display:flex above would otherwise override hidden */
+.stat-tier[hidden] { display: none; } /* Keep hidden working */
 .stat-select { display: block; width: 100%; max-width: 360px; margin-bottom: 10px; }
 .stat-select[hidden] { display: none; }
 .card-header .seg { flex-shrink: 0; }
 
-/* login: generic failure message replaces the subtitle (keeps the card height fixed) */
+/* Login error message */
 .login-sub-error { color: var(--tier-at-risk); }.res-val { font-size: 12.5px; color: var(--text-muted); font-weight: 400; }
 
-/* data-use notice on forms that take personal data: small print, left accent, key part bold */
+/* Data-use notice */
 .data-notice { font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-top: 10px; padding: 8px 12px;
   border-left: 3px solid var(--tier-monitor); background: var(--tier-monitor-bg); border-radius: 6px; }
 .data-notice strong { color: var(--text-primary); font-weight: 600; }
 
-/* ---------- NUMBER FIELDS: our own up/down arrows (app.js adds them) ---------- */
+/* Number field arrows */
 input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .num-field { position: relative; display: block; width: 100%; min-width: 76px; }
@@ -1307,7 +1262,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .num-arrows svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .num-field > input:disabled + .num-arrows { display: none; }
 
-/* ---------- TOOLTIPS (tooltip.js shows these in place of the browser's own) ---------- */
+/* Tooltips */
 .tip {
   position: fixed; z-index: 400; max-width: min(260px, calc(100vw - 16px)); padding: 7px 10px; pointer-events: none;
   background: var(--bg-card-hover); color: var(--text-primary); border: 1px solid var(--accent-blue); border-radius: 8px;
@@ -1315,10 +1270,10 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
   text-transform: none; letter-spacing: normal; white-space: pre-line;
 }
 
-/* ---------- BUTTONS AND HEADERS BY WIDTH ---------- */
+/* Responsive layout */
 @media (min-width: 641px) { .btn { white-space: nowrap; } }
 @media (max-width: 640px) {
-  /* headline controls sit under the description */
+  /* Controls under the description */
   .topbar, .card-header { flex-direction: column; align-items: stretch; }
   .topbar-right { justify-content: flex-start; }
   .card-header > .seg { align-self: flex-start; max-width: 100%; }
@@ -1332,7 +1287,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
   .class-actions > .inline-field, .class-actions > .status-pill { flex: 1 1 100%; }
   .class-actions > .btn { flex: 1 1 0; justify-content: center; }
 
-  /* search and filters first, each the full width; page numbers shrink to "Page x of y" */
+  /* Full-width search and filters */
   .table-filters { width: 100%; }
   .table-tools > .table-filters { order: -1; }
   .table-filters .table-search { width: 100%; }
@@ -1349,7 +1304,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
   .class-end > .btn { flex: 1 1 0; justify-content: center; text-align: center; }
 }
 
-/* ---- Auto-tune panel (Model Configuration) ---- */
+/* Auto-tune panel */
 .tune-help { margin: 18px 0; padding-top: 16px; border-top: 1px solid var(--border-subtle); line-height: 1.55; }
 .tune-help + p { padding-top: 16px; border-top: 1px solid var(--border-subtle); line-height: 1.55; }
 .tune-help h4 { font-size: 13.5px; color: var(--text-primary); margin-bottom: 4px; }

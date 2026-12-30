@@ -1,13 +1,4 @@
-# Create (or reset) the MySQL account the prototype uses, and write .env.
-#
-#   powershell -ExecutionPolicy Bypass -File database\create-app-user.ps1
-#
-# - Connects as root (the admin account rebuild.ps1 also uses) to create emse@localhost
-#   and emse@127.0.0.1 with a new random password and rights on the emse database only
-#   (SELECT, INSERT, UPDATE, DELETE: the app never changes the schema).
-# - Writes .env in the project folder: EMSE_DATABASE_URL with that password, plus a random
-#   EMSE_SECRET_KEY and EMSE_ARTIFACT_ROOT if .env does not have them yet. Other lines are kept.
-# Running it again rotates the MySQL password (restart the app afterwards).
+# Create the app's MySQL account and write .env (running it again changes the password)
 param(
     [string]$MySqlBin = "C:\Users\Musa\mysql-portable\mysql-8.4.11-winx64\bin",
     [string]$RootUser = "root",
@@ -27,7 +18,7 @@ function New-Hex([int]$bytes) {
     -join ($b | ForEach-Object { $_.ToString("x2") })
 }
 
-$pw = New-Hex 24   # hex only: safe inside a URL and in SQL quotes
+$pw = New-Hex 24   # Letters and digits only
 $sql = ""
 foreach ($h in @("localhost", "127.0.0.1")) {
     $sql += "CREATE USER IF NOT EXISTS '$AppUser'@'$h' IDENTIFIED BY '$pw';"

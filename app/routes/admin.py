@@ -29,9 +29,9 @@ def dashboard(user):
     return render_template("admin/dashboard.html")
 
 
-# ---------------------------------------------------------------- users
+# users
 def default_password(no: str, role: str) -> str:
-    """ID + symbol + role (CLAUDE.md). VERIFY the exact format; it lives in config."""
+    """Starting password, built from the ID and role."""
     fmt = current_app.config.get("DEFAULT_PASSWORD_FORMAT", "{no}@{role}")
     return fmt.format(no=no, role={"S": "student", "L": "lecturer"}[role])
 
@@ -82,9 +82,7 @@ def set_active(user, user_id):
 @bp.post("/api/users/<int:user_id>/role")
 @role_required("A")
 def change_role(user, user_id):
-    """Fix an account created with the wrong role. Body: {"role": "S"|"L", "no": "..."}.
-    Only between student and lecturer, and only while the account has no class
-    records, so no marks, predictions or classes change hands."""
+    """Switch an account between student and lecturer."""
     u = db.session.get(User, user_id) or abort(404)
     data = request.get_json(force=True) or {}
     role, no = str(data.get("role") or ""), str(data.get("no") or "").strip()
@@ -96,7 +94,7 @@ def change_role(user, user_id):
         return jsonify(error=f"{u.userFullName} has classes. Reassign them first."), 409
     if not no or len(no) > 20:
         return jsonify(error="Enter an ID number of up to 20 characters."), 400
-    # Their own current number is fine: it is often the right one, typed into the wrong column.
+    # Their own current number is allowed
     if (Student.query.filter(Student.studNo == no, Student.userID != u.userID).count()
             or Lecturer.query.filter(Lecturer.lectNo == no, Lecturer.userID != u.userID).count()):
         return jsonify(error=f"ID number {no} is already used by another account."), 409
@@ -104,8 +102,7 @@ def change_role(user, user_id):
     old_profile = u.student if u.userRole == "S" else u.lecturer
     old = {"userRole": u.userRole,
            "no": (old_profile.studNo if u.userRole == "S" else old_profile.lectNo) if old_profile else None}
-    # student/lecturer have a foreign key on (userID, userRole): remove the old row
-    # before the role changes, add the new one after.
+    # Remove the old role row before adding the new one
     if old_profile is not None:
         db.session.delete(old_profile)
         db.session.flush()
@@ -113,24 +110,23 @@ def change_role(user, user_id):
     db.session.flush()
     db.session.add(Student(userID=u.userID, studNo=no) if role == "S" else Lecturer(userID=u.userID, lectNo=no))
     temp_reset = bool(u.userMustChangePassword)
-    if temp_reset:   # still on the temporary password, which is built from the ID and role
+    if temp_reset:   # Still on the starting password
         u.userPasswordHash = generate_password_hash(default_password(no, role))
     audit(user.userID, "CHANGE_ROLE", "user", u.userID, {"old": old, "new": {"userRole": role, "no": no}})
     db.session.commit()
     return jsonify(ok=True, tempPasswordReset=temp_reset)
 
 
-# Hashing a password is slow on purpose (about 0.3 s each) and is nearly all of an import's
-# time. It releases the GIL, so one thread per processor core shortens the wait.
+# Hashing is slow, so use one thread per core
 HASH_WORKERS = min(4, os.cpu_count() or 1)
 _hash_sec = None
 
 
-HASH_SHARE = 95   # percent of an import's time spent hashing; saving the accounts is the rest
+HASH_SHARE = 95   # Share of the import time spent hashing
 
 
 def _hash_passwords(passwords: list[str], note=steps.silent) -> list[str]:
-    """Hashes in the same order as the passwords. Notes progress about 20 times."""
+    """Hash the passwords in parallel, in order."""
     out, n = [], len(passwords)
     every = max(1, n // 20)
     with ThreadPoolExecutor(HASH_WORKERS) as pool:
@@ -144,14 +140,13 @@ def _hash_passwords(passwords: list[str], note=steps.silent) -> list[str]:
 @bp.get("/api/steps/<key>")
 @role_required("A")
 def read_steps(user, key):
-    """Process log of a slow job, from line number ?after= on."""
+    """Lines of a process log."""
     lines = steps.read(key, max(0, request.args.get("after", 0, type=int)))
     return jsonify(found=lines is not None, lines=lines or [])
 
 
 def _import_estimate(n: int) -> int:
-    """Roughly how many seconds creating n accounts takes on this machine (one hash is
-    timed the first time). Shown to the admin while they wait."""
+    """Estimate how long an import takes."""
     global _hash_sec
     if not n:
         return 0
@@ -159,7 +154,7 @@ def _import_estimate(n: int) -> int:
         start = time.perf_counter()
         generate_password_hash("timing only")
         _hash_sec = time.perf_counter() - start
-    return math.ceil(math.ceil(n / HASH_WORKERS) * _hash_sec * 1.2 + n * 0.07)  # 0.07 s: measured overhead per account
+    return math.ceil(math.ceil(n / HASH_WORKERS) * _hash_sec * 1.2 + n * 0.07)  # Overhead per account, in seconds
 
 
 USER_KEYS = {"email": "email", "fullname": "name", "role": "role", "studno": "studNo", "lectno": "lectNo"}
@@ -200,8 +195,7 @@ def _analyze_accounts(header, rows):
 @bp.post("/api/users/import")
 @role_required("A")
 def import_users(user):
-    """Body: {"fileName", "text", "commit", "steps"}. Preview first, then commit.
-    steps: key of the process log to write while the accounts are created."""
+    """Preview, then create, accounts from a CSV."""
     data = request.get_json(force=True)
     res = _analyze_accounts(*parse_csv_text(data.get("text") or ""))
     preview = {"new": len(res["rows"]), "rejected": res["rejected"],
@@ -231,12 +225,12 @@ def import_users(user):
     return jsonify({**preview, "committed": len(res["rows"])})
 
 
-# ---------------------------------------------------------------- subjects
+# subjects
 SUB_CODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _./-]{0,19}$")
 
 
 def _subject_usage(sub_id: int) -> dict:
-    """What hangs off a subject; decides what may still change or be deleted."""
+    """Count what uses a subject."""
     marks = (db.session.query(func.count()).select_from(CarryMark)
              .join(SubjectOffering, SubjectOffering.offerID == CarryMark.offerID)
              .filter(SubjectOffering.subID == sub_id).scalar())
@@ -247,7 +241,7 @@ def _subject_usage(sub_id: int) -> dict:
 
 
 def _slots_lock_reason(u: dict) -> str | None:
-    """Same rule as trigger trg_subject_slots_lock in schema.sql."""
+    """True once the number of carry marks is locked."""
     if u["models"]:
         return "a model has been trained for this subject"
     if u["marks"]:
@@ -272,15 +266,14 @@ def subjects(user):
                  .join(Enrollment, Enrollment.offerID == SubjectOffering.offerID)
                  .filter(Enrollment.enrFinalMark.isnot(None), Enrollment.harvestedDsID.is_(None),
                          Enrollment.carry_marks.any(CarryMark.cmSlot == 1),
-                         Enrollment.carry_marks.any(CarryMark.cmSlot == 2))  # same rule as harvest()
+                         Enrollment.carry_marks.any(CarryMark.cmSlot == 2))  # Ready to harvest
                  .group_by(SubjectOffering.subID).all())
     return jsonify([_subject_json(s, ready.get(s.subID, 0))
                     for s in Subject.query.order_by(Subject.subCode).all()])
 
 
 def _clean_subject_fields(data: dict, sub: Subject | None):
-    """Validate code, name, numSlots, assessType from the form.
-    Returns (code, name, slots, assess) or raises RecordError."""
+    """Check the subject form."""
     code = (data.get("code") or "").strip().upper()
     name = (data.get("name") or "").strip()
     if not SUB_CODE_RE.match(code):
@@ -290,7 +283,7 @@ def _clean_subject_fields(data: dict, sub: Subject | None):
     clash = Subject.query.filter(func.upper(Subject.subCode) == code).first()
     if clash and (sub is None or clash.subID != sub.subID):
         raise RecordError(f"Subject code {code} already exists.")
-    # Training needs two carry marks. A subject made with one before this rule may keep it.
+    # Training needs two carry marks
     keeps_one = sub is not None and sub.subNumSlots == 1
     try:
         slots = int(data.get("numSlots"))
@@ -305,7 +298,7 @@ def _clean_subject_fields(data: dict, sub: Subject | None):
 
 
 def _dataset_max_cm(sub_id: int) -> dict[int, int]:
-    """dsID -> highest CM slot that holds data in that dataset."""
+    """Highest carry mark used in each dataset."""
     out = {}
     for d in Dataset.query.filter_by(subID=sub_id).all():
         hi = 0
@@ -320,7 +313,7 @@ def _dataset_max_cm(sub_id: int) -> dict[int, int]:
 @bp.post("/api/subjects")
 @role_required("A")
 def create_subject(user):
-    """Body: {"code", "name", "numSlots", "slotMax": [optional, one per slot]}."""
+    """Create a subject."""
     data = request.get_json(force=True) or {}
     try:
         code, name, slots, assess = _clean_subject_fields(data, None)
@@ -345,11 +338,7 @@ def create_subject(user):
 @bp.patch("/api/subjects/<int:sub_id>")
 @role_required("A")
 def update_subject(user, sub_id):
-    """Body: {"code", "name", "numSlots", "slotMax": [optional]}.
-    The number of slots can change only while the subject has no carry marks
-    and no model (schema rule). Fewer slots also needs every dataset of the
-    subject to fit; otherwise the admin deletes those datasets first. If a slot's
-    meaning changes after marks or a model exist, create a new subject instead."""
+    """Edit a subject; the slot count is locked once marks or a model exist."""
     sub = db.session.get(Subject, sub_id) or abort(404)
     data = request.get_json(force=True) or {}
     old = {"subCode": sub.subCode, "subName": sub.subName, "subNumSlots": sub.subNumSlots,
@@ -405,8 +394,7 @@ def update_subject(user, sub_id):
 @bp.delete("/api/subjects/<int:sub_id>")
 @role_required("A")
 def delete_subject(user, sub_id):
-    """Only an unused subject (no offerings, datasets or models) can be deleted,
-    e.g. one created by mistake. Anything with history is kept."""
+    """Delete an unused subject."""
     sub = db.session.get(Subject, sub_id) or abort(404)
     u = _subject_usage(sub_id)
     if u["offerings"] or u["datasets"] or u["models"]:
@@ -420,7 +408,7 @@ def delete_subject(user, sub_id):
     return jsonify(ok=True)
 
 
-# ---------------------------------------------------------------- offerings
+# offerings
 def _offering_json(o: SubjectOffering, students: int | None = None) -> dict:
     lect = db.session.get(User, o.lectUserID) if o.lectUserID is not None else None
     if students is None:
@@ -434,8 +422,7 @@ def _offering_json(o: SubjectOffering, students: int | None = None) -> dict:
 
 
 def _clean_offering(data: dict, off: SubjectOffering | None):
-    """-> (subID, lectUserID or None, semester, group) or raises RecordError.
-    lectUserID empty/null = leave the class open for a lecturer to claim."""
+    """Check the class form."""
     semester = (data.get("semester") or "").strip()
     group = (data.get("group") or "").strip().upper()
     if not semester or len(semester) > 20:
@@ -475,7 +462,7 @@ def offerings(user):
 @bp.post("/api/offerings")
 @role_required("A")
 def create_offering(user):
-    """Body: {"subID", "semester", "group", "lectUserID" (optional: null = open to claim)}."""
+    """Create a class."""
     try:
         sub_id, lect_id, semester, group = _clean_offering(request.get_json(force=True) or {}, None)
     except RecordError as err:
@@ -492,10 +479,7 @@ def create_offering(user):
 @bp.patch("/api/offerings/<int:offer_id>")
 @role_required("A")
 def update_offering(user, offer_id):
-    """Body: {"semester", "group", "lectUserID"}. Reassigning to another lecturer is
-    always allowed (the class keeps its marks and predictions). Making a class
-    unassigned again is allowed only while it has no students. The subject cannot
-    change: enrolled students' carry marks belong to that subject's slots."""
+    """Edit a class or its lecturer."""
     o = db.session.get(SubjectOffering, offer_id) or abort(404)
     try:
         _, lect_id, semester, group = _clean_offering(request.get_json(force=True) or {}, o)
@@ -528,7 +512,7 @@ def close_offering_admin(user, offer_id):
 @bp.post("/api/offerings/<int:offer_id>/reopen")
 @role_required("A")
 def reopen_offering(user, offer_id):
-    """Admin only: make a closed class editable again (e.g. a final mark was wrong)."""
+    """Reopen a closed class."""
     o = db.session.get(SubjectOffering, offer_id) or abort(404)
     if o.offerClosedAt is None:
         return jsonify(error="This class is already open."), 409
@@ -542,7 +526,7 @@ def reopen_offering(user, offer_id):
 @bp.delete("/api/offerings/<int:offer_id>")
 @role_required("A")
 def delete_offering(user, offer_id):
-    """Only an offering with no enrolled students (enrollments hold marks and predictions)."""
+    """Delete a class with no students."""
     o = db.session.get(SubjectOffering, offer_id) or abort(404)
     n = Enrollment.query.filter_by(offerID=offer_id).count()
     if n:
@@ -555,10 +539,9 @@ def delete_offering(user, offer_id):
     return jsonify(ok=True)
 
 
-# ---------------------------------------------------------------- datasets
+# datasets
 def _trial_model_ids() -> set[int]:
-    """Models from Auto-tune or "Train with these values" that were never applied.
-    They have never served a prediction, so they do not freeze their datasets."""
+    """Trial models that were never applied."""
     ids = set()
     for j in TuningJob.query.filter(TuningJob.jobState != "applied"):
         ids.update(i for i in (j.xgbModelID, j.rfModelID) if i)
@@ -566,14 +549,12 @@ def _trial_model_ids() -> set[int]:
 
 
 def _trained_on(m: MlModel) -> set[int]:
-    """ml_model.dsID records one dataset (the newest), but training uses all of a
-    subject's datasets, so the full list comes from meta.json (dataset_ids)."""
+    """Datasets a model was trained on."""
     return {m.dsID, *(_meta_for(m).get("dataset_ids") or [])}
 
 
 def _datasets_used_by_models() -> set[int]:
-    """Every dataset a model that was put into use (made active by Retrain or
-    Apply, now or earlier) was trained on. Such datasets are frozen as evidence."""
+    """Datasets used by a model that was put into use."""
     trial, used = _trial_model_ids(), set()
     for m in MlModel.query.all():
         if m.modelID in trial and not m.modelIsActive:
@@ -599,9 +580,7 @@ def datasets(user):
 @bp.post("/api/datasets/<int:ds_id>/retire")
 @role_required("A")
 def retire_dataset(user, ds_id):
-    """Body: {"retired": true|false}. A retired dataset stays in the database (the
-    models trained on it still point at it) but the next training leaves it out.
-    The active model keeps serving until the subject is retrained."""
+    """Retire or restore a dataset."""
     d = db.session.get(Dataset, ds_id) or abort(404)
     retired = bool((request.get_json(silent=True) or {}).get("retired", True))
     if d.dsIsRetired == retired:
@@ -617,10 +596,7 @@ def retire_dataset(user, ds_id):
 @bp.delete("/api/datasets/<int:ds_id>")
 @role_required("A")
 def delete_dataset(user, ds_id):
-    """A dataset can be deleted until a model trained on it is put into use (Retrain
-    or Apply); then it is frozen. Unapplied trial models trained on it are deleted
-    with it (rows and files; the empty version folder stays so the number is not
-    reused). Deleting a harvest frees its enrollments for a later harvest."""
+    """Delete a dataset no model in use was trained on."""
     d = db.session.get(Dataset, ds_id) or abort(404)
     if ds_id in _datasets_used_by_models():
         return jsonify(error="A model was trained on this dataset, so it is frozen and kept as the model's evidence."), 409
@@ -634,7 +610,7 @@ def delete_dataset(user, ds_id):
         TuningJob.query.filter(TuningJob.rfModelID.in_(trial_ids)).update(
             {"rfModelID": None}, synchronize_session=False)
         MlModel.query.filter(MlModel.modelID.in_(trial_ids)).delete(synchronize_session=False)
-        db.session.flush()  # before the records: the freeze triggers look for models on this dataset
+        db.session.flush()  # Delete trial models first
     freed = Enrollment.query.filter_by(harvestedDsID=ds_id).update({"harvestedDsID": None})
     DatasetRecord.query.filter_by(dsID=ds_id).delete(synchronize_session=False)
     audit(user.userID, "DELETE_DATASET", "dataset", ds_id,
@@ -644,7 +620,7 @@ def delete_dataset(user, ds_id):
     sub_id = d.subID
     db.session.delete(d)
     db.session.commit()
-    for folder in folders:  # files only after the database change is safe
+    for folder in folders:  # Delete the files after the database change
         for f in folder.glob("*"):
             if f.is_file():
                 f.unlink()
@@ -666,7 +642,7 @@ FINAL_LOCKED = "The final mark maximum is locked because final marks have been e
 
 
 def _clean_final_max(raw) -> Decimal:
-    """Final mark maximum from a form or request: above 0, at most 999.99, 2 decimals."""
+    """Check a final mark maximum."""
     try:
         d = Decimal(str(raw).strip())
     except InvalidOperation:
@@ -677,14 +653,13 @@ def _clean_final_max(raw) -> Decimal:
 
 
 def _final_marks_count(sub_id: int) -> int:
-    """Final marks lecturers have entered for the subject (these lock its maximum)."""
+    """Number of final marks entered."""
     return (Enrollment.query.join(SubjectOffering)
             .filter(SubjectOffering.subID == sub_id, Enrollment.enrFinalMark.isnot(None)).count())
 
 
 def _upload_caps(sub, raw):
-    """Per-slot maximum the admin states for this CSV, e.g. [20, 20, 50, 100].
-    Missing -> the subject's own slot maxima. Returns {slot: Decimal} or raises RecordError."""
+    """Check the maximum of each carry mark in the file."""
     if raw is None:
         return dict(slot_max_map(sub))
     if not isinstance(raw, list) or len(raw) != sub.subNumSlots:
@@ -726,18 +701,18 @@ def _analyze_dataset(sub, header, rows, caps, final_cap):
                 raise RecordError("cm2 is required (training needs at least two carry marks)")
             if vals.get("finalMark") is None:
                 raise RecordError("finalMark is required")
-            for k in range(3, 6):  # dataset rows may have later slots missing, but no gaps
+            for k in range(3, 6):  # Later marks may be blank, but no gaps
                 if vals.get(f"cm{k}") is not None and vals.get(f"cm{k - 1}") is None:
                     raise RecordError(f"cm{k - 1} is blank but cm{k} is filled")
         except RecordError as err:
             out["bad"] += 1
             out["reasons"].append(f"Row {idx + 2}: {err}")
             continue
-        # dataset_record is always on the 0-20 scale the model trains on.
+        # Datasets are stored on the 0-20 scale
         for k in range(1, 6):
             if vals.get(f"cm{k}") is not None:
                 vals[f"cm{k}"] = to_scale_20(vals[f"cm{k}"], caps[k])
-        vals["finalMark"] = final_to_scale_20(vals["finalMark"], final_cap)  # rounded down: tier kept
+        vals["finalMark"] = final_to_scale_20(vals["finalMark"], final_cap)  # Rounded down
         out["good"] += 1
         out["records"].append(vals)
     return out
@@ -746,16 +721,7 @@ def _analyze_dataset(sub, header, rows, caps, final_cap):
 @bp.post("/api/datasets")
 @role_required("A")
 def upload_dataset(user):
-    """Body: {"subID", "fileName", "text", "slotMax": [..one per slot..],
-    "saveAsSubjectMax": false|true, "commit"}.
-    saveAsSubjectMax also writes slotMax to the subject's carry-mark slots
-    (subject_slot), in the same transaction, for every slot that is not locked;
-    locked slots that differ are skipped and reported.
-    slotMax is what each CM column in THIS file is out of (defaults to the
-    subject's slot maxima). Marks are checked against it and rescaled to 0-20.
-    finalMax is what finalMark in THIS file is out of (defaults to the subject's
-    final mark maximum); it is converted to 0-20, rounded down. saveAsSubjectMax
-    covers it too. Uploading never locks the subject's maximums."""
+    """Preview, then save, a training dataset from a CSV."""
     data = request.get_json(force=True)
     sub = db.session.get(Subject, int(data.get("subID") or 0)) or abort(404)
     text = data.get("text") or ""
@@ -823,9 +789,9 @@ def run_harvest(user, sub_id):
     return jsonify(harvested=ds.dsRowCount, dsID=ds.dsID)
 
 
-# ---------------------------------------------------------------- carry-mark slot maxima
+# carry-mark slot maxima
 def _slots_payload(sub: Subject) -> list[dict]:
-    """One entry per slot: its max and whether it is locked (marks already exist in it)."""
+    """Each carry mark's maximum and whether it is locked."""
     counts = dict(db.session.query(CarryMark.cmSlot, func.count())
                   .join(SubjectOffering, SubjectOffering.offerID == CarryMark.offerID)
                   .filter(SubjectOffering.subID == sub.subID)
@@ -844,21 +810,19 @@ def get_slots(user, sub_id):
 
 
 def _write_final_max(sub, value: Decimal, user, source: str) -> None:
-    """Set the subject's final mark maximum and audit it. No commit.
-    Callers must already have refused the change when final marks exist."""
+    """Save the final mark maximum."""
     audit(user.userID, "EDIT_FINAL_MAX", "subject", sub.subID,
           {"source": source, "old": float(sub.subFinalMax), "new": float(value)})
     sub.subFinalMax = value
 
 
 def _write_slot_maxes(sub, changes: dict, current: dict, user, source: str) -> None:
-    """Write {slot: Decimal} to subject_slot (20 = no row) and audit it. No commit.
-    Callers must already have refused changes to locked slots."""
+    """Save the carry-mark maximums."""
     for k, v in changes.items():
         row = db.session.get(SubjectSlot, (sub.subID, k))
         if v == DEFAULT_SLOT_MAX:
             if row is not None:
-                db.session.delete(row)   # back to the default: no row
+                db.session.delete(row)   # 20 is the default, so no row is needed
         elif row is None:
             db.session.add(SubjectSlot(subID=sub.subID, cmSlot=k, slotMax=v))
         else:
@@ -872,11 +836,7 @@ def _write_slot_maxes(sub, changes: dict, current: dict, user, source: str) -> N
 @bp.put("/api/subjects/<int:sub_id>/slots")
 @role_required("A")
 def put_slots(user, sub_id):
-    """Body: {"max": [20, 20, 50, 100], "finalMax": 100} (one per slot; finalMax
-    optional). A slot that already has carry marks is locked: its max cannot
-    change, since that would reinterpret the marks already entered. Max must be
-    above 0 and at most 100, 2 decimals. The final mark maximum works the same
-    way: locked once any final mark exists, above 0 and at most 999.99."""
+    """Change the maximums that are not locked yet."""
     sub = db.session.get(Subject, sub_id) or abort(404)
     body = request.get_json(force=True) or {}
     wanted = body.get("max")
@@ -914,7 +874,7 @@ def put_slots(user, sub_id):
                    finalMax=float(sub.subFinalMax))
 
 
-# ---------------------------------------------------------------- models
+# models
 @bp.get("/api/subjects/<int:sub_id>/models")
 @role_required("A")
 def models(user, sub_id):
@@ -947,8 +907,7 @@ def _meta_for(m: MlModel) -> dict:
 @bp.post("/api/subjects/<int:sub_id>/train")
 @role_required("A")
 def train(user, sub_id):
-    """Retrain on every dataset of the subject that is not retired and activate
-    the new XGBoost (plus the RF baseline, except for coursework-only subjects)."""
+    """Retrain on the subject's active datasets."""
     from ml.params import clean_test_size
     from ..services import train_subject_model
 
@@ -978,9 +937,9 @@ def train(user, sub_id):
     return jsonify(version=saved["version"], cmSlotsTrained=meta["cm_slots_trained"])
 
 
-# ---------------------------------------------------------------- auto-tune
+# auto-tune
 def _scores(model_id) -> dict:
-    """{"CM1": {"accuracy", "macro_f1", "n_rows"}, ...} for one ml_model row."""
+    """Scores of one model at each checkpoint."""
     if not model_id:
         return {}
     m = db.session.get(MlModel, model_id)

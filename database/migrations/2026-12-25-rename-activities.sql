@@ -1,9 +1,4 @@
--- Renames engagement to activities (extra-curricular activities, yes/no),
--- in dataset_record and enrollment. Values are unchanged.
--- Run once, after a backup:
---   mysql.exe -u root -h 127.0.0.1 emse < database\migrations\2026-12-25-rename-activities.sql
--- Saved models list "engagement" as a feature and will no longer load:
--- retrain every subject afterwards.
+-- Renames engagement to activities; retrain every subject afterwards
 USE emse;
 
 ALTER TABLE dataset_record DROP CHECK ck_rec_engagement;

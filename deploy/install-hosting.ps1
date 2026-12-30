@@ -1,16 +1,4 @@
-# One-time setup so the prototype runs whenever the laptop is on.
-# Run from an ADMINISTRATOR PowerShell in the project folder:
-#
-#   powershell -ExecutionPolicy Bypass -File deploy\install-hosting.ps1
-#
-# It does four things (each can be skipped with its switch):
-#   1. MySQL84 Windows service from the portable MySQL, automatic start   (-SkipMySql)
-#   2. "EMSE prototype" scheduled task: serve.py at boot (log: logs\emse.log),
-#      as your own account, whether or not anyone is logged in            (-SkipApp)
-#   3. "EMSE backup" scheduled task: deploy\backup-emse.ps1 daily at 02:00 (-SkipBackup)
-#   4. Windows Firewall rule: inbound TCP <Port> from the local subnet,
-#      Private network profile only                                       (-SkipFirewall)
-# Undo with deploy\uninstall-hosting.ps1.
+# Set up autostart, daily backup and the firewall rule (run as Administrator)
 param(
     [string]$MySqlDir = "C:\Users\Musa\mysql-portable",
     [string]$ServiceName = "MySQL84",
@@ -33,7 +21,7 @@ if (-not $SkipMySql) {
     if (Get-Service $ServiceName -ErrorAction SilentlyContinue) {
         Write-Host "[1] service $ServiceName already exists"
     } else {
-        # A console mysqld started by hand holds the data folder: stop it first.
+        # Stop any MySQL started by hand
         if (Get-Process mysqld -ErrorAction SilentlyContinue) {
             Write-Host "[1] stopping the mysqld started by hand..."
             & (Join-Path $bin "mysqladmin.exe") -u root -h 127.0.0.1 shutdown
@@ -48,22 +36,21 @@ if (-not $SkipMySql) {
     Write-Host "[1] $ServiceName is $((Get-Service $ServiceName).Status)"
 }
 
-# Runs as your account without storing your password (S4U): enough for local files and
-# localhost MySQL, and far less privilege than SYSTEM.
+# Runs as this account without storing the password
 $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType S4U -RunLevel Limited
 
 if (-not $SkipApp) {
-    # Stop a running copy first (an older task version could leave Python running after a stop).
+    # Stop a running copy first
     if (Get-ScheduledTask -TaskName "EMSE prototype" -ErrorAction SilentlyContinue) {
         Stop-ScheduledTask -TaskName "EMSE prototype"
     }
     Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
         ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
-    # Python itself is the task's process, so Stop-ScheduledTask ends the app.
+    # Run Python directly, so stopping the task stops the app
     $action = New-ScheduledTaskAction -Execute (Join-Path $project ".venv\Scripts\python.exe") `
         -Argument "serve.py --log logs\emse.log" -WorkingDirectory $project
     $trigger = New-ScheduledTaskTrigger -AtStartup
-    $trigger.Delay = "PT30S"   # give MySQL a head start
+    $trigger.Delay = "PT30S"   # Wait for MySQL
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) `
         -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
         -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable

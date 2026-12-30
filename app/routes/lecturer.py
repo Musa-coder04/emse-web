@@ -19,7 +19,7 @@ def _own_offering(user, offer_id: int) -> SubjectOffering:
 
 
 def _own_open_offering(user, offer_id: int) -> SubjectOffering:
-    """Own class that is still open; a closed class is read-only history."""
+    """The lecturer's own class, still open."""
     off = _own_offering(user, offer_id)
     if off.offerClosedAt is not None:
         abort(409, description="This class is closed, so it is read-only. An admin can reopen it.")
@@ -39,8 +39,7 @@ def _latest_current_pred(user_id, offer_id):
 
 
 def _row(e: Enrollment, slots: int, explain: bool = False) -> dict:
-    """One student's record. explain adds the stored explanation of the current prediction
-    and the inputs it used (left out of audit entries)."""
+    """One student's record, with the explanation if asked."""
     cms = current_cms(e)
     p = _latest_current_pred(e.userID, e.offerID)
     row = {
@@ -70,8 +69,7 @@ def _offering_payload(off: SubjectOffering, key: str) -> dict:
 
 
 def _keys(offs):
-    """Display key per class: subject code and group ("CS101 A"), plus the
-    semester if the lecturer has that code and group in more than one semester."""
+    """Unique display name for each class."""
     base = [f"{o.subject.subCode} {o.offerGroup}" for o in offs]
     return {o.offerID: b if base.count(b) == 1 else f"{b} ({o.offerSemester})" for o, b in zip(offs, base)}
 
@@ -107,9 +105,7 @@ def offering(user, offer_id):
 @bp.patch("/api/offerings/<int:offer_id>/students/<int:user_id>")
 @role_required("L")
 def update_record(user, offer_id, user_id):
-    """Full record edit from the modal. Body: {"cm": [..one per slot, null clears..],
-    "absences", "studyTime", "pastFailures", "activities", "finalMark" (null clears),
-    "withdrawn": true|false}. A final mark makes the student complete."""
+    """Edit one student's record."""
     off = _own_open_offering(user, offer_id)
     e = _enrollment(off, user_id)
     data = request.get_json(force=True)
@@ -126,7 +122,7 @@ def update_record(user, offer_id, user_id):
         for key, col in ENR_COLUMN.items():
             if key in data:
                 setattr(e, col, parse_value(key, data[key]))
-        # Order matters: un-withdraw before a new final mark, clear a mark before withdrawing.
+        # Undo a withdrawal before a new final mark; clear a mark before withdrawing
         if data.get("withdrawn") is False:
             set_withdrawn(e, False)
         if "finalMark" in data:
@@ -145,15 +141,14 @@ def update_record(user, offer_id, user_id):
 @bp.delete("/api/offerings/<int:offer_id>/students/<int:user_id>")
 @role_required("L")
 def remove_student(user, offer_id, user_id):
-    """Undo a wrong enrollment: open class only, and only while the student has no
-    carry mark and no final mark. The record is kept in the audit log."""
+    """Remove a student who has no marks yet."""
     off = _own_open_offering(user, offer_id)
     e = _enrollment(off, user_id)
     if e.carry_marks or e.enrFinalMark is not None:
         return jsonify(error="This student has marks, so they can't be removed. Clear the marks first."), 409
     audit(user.userID, "REMOVE_ENROLLMENT", "enrollment", f"{e.userID}|{e.offerID}",
           {"old": _row(e, off.subject.subNumSlots)})
-    # Left over only if marks were entered, predicted and then cleared.
+    # Delete leftover predictions
     Prediction.query.filter_by(userID=e.userID, offerID=e.offerID).delete(synchronize_session=False)
     db.session.delete(e)
     db.session.commit()
@@ -163,7 +158,7 @@ def remove_student(user, offer_id, user_id):
 @bp.put("/api/offerings/<int:offer_id>/carry-marks")
 @role_required("L")
 def save_marks(user, offer_id):
-    """Carry Marks grid. Body: {"rows": [{"userID": 3, "cm": [..]}]}. All or nothing."""
+    """Save the Carry Marks grid, all or nothing."""
     off = _own_open_offering(user, offer_id)
     sub = off.subject
     changed = 0
@@ -208,9 +203,7 @@ def predict(user, offer_id, user_id):
 @bp.post("/api/offerings/<int:offer_id>/predict")
 @role_required("L")
 def predict_class(user, offer_id):
-    """Re-run predictions for the whole class. Students that can't be predicted
-    (no CM1, gap, beyond the model's trained checkpoints, no model) are
-    reported with the reason instead of failing the run."""
+    """Predict the whole class and list students that can't be predicted."""
     off = _own_open_offering(user, offer_id)
     done, skipped = 0, []
     for e in Enrollment.query.filter_by(offerID=off.offerID).all():
@@ -223,11 +216,11 @@ def predict_class(user, offer_id):
     return jsonify(predicted=done, skipped=skipped)
 
 
-# ---------------------------------------------------------------- CSV upload
+# CSV upload
 CSV_KEYS = {"studno": "studNo", "cm1": "cm1", "cm2": "cm2", "cm3": "cm3", "cm4": "cm4", "cm5": "cm5",
             "absences": "absences", "studytime": "studyTime", "pastfailures": "pastFailures",
             "activities": "activities", "engagement": "activities", "finalmark": "finalMark",  # engagement: old name
-            # other names lecturers' own spreadsheets use (matched after norm_key)
+            # Other accepted column names
             "matricno": "studNo", "matricnumber": "studNo", "studentno": "studNo", "studentid": "studNo",
             "carrymark1": "cm1", "carrymark2": "cm2", "carrymark3": "cm3", "carrymark4": "cm4",
             "carrymark5": "cm5", "pastfail": "pastFailures"}
@@ -238,15 +231,12 @@ FIELD_LABEL = {"absences": "Absences", "studyTime": "Study time", "pastFailures"
 
 
 def _shown(v):
-    """A stored or uploaded value as the preview writes it: 14.00 -> "14", blank -> "—"."""
+    """Format a value for the preview."""
     return "—" if v is None else f"{float(v):g}"
 
 
 def _analyze_upload(off, header, rows, total_sessions):
-    """Rows match on studNo. A file whose only recognised column is studNo is a class
-    list: it enrolls EXISTING student accounts. A file with any value column only
-    updates students already in the class, so marks can never add one by mistake.
-    Unknown studNo is rejected; accounts are only created by an admin."""
+    """Check an uploaded class list or marks file."""
     sub = off.subject
     out = {"rows": [], "counts": {"new": 0, "updated": 0, "unchanged": 0, "rejected": 0},
            "reasons": [], "ignored": [], "error": None,
@@ -257,7 +247,7 @@ def _analyze_upload(off, header, rows, total_sessions):
         return out
     for key in dict.fromkeys(c for c in cols if c):
         same = [h for h, c in zip(header, cols) if c == key]
-        if len(same) > 1:   # otherwise the right-most one would silently win
+        if len(same) > 1:   # Refuse duplicate columns
             out["error"] = f"These columns all mean {key}: {', '.join(same)}. Keep only one."
             return out
     out["ignored"] = [h for h, c in zip(header, cols) if not c]
@@ -337,8 +327,7 @@ def _analyze_upload(off, header, rows, total_sessions):
 @bp.post("/api/offerings/<int:offer_id>/upload")
 @role_required("L")
 def upload(user, offer_id):
-    """Body: {"fileName", "text", "totalSessions", "commit": false|true}.
-    commit=false returns the preview; commit=true re-runs the same checks and applies."""
+    """Preview, then save, an uploaded CSV."""
     off = _own_open_offering(user, offer_id)
     data = request.get_json(force=True)
     header, rows = parse_csv_text(data.get("text") or "")
@@ -380,11 +369,11 @@ def report_exported(user, offer_id):
     return jsonify(ok=True)
 
 
-# ---------------------------------------------------------------- claiming classes
+# claiming classes
 @bp.get("/api/available")
 @role_required("L")
 def available(user):
-    """Classes an admin created without a lecturer, open to claim."""
+    """Classes with no lecturer yet."""
     offs = (SubjectOffering.query.filter(SubjectOffering.lectUserID.is_(None)).join(Subject)
             .order_by(SubjectOffering.offerSemester.desc(), Subject.subCode, SubjectOffering.offerGroup).all())
     return jsonify([{"offerID": o.offerID, "code": o.subject.subCode, "name": o.subject.subName,
@@ -395,8 +384,7 @@ def available(user):
 @bp.post("/api/offerings/<int:offer_id>/claim")
 @role_required("L")
 def claim(user, offer_id):
-    """Take an unclaimed class. The UPDATE only matches while lectUserID is still
-    NULL, so if two lecturers claim at once exactly one succeeds."""
+    """Claim a class; only one lecturer can succeed."""
     off = db.session.get(SubjectOffering, offer_id) or abort(404)
     taken = (SubjectOffering.query.filter(SubjectOffering.offerID == offer_id,
                                           SubjectOffering.lectUserID.is_(None))
@@ -413,8 +401,7 @@ def claim(user, offer_id):
 @bp.post("/api/offerings/<int:offer_id>/release")
 @role_required("L")
 def release(user, offer_id):
-    """Give a class back while it has no students. Once students are enrolled
-    (marks, predictions), only an admin can reassign it."""
+    """Release a class that has no students."""
     off = _own_open_offering(user, offer_id)
     n = Enrollment.query.filter_by(offerID=off.offerID).count()
     if n:
@@ -430,7 +417,7 @@ def release(user, offer_id):
 @bp.post("/api/offerings/<int:offer_id>/close")
 @role_required("L")
 def close(user, offer_id):
-    """Close own class once every student is withdrawn or complete. Only an admin reopens."""
+    """Close own class."""
     off = _own_open_offering(user, offer_id)
     from ..services import close_offering
     err = close_offering(off, user.userID)

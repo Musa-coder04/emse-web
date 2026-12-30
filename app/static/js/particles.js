@@ -1,27 +1,24 @@
-/* The landing page's script: the interactive particle background and the full-screen paging
-   (a particle network that splits into scattered dots, then gathers into a spinning brain). */
+/* Landing page: particle background and page scrolling */
 (() => {
   const cv = document.getElementById('bgCanvas'), ctx = cv.getContext('2d');
   const root = document.documentElement, mainContent = document.getElementById('mainContent');
   const TAU = 6.2832, MAXN = 1500;
   const rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dark = () => root.getAttribute('data-theme') !== 'light';
-  // The login overlay is open or animating exactly while the landing content is in its exit state.
+  // True while the login card is open
   const loginActive = () => mainContent.classList.contains('content-exit');
 
-  /* ---------- particles and brain geometry ---------- */
+  /* particles and brain geometry */
   let sd = 7;
   const R = () => { sd = sd + 0x6D2B79F5 | 0; let t = Math.imul(sd ^ sd >>> 15, 1 | sd); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const f32 = () => new Float32Array(MAXN);
   const nx = f32(), ny = f32(), vx = f32(), vy = f32(), R0 = f32(), ST = f32(), SP = f32(), px = f32(), py = f32(), pp = f32(), ac = f32(), md = f32(), AL = f32(), RD = f32();
   const B = new Float32Array(MAXN * 3);
-  const ox = f32(), oy = f32(); // how far the cursor holds each brain dot off its spot
-  const PUSH = 30, DRIFT_SPEED = 12; // px, and px per second: the same speed however close the cursor is
+  const ox = f32(), oy = f32(); // How far the cursor pushes each brain dot
+  const PUSH = 30, DRIFT_SPEED = 12; // Push distance and speed in pixels
   let W = 0, H = 0, D = 1, N = MAXN, n0 = 60;
 
-  /* Originals: one dot per 6000 px² (45 to 180), bouncing like the dashboard network.
-     Children split off them later and scatter across the screen. Dots are seeded once;
-     a resize only rescales them, so the picture does not jump. */
+  /* Create the dots once; resizing only rescales them */
   function size() {
     const oldW = W, oldH = H;
     D = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
@@ -66,7 +63,7 @@
 
   const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   const lm = (a, b, t) => a + (b - a) * t;
-  // Per page: yaw, pitch, zoom, horizontal / vertical centre (and vertical on narrow screens), lit region, callout label.
+  // Brain position, zoom and label for each page
   const YW = [1, 1.3, 1.571, -.23, -1.571, -.1, .5], PX = [.2, .2, .15, .15, .15, .9, .25], ZX = [1, 1, 1.15, 1.15, 1.15, 1.15, .8];
   const BX = [.66, .34, .66, .34, .66, .34, .5], BY = [.5, .5, .42, .6, .6, .42, .36], BYm = [.5, .5, .32, .68, .68, .32, .3];
   const RC = [[-.95, .05, 0], [-.95, .05, 0], [-.95, .05, 0], [.2, -.2, .85], [1, .2, 0], [.1, .75, 0], [.1, .75, 0]];
@@ -77,13 +74,13 @@
   const PN = 40, pe = new Int32Array(PN), pu = new Float32Array(PN), ps = new Float32Array(PN);
   for (let i = 0; i < PN; i++) { pe[i] = Math.floor(R() * E.length / 2); pu[i] = R(); ps[i] = .012 + R() * .02; }
 
-  /* ---------- paging: one page per swipe, wheel tick or key ---------- */
+  /* Paging */
   const secs = [...document.querySelectorAll('.lp-page')], NP = secs.length;
   const bar = document.getElementById('pageBar'), barFill = bar.firstElementChild;
   const hint = document.getElementById('pageHint'), hud = document.getElementById('pageHud');
   let pg = 0, lock = 0;
 
-  // Pages that are not showing cannot be clicked or tabbed to.
+  // Disable hidden pages
   secs.forEach((s, i) => { s.inert = i !== 0; });
 
   function go(n) {
@@ -98,11 +95,10 @@
     if (!rm) { let s = Math.ceil(th / TAU) * TAU; if (s - th < 1) s += TAU; snap = s; }
   }
 
-  /* Back to top: glide up through the pages at a steady 0.65 s each. The cards travel with the scroll, and
-     the brain takes one direct path instead of visiting every page's pose (which made it jump about). */
+  /* Scroll back to the top */
   const PER_PAGE_MS = 650;
   const stage = document.querySelector('.lp-stage'), cards = secs.map(s => s.querySelector('.lp-card'));
-  const toTopBtn = document.getElementById('toTopBtn'); // missing on a cached older page
+  const toTopBtn = document.getElementById('toTopBtn');
   let tour = null;
   function toTop() {
     const now = performance.now();
@@ -126,13 +122,12 @@
     tour = null;
     secs[0].classList.add('on'); secs[0].inert = false;
     cards.forEach(c => { c.style.opacity = ''; c.style.transform = ''; });
-    void stage.offsetWidth; // settle the final state before transitions come back
+    void stage.offsetWidth; // Finish before transitions return
     stage.classList.remove('touring');
     markScrolling();
   }
 
-  /* On very short screens a card can be taller than the page. That page then scrolls first,
-     and paging takes over once it is at its end. */
+  /* Tall cards scroll first on short screens */
   const overflows = p => p.scrollHeight > p.clientHeight + 1;
   function canScroll(dir) {
     const p = secs[pg];
@@ -148,7 +143,7 @@
   toTopBtn?.addEventListener('click', toTop);
 
   addEventListener('wheel', e => {
-    if (loginActive() || e.ctrlKey) return; // ctrl+wheel stays browser zoom
+    if (loginActive() || e.ctrlKey) return; // Leave browser zoom alone
     const dir = Math.sign(e.deltaY), n = performance.now();
     if (dir && canScroll(dir)) { lock = Math.max(lock, n + 200); return; }
     e.preventDefault();
@@ -190,15 +185,13 @@
   }, { passive: true });
   document.addEventListener('mouseleave', () => { mm = false; });
 
-  /* ---------- drawing ---------- */
+  /* drawing */
   const submitBtn = document.getElementById('loginSubmitBtn');
-  // The brain forms as fast as the page moves, but never breaks up faster than this: at paging speed
-  // the dots shot across the screen.
+  // Limit how fast the brain breaks up
   const SCATTER_MS = 1800;
   let brain = 0, lastFrame = performance.now();
   function frame() {
-    // Freeze the picture while a sign-in is in flight: drawing it starves the server's password
-    // check when both run on the same machine (the demo setup).
+    // Pause drawing while signing in
     if (submitBtn.disabled) { requestAnimationFrame(frame); return; }
     if (tour) {
       const p = Math.min(1, (performance.now() - tour.t0) / tour.ms);
@@ -211,11 +204,10 @@
     }
     const now = performance.now(), dt = Math.min(100, now - lastFrame); lastFrame = now;
     brain = rm ? ss(1.05, 1.95, sf) : Math.max(ss(1.05, 1.95, sf), brain - dt / SCATTER_MS);
-    // The brain's pose never goes below page 3's, so it forms and breaks up in place.
+    // Keep the brain in place on early pages
     const at = Math.max(2, sf), i0 = Math.min(5, Math.floor(at)), dk = dark(), mo = brain, sp = Math.min(1, Math.max(0, sf));
     const en = ss(5.4, 6, sf), e2 = ss(.2, .8, at - i0), mob = W <= 800;
-    // Per-page value at the current position. Gliding back from beyond page 3, go straight from the
-    // starting pose to page 3's.
+    // Value for the current page
     let lp = a => lm(a[i0], a[i0 + 1], e2);
     if (tour && tour.from > 2) {
       const f = Math.min(5, Math.floor(tour.from)), k = ss(0, 1, (tour.from - sf) / (tour.from - 2));
@@ -223,7 +215,7 @@
     }
     root.style.setProperty('--gy', (-sf * 56) + 'px'); barFill.style.transform = `scaleX(${(sf + 1) / NP})`;
     const base = Math.min(W * .42, H * .34) * lp(ZX), cx = W * (mob ? .5 : lp(BX)), cy = H * lp(mob ? BYm : BY);
-    /* constant spin that lingers: slows near each full turn, where the page's region faces the camera */
+    /* Slow spin */
     const ry = lp(YW) + th - .8 * Math.sin(th) + (mxn - .5) * .3, rx = lp(PX) + (myn - .5) * .2;
     const cY = Math.cos(ry), sY = Math.sin(ry), cX = Math.cos(rx), sX = Math.sin(rx);
     const rc = [0, 1, 2].map(a => lp(RC.map(r => r[a]))), fa = mo * (1 - en);
@@ -235,7 +227,7 @@
       else { nx[i] = (nx[i] + W) % W; ny[i] = (ny[i] + H) % H; }
     }
     const step = DRIFT_SPEED * dt / 1000;
-    const free = mo === 0; // no brain on screen (pages 1-2): a pushed dot stays where it ends up
+    const free = mo === 0; // No brain on pages 1-2
     for (let i = 0; i < N; i++) {
       const k = i * 3, isO = i < n0, par = isO ? i : i % n0, m = Math.min(1, Math.max(0, mo * 1.5 - ST[i] * .5)), e = m * m * (3 - 2 * m);
       let ax = nx[i], ay = ny[i], le = 1;
@@ -261,7 +253,7 @@
     ctx.globalCompositeOperation = dk ? 'lighter' : 'source-over';
     const C = dk ? { l: '59,130,246', m: '96,165,250', a: '125,211,252', d: '#93c5fd' } : { l: '37,99,235', m: '29,78,216', a: '3,105,161', d: '#1d4ed8' };
 
-    /* 1. flat network links (dashboard look), fading out as the brain forms */
+    /* 1. Links between dots */
     const ln = 1 - ss(.2, .8, mo);
     if (ln > .01) {
       ctx.strokeStyle = `rgb(${C.l})`; ctx.lineWidth = 1;
@@ -270,7 +262,7 @@
         if (d < 130) { ctx.globalAlpha = (1 - d / 130) * .35 * ln; ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(px[j], py[j]); ctx.stroke(); }
       }
     }
-    /* 2. neural links and signal pulses on the brain */
+    /* 2. Links and pulses on the brain */
     const lv = ss(.6, .95, mo);
     if (lv > 0) {
       ctx.lineWidth = .6; ctx.strokeStyle = `rgb(${C.l})`; ctx.globalAlpha = .2 * lv * (dk ? 1 : .85); ctx.beginPath();
@@ -286,7 +278,7 @@
         ctx.beginPath(); ctx.arc(lm(px[a], px[b], pu[i]), lm(py[a], py[b], pu[i]), 2.2 * pp[a], 0, TAU); ctx.fill();
       }
     }
-    /* 3. cursor links as on the dashboard: pages 1-2 only, faded out as the brain forms (repel stays on every page) */
+    /* 3. Links to the cursor */
     const cl = 1 - ss(.1, .7, mo);
     if (mm && cl > .02) {
       ctx.strokeStyle = `rgb(${C.m})`; ctx.lineWidth = 1;
@@ -296,7 +288,7 @@
         if (d < 150 && AL[i] > .25) { ctx.globalAlpha = (1 - d / 150) * .55 * cl * Math.min(1, AL[i] * 1.5); ctx.beginPath(); ctx.moveTo(px[i], py[i]); ctx.lineTo(mxp, myp); ctx.stroke(); }
       }
     }
-    /* 4. dots, then the lit region on top */
+    /* 4. Dots */
     ctx.fillStyle = C.d;
     for (let i = 0; i < N; i++) {
       const a = AL[i], x = px[i], y = py[i];
@@ -309,7 +301,7 @@
       if (a < .12) continue;
       ctx.globalAlpha = Math.min(1, a * 1.4); ctx.beginPath(); ctx.arc(px[i], py[i], RD[i] * (1 + 1.6 * ac[i]), 0, TAU); ctx.fill();
     }
-    /* 5. callout on this page's region (hidden while logging in) */
+    /* 5. Label */
     const pgi = Math.round(sf), la = pgi >= 2 && pgi <= 5 && !tour && !loginActive() ? 1 - ss(0, .35, Math.abs(sf - pgi)) : 0;
     if (la > 0) {
       const q = pj(RC[pgi][0], RC[pgi][1], RC[pgi][2]);

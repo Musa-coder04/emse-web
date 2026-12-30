@@ -1,10 +1,4 @@
-"""Model settings: what an admin may tune, its ranges, defaults and validation.
-
-Settings shape (one dict per model; "rf" is absent for coursework-only subjects):
-    {"xgb": {"balanced": bool, "learning_rate": float, "max_depth": int, "min_child_weight": float},
-     "rf":  {"balanced": bool, "min_samples_leaf": int, "max_depth": int | None}}
-Everything not listed here is fixed (FIXED_XGB / FIXED_RF) and never tuned.
-"""
+"""Model settings: defaults, allowed ranges and validation."""
 from __future__ import annotations
 
 import math
@@ -22,15 +16,14 @@ DEFAULT_SETTINGS: Settings = {
     "rf": {"balanced": True, "min_samples_leaf": 2, "max_depth": 8},
 }
 
-# (min, max, integer) per numeric field.
+# (min, max, whole number)
 RANGES = {
     "xgb": {"learning_rate": (0.001, 1.0, False), "max_depth": (1, 10, True),
             "min_child_weight": (1.0, 20.0, False)},
     "rf": {"min_samples_leaf": (1, 20, True), "max_depth": (1, 30, True)},
 }
 
-# Share of past students kept out of training to test the model: 80/20 or 70/30. The admin chooses it;
-# Auto-tune never does, because picking the split with the best score would only flatter the result.
+# Test share: 80/20 or 70/30
 TEST_SIZES = (0.2, 0.3)
 DEFAULT_TEST_SIZE = 0.2
 
@@ -40,7 +33,7 @@ def split_text(test_size: float) -> str:
 
 
 def clean_test_size(raw) -> float | None:
-    """None stays None (keep the subject's current split). Raises ValueError for anything not offered."""
+    """Check the split; None keeps the current one."""
     if raw is None:
         return None
     if isinstance(raw, bool) or not isinstance(raw, (int, float)) or raw not in TEST_SIZES:
@@ -59,14 +52,13 @@ LABELS = {"balanced": "Class balancing", "learning_rate": "Learning rate", "max_
           "min_child_weight": "Min child weight", "min_samples_leaf": "Min samples per leaf"}
 MODEL_NAMES = {"xgb": "XGBoost", "rf": "Random Forest"}
 
-# Fields that may be left blank, meaning "no limit".
+# Blank means no limit
 NULLABLE = {("rf", "max_depth")}
 
 FIXED_XGB = dict(
     objective="multi:softprob", num_class=N_CLASSES, eval_metric="mlogloss", tree_method="hist",
     n_estimators=300, subsample=0.9, colsample_bytree=0.9, reg_lambda=1,
-    # Single thread: multi-threaded fit hung on this Windows/Python setup (OpenMP),
-    # and one thread keeps results reproducible per seed.
+    # One thread: avoids hangs on Windows and keeps results repeatable
     n_jobs=1,
 )
 FIXED_RF = dict(n_estimators=300, max_features=0.5)

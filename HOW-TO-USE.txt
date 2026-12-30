@@ -199,6 +199,7 @@ password; everything else is removed):
     powershell -ExecutionPolicy Bypass -File database\start-fresh.ps1
     It asks you to type YES, and first saves the old data in the backups
     folder. For the demo data again, run database\rebuild.ps1.
+    Options: -NoBackup (keep no copy, cannot be undone), -Force (do not ask).
 
 Do NOT run database\rebuild.ps1 once real data is in: it deletes the
 whole database and all trained models, without a backup.
@@ -207,6 +208,12 @@ Database built before Auto-tune existed (once only; skip if done):
     back up first (above), stop the prototype, then run
     cmd /c "C:\Users\Musa\mysql-portable\mysql-8.4.11-winx64\bin\mysql.exe -u root -h 127.0.0.1 emse < database\migrations\2026-12-20-auto-tune.sql"
     and start it again. It adds Auto-tune's tables; existing data stays.
+
+Older databases also need these two (once only, in this order; skip any
+already done). Back up and stop the prototype first:
+    cmd /c "C:\Users\Musa\mysql-portable\mysql-8.4.11-winx64\bin\mysql.exe -u root -h 127.0.0.1 emse < database\migrations\2026-12-24-final-mark-max.sql"
+    cmd /c "C:\Users\Musa\mysql-portable\mysql-8.4.11-winx64\bin\mysql.exe -u root -h 127.0.0.1 emse < database\migrations\2026-12-25-rename-activities.sql"
+    After the second one, retrain every subject: old models will not load.
 
 Auto-tune runs in its own background process, one at a time:
     Its log:             Get-Content logs\tune-<number>.log -Tail 30

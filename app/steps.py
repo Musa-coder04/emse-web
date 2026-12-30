@@ -1,10 +1,4 @@
-"""Process log of a slow job, shown live under "Show more" on the admin pages.
-
-Every line is written when that step really happens. A log is one small file
-(one JSON object per line), not memory or the database, because Auto-tune runs in
-its own process and a running request's database changes are invisible until it
-commits. Never write names, emails, ID numbers or passwords here: counts only.
-"""
+"""Process log shown under "Show more"; must never contain personal data."""
 from __future__ import annotations
 
 import json
@@ -16,7 +10,7 @@ from pathlib import Path
 
 from flask import current_app
 
-KEY_RE = re.compile(r"run-[0-9a-f]{32}|tune-[0-9]{1,10}")   # also keeps file paths out of the key
+KEY_RE = re.compile(r"run-[0-9a-f]{32}|tune-[0-9]{1,10}")   # Safe characters only
 KEEP_DAYS = 7
 
 
@@ -29,9 +23,7 @@ def _file(key: str) -> Path:
 
 
 def open_log(key, fresh: bool = True):
-    """note(text, pct=None, bad=False) that appends to the log `key`; a missing or malformed
-    key records nothing. fresh=True starts an empty log. A log that cannot be written is
-    skipped: it must never break the job."""
+    """Return a function that writes log lines."""
     if not isinstance(key, str) or not KEY_RE.fullmatch(key):
         return silent
     path = _file(key)
@@ -57,8 +49,7 @@ def open_log(key, fresh: bool = True):
 
 @contextmanager
 def logging(key, expected=(ValueError,)):
-    """Log for one request. If the job fails, the last line says so; only messages of
-    `expected` errors are shown, because others (database errors) can contain personal data."""
+    """Open a log for one request and record any failure."""
     note = open_log(key)
     try:
         yield note
@@ -68,7 +59,7 @@ def logging(key, expected=(ValueError,)):
 
 
 def read(key: str, after: int = 0) -> list[dict] | None:
-    """Complete lines from number `after` on; None if there is no such log."""
+    """Read the log lines after a given number."""
     if not KEY_RE.fullmatch(key):
         return None
     try:

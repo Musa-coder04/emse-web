@@ -1,12 +1,4 @@
-# Back up the emse database and the trained model files.
-#
-#   powershell -ExecutionPolicy Bypass -File deploy\backup-emse.ps1
-#   powershell -ExecutionPolicy Bypass -File deploy\backup-emse.ps1 -Dest D:\emse-backups -Keep 30
-#
-# Writes <Dest>\<yyyyMMdd-HHmmss>\emse.sql (mysqldump: schema, views, triggers and data,
-# taken in one consistent transaction) and artifacts.zip (the EMSE_ARTIFACT_ROOT folder),
-# then deletes all but the newest -Keep backups. .env is NOT copied: it holds secrets.
-# Uses the MySQL root account (the app's emse account cannot dump views and triggers).
+# Back up the database and model files (.env is not included)
 param(
     [string]$Dest = (Join-Path (Split-Path -Parent $PSScriptRoot) "backups"),
     [int]$Keep = 14,
@@ -18,7 +10,7 @@ param(
 $ErrorActionPreference = "Stop"
 $project = Split-Path -Parent $PSScriptRoot
 
-# Same artifact folder the app uses: environment first, then .env, then the default.
+# Find the model folder
 $artifacts = $env:EMSE_ARTIFACT_ROOT
 $envFile = Join-Path $project ".env"
 if (-not $artifacts -and (Test-Path $envFile)) {

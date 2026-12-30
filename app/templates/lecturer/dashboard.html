@@ -2,12 +2,11 @@
 <html lang="en">
 <head>
 <script>
-  // Apply the theme before first paint. The choice (light | dark | system) is stored in emse-theme-mode;
-  // emse-theme always holds the resolved "light" or "dark", because the dashboards read it straight into data-theme.
+  // Set the theme before the page is drawn
   (function () {
     var mode, saved, valid = /^(light|dark|system)$/;
     try { mode = localStorage.getItem("emse-theme-mode"); saved = localStorage.getItem("emse-theme"); } catch (e) {}
-    // No mode yet: a theme saved earlier counts as the person's choice; a new visitor follows the system.
+    // First visit: follow the device theme
     if (!valid.test(mode)) mode = saved === "light" || saved === "dark" ? saved : "system";
     var theme = mode !== "system" ? mode : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     var root = document.documentElement;
@@ -115,7 +114,7 @@
       </div>
     </div>
 
-    <!-- ============ DASHBOARD VIEW ============ -->
+    <!-- DASHBOARD VIEW -->
     <div class="view active" id="view-dashboard">
       <div class="topbar">
         <div><div class="page-title">Dashboard</div><div class="page-sub">Overview across all your classes</div></div>
@@ -149,7 +148,7 @@
       </div>
     </div>
 
-    <!-- ============ MY CLASSES VIEW ============ -->
+    <!-- MY CLASSES VIEW -->
     <div class="view" id="view-myclasses">
       <div class="topbar">
         <div><div class="page-title">My Classes</div><div class="page-sub">Select a class to view and edit student records</div></div>
@@ -227,7 +226,7 @@
       </div>
     </div>
 
-    <!-- ============ UPLOAD CSV VIEW ============ -->
+    <!-- UPLOAD CSV VIEW -->
     <div class="view" id="view-upload">
       <div class="topbar">
         <div><div class="page-title">Upload CSV</div><div class="page-sub">Bulk update student records for a class</div></div>
@@ -278,7 +277,7 @@
       </div>
     </div>
 
-    <!-- ============ ASSESSMENTS VIEW ============ -->
+    <!-- ASSESSMENTS VIEW -->
     <div class="view" id="view-marks">
       <div class="topbar">
         <div><div class="page-title">Carry Marks</div><div class="page-sub">Enter marks for a whole class. Each carry mark has its own maximum, shown in the column heading. CM1 is required before CM2.</div></div>
@@ -303,7 +302,7 @@
       </div>
     </div>
 
-    <!-- ============ REPORTS VIEW ============ -->
+    <!-- REPORTS VIEW -->
     <div class="view" id="view-reports">
       <div class="topbar">
         <div><div class="page-title">Reports</div><div class="page-sub">Export a class as a PDF, and see what each student needs to strengthen</div></div>
@@ -334,7 +333,7 @@
       </div>
     </div>
 
-    <!-- ============ PROFILE VIEW ============ -->
+    <!-- PROFILE VIEW -->
     <div class="view" id="view-profile">
       <div class="topbar">
         <div><div class="page-title">Profile</div><div class="page-sub">Your personal information and password</div></div>
@@ -351,13 +350,7 @@
 <script src="../../static/js/tooltip.js"></script>
 <script src="../../static/js/theme.js"></script>
 <script>
-  /* ============ LECTURER: classes, carry marks, upload, predictions (server data) ============
-     Data comes from /lecturer/api/bootstrap. SUBJECTS and classData are keyed by the offering's display
-     key (subject code, plus the semester if the same subject is taught twice).
-     Row = one enrollment: cm[] (one entry per subject slot, null = not entered), absences, study (1-4),
-     fail (past failures), act (0/1), final (0 to the subject's final mark maximum), pred (tier key). Attendance is derived:
-     (totalSessions - absences) / totalSessions. It is display-only and never a model input.
-     Total sessions has no column in schema.sql yet (open question), so it is kept in this browser. */
+  /* Lecturer page: classes, marks, upload, predictions and reports */
   const SUBJECTS = {}, classData = {};
   const badgeLabel = { 'at-risk': 'At Risk', 'monitor': 'Monitor', 'on-track': 'On Track', 'pending': 'Not predicted' };
   let uploads = [];
@@ -399,8 +392,7 @@
     return (Number.isInteger(v) && v >= lo && v <= hi) ? v : null;
   }
 
-  /* ---- why a student was given their tier: shared by My Classes and Reports ----
-     Reads the values the prediction was made from, not today's, so a later edit can't be explained wrongly. */
+  /* Why a student got their tier */
   const TIER_KEYS = ['at-risk', 'monitor', 'on-track'];
   function explain(r) {
     const shap = r.why && r.why.shap, scores = r.status === 'W' ? null : helpScores(shap);
@@ -421,7 +413,7 @@
   const sureText = w => (w.sure == null ? '' : `${w.sure > 99 ? 'over 99' : Math.round(w.sure)}% sure`);
   const CHANGED_NOTE = 'Marks or details changed after this prediction. Run it again to refresh the reasons.';
 
-  /* ---- My Classes ---- */
+  /* My Classes */
   const openWhy = new Set();   // students whose reasons are showing
   function whyRow(s, cols) {
     const w = explain(s);
@@ -446,13 +438,13 @@
     renderRows();
     document.querySelector(`#classTableBody button[data-why="${id}"]`).focus({ preventScroll: true });   // the rows were redrawn
   });
-  let showClosed = false;   // closed classes stay behind a button, in My Classes and in Reports
+  let showClosed = false;   // Closed classes stay hidden behind a button
   const closedBtn = n => `<button type="button" class="btn closed-toggle" data-closed-toggle aria-expanded="${showClosed}">${showClosed ? 'Hide' : 'Show'} closed classes (${n})</button>`;
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-closed-toggle]'); if (!b) return;
     const box = b.parentElement.id;
     showClosed = !showClosed;
-    // The class on screen must have a card, so hiding a closed one goes back to an open class
+    // Go back to an open class
     if (!showClosed && currentClass && SUBJECTS[currentClass].closedAt && openKeys().length) { currentClass = openKeys()[0]; renderRows(); }
     renderPicker(); renderReportCards();
     document.querySelector(`#${box} [data-closed-toggle]`).focus({ preventScroll: true });   // the button was redrawn
@@ -480,7 +472,7 @@
     currentClass = code;
     renderRows();
   }
-  /* search, filters, sorting and paging of the class table (static/js/table.js) */
+  /* Class table controls */
   const PRED_ORDER = { 'at-risk': 0, 'monitor': 1, 'on-track': 2 };   // by risk; "not predicted" sorts last
   const classTable = tableControls({
     thead: document.getElementById('classHead'),
@@ -507,7 +499,7 @@
     document.getElementById('selectedClassTitle').textContent = `Class Overview — ${code}`;
     const sub = SUBJECTS[code], closed = !!sub.closedAt, rowsAll = classData[code];
     const allDone = rowsAll.length > 0 && rowsAll.every(r => r.status !== 'O');
-    // .btn sets display, which beats [hidden], so toggle style.display
+    // Use style.display because .btn overrides hidden
     document.getElementById('releaseBtn').style.display = !closed && rowsAll.length === 0 ? '' : 'none';
     const cb = document.getElementById('closeBtn');
     cb.style.display = closed ? 'none' : ''; cb.disabled = !allDone;
@@ -527,7 +519,7 @@
       + '<th>Absences</th><th title="Derived from absences and total sessions">Attendance</th><th>Study time</th><th>Past Fail.</th><th>Status</th><th>Predicted</th><th></th></tr>';
     const rows = classTable.view(classData[code]);
     document.getElementById('classTableBody').innerHTML = rows.length ? rows.map(s => {
-      const i = classData[code].indexOf(s);   // the edit and remove buttons use the position in the whole class
+      const i = classData[code].indexOf(s);   // Position in the whole class
       const a = attendancePct(s.absences, total);
       const entered = s.cm.filter(v => v !== null).length, stale = s.predCheckpoint && entered !== s.predCheckpoint;
       const title = s.predCheckpoint ? `Predicted at checkpoint CM${s.predCheckpoint}${stale ? ' — marks changed since, re-run to refresh' : ''}` : '';
@@ -542,7 +534,7 @@
       ? 'No students match your search or filters.' : 'No students enrolled yet. Upload a CSV with only a studNo column to add them.'}</td></tr>`;
   }
 
-  /* ---- remove a wrongly added student: only while they have no carry mark and no final mark ---- */
+  /* Remove a student who has no marks */
   function removeButton(s, i) {
     const marked = s.final !== null || s.cm.some(v => v !== null);
     const why = marked ? "Can't remove: this student has marks. Clear them first." : 'Remove from class';
@@ -568,7 +560,7 @@
     renderRows(); toast(`Total sessions for ${currentClass} set to ${v} (saved in this browser).`);
   });
 
-  /* ---- edit one student's record (modal) ---- */
+  /* edit one student's record (modal) */
   function openRecord(i) {
     const code = currentClass, s = classData[code][i], slots = SUBJECTS[code].slots;
     const num = (id, label, val, extra) => `<div class="form-row"><label class="form-label" for="${id}">${label}</label><input class="text-input" id="${id}" inputmode="decimal" value="${val == null ? '' : val}" ${extra || ''}></div>`;
@@ -618,15 +610,14 @@
     }
   }
 
-  /* ---- Carry Marks grid: quick entry for a whole class ---- */
-  /* Typed but unsaved marks are kept here, not in the page, so they survive paging, sorting and
-     searching. userID -> { slot index: what was typed } */
+  /* Carry Marks grid: quick entry for a whole class */
+  /* Unsaved marks, kept while paging or sorting */
   let drafts = new Map(), draftClass = null;
   const marksSelect = document.getElementById('marksClass');
   const marksTable = tableControls({
     thead: document.getElementById('marksHead'),
     columns: () => [s => s.name, s => s.matric,
-      ...Array.from({ length: SUBJECTS[draftClass].slots }, (_, k) => s => s.cm[k])],   // saved marks, so typing never reorders
+      ...Array.from({ length: SUBJECTS[draftClass].slots }, (_, k) => s => s.cm[k])],   // Saved marks, so typing never reorders
     search: document.getElementById('marksSearch'),
     searchText: s => `${s.name}\n${s.matric}`,
     filters: [{ el: document.getElementById('marksFilter'), value: s => (s.status !== 'W' && s.cm.includes(null) ? 'missing' : '') }],
@@ -697,7 +688,7 @@
     } catch (err) { toast(err.message, 'bad'); }
     finally { btn.disabled = false; }
   }
-  /* switching class would drop unsaved marks, so ask first */
+  /* Ask before losing unsaved marks */
   marksSelect.addEventListener('change', () => {
     const next = marksSelect.value;
     if (!drafts.size || next === draftClass) return renderMarks();
@@ -709,9 +700,7 @@
   });
   document.getElementById('saveMarks').addEventListener('click', saveMarks);
 
-  /* ---- Run prediction: on-demand re-run of the subject's active XGBoost model for the whole class.
-     The server predicts at each student's own checkpoint (highest CM entered) and stores the SHAP explanation.
-     Students it cannot predict are listed with the reason. ---- */
+  /* Run prediction */
   async function runPrediction() {
     if (!currentClass) return;
     const code = currentClass, overlay = document.getElementById('predictOverlay'), btn = document.getElementById('predictBtn'), pill = document.getElementById('statusPill');
@@ -733,8 +722,7 @@
     });
   }
 
-  /* ---- Upload CSV: rows carry studNo, never userID; unknown studNo is rejected; blank cell = leave unchanged.
-     The server builds the preview and re-checks everything on commit. ---- */
+  /* Upload CSV */
   let pending = null;
   function renderPreview() {
     const box = document.getElementById('uploadPreview');
@@ -752,7 +740,7 @@
     document.getElementById('commitUpload').onclick = pending.listOnly ? confirmNewStudents : commitUpload;
     document.getElementById('cancelUpload').onclick = resetUpload;
   }
-  /* every value the commit would change, old → new; replaced values are marked, filled blanks are not */
+  /* List the values that will change */
   function changeList({ changes, overwritten }) {
     if (!changes || !changes.length) return '';
     const field = f => `<span class="${f.old === '—' ? '' : 'change-over'}">${esc(f.label)}: ${esc(f.old)} → ${esc(f.new)}</span>`;
@@ -774,7 +762,7 @@
       body: `<p>Their rows will be skipped. To add them, upload a file with only the studNo column, then upload the marks again.</p>${nameList(pending.notInClass)}`,
       buttons: [{ id: 'niOk', label: 'OK', cls: 'btn-primary', onClick: closeModal }] });
   }
-  /* the two kinds of file, with the selected class's carry-mark slots and maximums */
+  /* Example files */
   function renderCsvExamples() {
     const sub = SUBJECTS[document.getElementById('uploadClass').value];
     const box = document.getElementById('csvExamples');
@@ -851,7 +839,7 @@
     document.getElementById('uploadClass').addEventListener('change', () => { resetUpload(); renderCsvExamples(); });
   }
 
-  /* ---- class picker counts and PDF report (browser print dialog -> "Save as PDF") ---- */
+  /* Reports */
   function renderPickerCounts() {
     document.querySelectorAll('.class-pick-card').forEach(card => {
       const code = card.dataset.code; if (!classData[code]) return;
@@ -867,7 +855,7 @@
     const past = Object.keys(SUBJECTS).filter(k => SUBJECTS[k].closedAt);
     const card = code => {
       const last = SUBJECTS[code].lastRun, n = classData[code].length, t = tierCounts(code);
-      /* inline preview: the tier split the report will show, as a bar and counts */
+      /* Report preview */
       const bar = n ? ['at-risk', 'monitor', 'on-track', 'pending'].filter(k => t[k])
         .map(k => `<span class="rp-seg rp-${k}" style="flex:${t[k]};" title="${badgeLabel[k]}: ${t[k]}"></span>`).join('') : '';
       const counts = ['at-risk', 'monitor', 'on-track'].map(k => `<span class="badge badge-${k}">${badgeLabel[k]} <b>${t[k]}</b></span>`).join('')
@@ -886,9 +874,7 @@
     const p = e.target.closest('button[data-preview]'); if (p) return previewReport(p.dataset.preview);
     const b = e.target.closest('button[data-code]'); if (b) exportReport(b.dataset.code);
   });
-  /* ---- Reports: strengths and gaps ----
-     A factor counts as a gap or a strength when its effect is moderate or strong next to the student's
-     biggest one (impactWord). Slight ones are listed in small print and never put a student in a group. */
+  /* Strengths and gaps */
   const $s = id => document.getElementById(id);
   let strRows = [];
   const inGroup = (r, group, f) => (group ? [group] : ['gaps', 'strengths']).some(g => r[g].some(x => !f || x.f === f));
@@ -963,7 +949,7 @@
     toast('Opening the print dialog. Choose "Save as PDF" as the destination.');
     setTimeout(() => window.print(), 80);
   }
-  /* the report body, shared by the on-screen preview and the printed PDF */
+  /* Report body */
   function reportHTML(code) {
     const sub = SUBJECTS[code], rows = classData[code], tiers = tierCounts(code);
     const lecturer = document.querySelector('.sidebar-footer .user-name').textContent;
@@ -980,12 +966,7 @@
       <div class="meta" style="margin-top:12px;">Predictions support early intervention and are not final grades. Attendance is derived from absences and total sessions.</div>`;
   }
 
-  /* ---- dashboard: students per predicted category, in three chart styles ----
-     Bars         total students per category across all classes (counts)
-     Stacked Bars one bar per class, split by category (counts)
-     Stats        three radars, one per category; one axis per class, values are the % of that class's
-                  PREDICTED students, so a big class does not dominate. Needs 3 or more classes.
-     Students without a prediction are left out of every chart and noted under it. */
+  /* Dashboard charts */
   const TIERS = [['at-risk', 'At Risk'], ['monitor', 'Monitor'], ['on-track', 'On Track']];
   const CHART_KEY = 'emse-lecturer-chart-style', MODES = ['bars', 'stacked', 'stats'], MIN_CLASSES_FOR_STATS = 3;
   let perfMode = 'bars', perfCharts = [], perfReady = false;
@@ -1015,8 +996,7 @@
     perfCharts = [];
   }
   const shortClass = key => key.replace(/\s*\(.*\)\s*$/, '');   // "CS101 A (2026/2027-1)" -> "CS101 A"
-  // Stats: one small radar per tier, side by side. Axes are the open classes; each value is the share (%)
-  // of that class's predicted students who fall in the tier, so a big class does not dominate.
+  // Stats: one radar per tier, in % of each class
   function drawRadars(st, t) {
     const box = document.getElementById('perfRadars');
     box.innerHTML = TIERS.map(([k, l]) => `<figure class="radar-cell"><figcaption><span class="dot dot-${k}"></span>${l}</figcaption><div class="radar-wrap"><canvas aria-label="${l}: share of each class's predicted students"></canvas></div></figure>`).join('');
@@ -1037,7 +1017,7 @@
     });
   }
   function drawPerf() {
-    if (!window.Chart) return;   // Chart.js not loaded: skip the chart, keep the page working
+    if (!window.Chart) return;   // Skip the chart if Chart.js is missing
     clearPerf();
     const st = classStats(), nClasses = st.length, statsOk = nClasses >= MIN_CLASSES_FOR_STATS;
     if (perfMode === 'stats' && !statsOk) { perfMode = 'bars'; try { localStorage.removeItem(CHART_KEY); } catch (e) { /* ignore */ } }
@@ -1048,7 +1028,7 @@
     document.getElementById('perfSub').textContent = perfMode === 'bars' ? `All classes combined — ${total} students`
       : perfMode === 'stacked' ? 'Students per class, split by predicted category' : "Share of each class's predicted students in each category (%)";
     const t = chartTheme(), stats = perfMode === 'stats';
-    // Stats needs room for three radars: the card takes the full row and the category list moves below.
+    // Stats uses the full row
     document.getElementById('perfCard').classList.toggle('card-span', stats);
     document.getElementById('perfWrap').hidden = stats;
     document.getElementById('perfRadars').hidden = !stats;
@@ -1081,7 +1061,7 @@
   });
   document.getElementById('dashboardLoading').addEventListener('skeleton:loaded', () => { perfReady = true; drawPerf(); }, { once: true });
 
-  /* ---- load (or reload after a claim/release) everything the lecturer sees ---- */
+  /* Load the lecturer's data */
   async function loadAll(prefer) {
     const [data, avail] = await Promise.all([api('GET', '/lecturer/api/bootstrap'), api('GET', '/lecturer/api/available')]);
     Object.keys(SUBJECTS).forEach(k => { delete SUBJECTS[k]; delete classData[k]; });
@@ -1089,7 +1069,7 @@
     uploads = data.uploads;
     const keys = Object.keys(SUBJECTS);
     currentClass = keys.find(k => SUBJECTS[k].offerID === prefer) || (keys.includes(currentClass) ? currentClass : openKeys()[0] || keys[0]) || null;
-    if (currentClass && SUBJECTS[currentClass].closedAt) showClosed = true;   // e.g. right after closing it, or nothing is open
+    if (currentClass && SUBJECTS[currentClass].closedAt) showClosed = true;   // The class is no longer open
     renderPicker(); renderHistory(); renderReportCards(); renderStrengths(); renderCategories(); renderAvailable(avail);
     if (currentClass) renderAll();
     else {
@@ -1146,7 +1126,7 @@
                   catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
   }
 
-  /* ---- boot: session (forces a password change first if needed), then the lecturer's data ---- */
+  /* Start the page */
   (async () => {
     try {
       const me = await loadSession();

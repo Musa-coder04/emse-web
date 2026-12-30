@@ -1,47 +1,11 @@
--- =====================================================================
--- EMSE: Explainable Multi-Class Student Performance Prediction
---       to Support Early Intervention
--- schema.sql
---
--- Target : MySQL 8.0.16+ (CHECK constraints are only enforced from 8.0.16)
--- Run    : mysql -u <user> -p < schema.sql
--- Rebuild: DROP DATABASE emse; then run this file again.
---
--- Naming : camelCase columns prefixed by entity (userEmail, enrFinalMark).
---          A foreign key keeps the parent's key name (userID, offerID, subID,
---          dsID, modelID) except where a table has a named role:
---          lectUserID (lecturer of an offering), uploadedBy (admin who made a
---          dataset), harvestedDsID (dataset an enrollment was harvested into).
---
--- Codes  : categorical values are stored as one letter or digit; the
---          readable label is applied in the application. Every code column
---          has a CHECK so nothing outside the list can be stored.
---            userRole       S = student   L = lecturer   A = admin
---            dsSource       C = CSV upload   H = harvest
---            subAssessType  E = final exam + coursework   C = coursework only
---            enrStatus      O = ongoing   W = withdrawn   C = complete
---            modelAlgorithm X = XGBoost   R = Random Forest
---            predTier       0 = At Risk   1 = Monitor   2 = On Track
---                           (same as the class index the models output;
---                            final mark 0-9 -> 0, 10-14 -> 1, 15-20 -> 2)
---            enrActivities / recActivities   1 = yes   0 = no
---            userIsActive   1 = active   0 = disabled
--- =====================================================================
+-- EMSE database schema (MySQL 8.0.16+)
 
 CREATE DATABASE IF NOT EXISTS emse
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_0900_ai_ci;
 USE emse;
 
--- ---------------------------------------------------------------------
--- USER and its subtypes
--- Partial disjoint specialization: S = student, L = lecturer, A = admin.
--- Admin has no subtype table; userRole = 'A' is the whole subtype.
--- The composite FK (userID, userRole) makes a student row impossible for
--- a lecturer's user row, and vice versa.
--- NOTE: MySQL forbids ON DELETE/ON UPDATE actions on columns used in CHECK
--- constraints, so the subtype FKs use the default (no action).
--- ---------------------------------------------------------------------
+-- Users and their student / lecturer details
 CREATE TABLE `user` (
   userID                 INT UNSIGNED NOT NULL AUTO_INCREMENT,
   userEmail              VARCHAR(254) NOT NULL,
@@ -84,14 +48,7 @@ CREATE TABLE lecturer (
     FOREIGN KEY (userID, userRole) REFERENCES `user` (userID, userRole)
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- AUDIT_LOG: who did what, to which entity, when, with old/new values.
--- logEntityID is a string because composite keys (enrollment) are logged
--- as 'userID|offerID'. Not a real FK, so it is not drawn as a line.
--- Lecturer upload history is read from here: logAction = UPLOAD_CARRY_MARKS,
--- logEntityType = subject_offering, logEntityID = offerID, and logDetail =
---   {"fileName": "...", "rowsAccepted": n, "rowsRejected": n}
--- ---------------------------------------------------------------------
+-- Who did what, and when
 CREATE TABLE audit_log (
   logID         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   userID        INT UNSIGNED    NOT NULL,
@@ -108,13 +65,7 @@ CREATE TABLE audit_log (
   CONSTRAINT fk_audit_user FOREIGN KEY (userID) REFERENCES `user` (userID)
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- SUBJECT
--- subNumSlots is locked once carry marks or a model exist (trigger below).
--- cmSlot <= subNumSlots is checked in the application and by the
--- carry_mark and subject_slot triggers below.
--- If the meaning of a slot changes, create a NEW subject (new model).
--- ---------------------------------------------------------------------
+-- Subjects
 CREATE TABLE subject (
   subID       INT UNSIGNED     NOT NULL AUTO_INCREMENT,
   subCode     VARCHAR(20)      NOT NULL,
@@ -132,16 +83,7 @@ CREATE TABLE subject (
   CONSTRAINT ck_subject_final_max CHECK (subFinalMax > 0)
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- SUBJECT_SLOT: maximum score of each carry-mark slot of a subject, set by
--- an admin. Weak entity of SUBJECT, partial key cmSlot.
--- No row = the default maximum of 20.
--- Carry marks are stored as entered (out of slotMax). The application
--- rescales them to 0-20 (mark / slotMax * 20) before a prediction and
--- when harvesting into dataset_record, so the model always sees 0-20.
--- Triggers below: cmSlot <= subNumSlots, and slotMax is locked once any
--- carry mark exists in that slot (a new max would reinterpret old marks).
--- ---------------------------------------------------------------------
+-- Maximum score of each carry mark (no row = 20)
 CREATE TABLE subject_slot (
   subID   INT UNSIGNED     NOT NULL,
   cmSlot  TINYINT UNSIGNED NOT NULL
@@ -155,23 +97,7 @@ CREATE TABLE subject_slot (
     ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- DATASET and DATASET_RECORD
--- A dataset is a frozen snapshot: CSV upload or manual harvest.
--- Dataset records are de-identified (no student or lecturer link).
--- uploadedBy is the admin who uploaded the CSV or triggered the harvest.
--- dsRowCount is written once when the dataset is created.
--- UNIQUE (dsID, subID) lets ml_model prove its dataset belongs to the
--- same subject.
--- UNIQUE (subID, dsFileHash) rejects the same CSV uploaded twice
--- (harvest datasets have a NULL hash, and NULLs do not collide).
--- dsFileName is the display name for the admin upload list. It is not an
--- identity (the hash is); store a sanitized base name, not a path.
--- dsIsRetired is how an old dataset is "removed" once a model trained on
--- it was put into use (it can no longer be deleted; unapplied trial models
--- do not block deletion): retraining skips it, while the
--- models already trained on it keep pointing at it. It can be restored.
--- ---------------------------------------------------------------------
+-- Training datasets and their de-identified records
 CREATE TABLE dataset (
   dsID        INT UNSIGNED NOT NULL AUTO_INCREMENT,
   subID       INT UNSIGNED NOT NULL,
@@ -200,9 +126,7 @@ CREATE TABLE dataset (
   CONSTRAINT fk_dataset_uploader FOREIGN KEY (uploadedBy) REFERENCES `user` (userID)
 ) ENGINE=InnoDB;
 
--- CM1 is mandatory, so recCm1 is NOT NULL; CM2-CM5 may be NULL (missing).
--- Every recCm is on the 0-20 scale: harvest rescales raw carry marks by
--- their slot maximum, and uploaded training CSVs must already be 0-20.
+-- CM1 is required; all marks are on the 0-20 scale
 CREATE TABLE dataset_record (
   dsID            INT UNSIGNED      NOT NULL,
   recNo           INT UNSIGNED      NOT NULL,
@@ -230,14 +154,7 @@ CREATE TABLE dataset_record (
     FOREIGN KEY (dsID) REFERENCES dataset (dsID) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- SUBJECT_OFFERING: one class (group) of a subject in a semester.
--- An admin creates it. At most one lecturer per class: the admin assigns
--- one, or leaves it NULL so a lecturer can claim it. A lecturer may teach
--- several groups of the same subject in the same semester. A lecturer can
--- release a class only while it has no enrollments; after that only an
--- admin reassigns it (application rules).
--- ---------------------------------------------------------------------
+-- One class (group) of a subject in a semester
 CREATE TABLE subject_offering (
   offerID       INT UNSIGNED NOT NULL AUTO_INCREMENT,
   subID         INT UNSIGNED NOT NULL,
@@ -255,16 +172,7 @@ CREATE TABLE subject_offering (
   CONSTRAINT fk_offering_lecturer FOREIGN KEY (lectUserID) REFERENCES lecturer (userID)
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- ENROLLMENT: student x offering. userID is the student's user ID.
--- enrStatus: O = ongoing, W = withdrawn, C = complete. Complete always
--- means the final mark is entered, and only complete has one
--- (ck_enr_status); the application sets C when the final mark is saved.
--- harvestedDsID: the dataset this enrollment was harvested into
--- (NULL = not harvested yet). At most one harvest per enrollment.
--- Dropping a dataset frees its enrollments (SET NULL) for re-harvest.
--- enrActivities: 1 = takes part in extra-curricular activities, 0 = does not.
--- ---------------------------------------------------------------------
+-- Students enrolled in a class
 CREATE TABLE enrollment (
   userID          INT UNSIGNED      NOT NULL,
   offerID         INT UNSIGNED      NOT NULL,
@@ -293,12 +201,7 @@ CREATE TABLE enrollment (
     ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- CARRY_MARK: a missing slot means no row. CM1 before CM2-CM5 is an
--- application rule. cmMark is the raw mark out of the slot's maximum
--- (subject_slot.slotMax, default 20); trigger trg_carry_mark_max_* rejects
--- a mark above it or a slot beyond subNumSlots.
--- ---------------------------------------------------------------------
+-- Carry marks as entered, out of the slot maximum
 CREATE TABLE carry_mark (
   userID  INT UNSIGNED     NOT NULL,
   offerID INT UNSIGNED     NOT NULL,
@@ -313,17 +216,7 @@ CREATE TABLE carry_mark (
     REFERENCES enrollment (userID, offerID) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- ML_MODEL
--- Composite FK (dsID, subID) forces the model's subject to equal its
--- dataset's subject. modelActiveKey is 1 when active, NULL otherwise, so
--- the unique key allows only one active model per (subject, algorithm).
--- Serving rule: only XGBoost ('X') may be active, so only XGBoost serves
--- predictions. Random Forest ('R') is the baseline, trained on the same
--- masked data as XGBoost, and is
--- used for evaluation only (ck_model_serving). Together with the unique
--- key this means at most one active XGBoost model per subject.
--- ---------------------------------------------------------------------
+-- Trained models; only one active XGBoost model per subject
 CREATE TABLE ml_model (
   modelID             INT UNSIGNED NOT NULL AUTO_INCREMENT,
   subID               INT UNSIGNED NOT NULL,
@@ -350,7 +243,7 @@ CREATE TABLE ml_model (
   CONSTRAINT fk_model_dataset FOREIGN KEY (dsID, subID) REFERENCES dataset (dsID, subID)
 ) ENGINE=InnoDB;
 
--- One row per (model, checkpoint, metric), e.g. (7, 2, 'accuracy').
+-- One row per model, checkpoint and metric
 CREATE TABLE model_evaluation (
   modelID        INT UNSIGNED     NOT NULL,
   evalCheckpoint TINYINT UNSIGNED NOT NULL,
@@ -363,12 +256,7 @@ CREATE TABLE model_evaluation (
     FOREIGN KEY (modelID) REFERENCES ml_model (modelID) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- TUNING_JOB: one row per Auto-tune run (kind A, background process) or
--- manual train (kind M). A subject's waiting result is its latest 'done' job;
--- applying activates the job's XGBoost. Candidate models stay inactive
--- ml_model versions until applied.
--- ---------------------------------------------------------------------
+-- Auto-tune and training runs
 CREATE TABLE tuning_job (
   jobID              INT UNSIGNED  NOT NULL AUTO_INCREMENT,
   subID              INT UNSIGNED  NOT NULL,
@@ -400,7 +288,7 @@ CREATE TABLE tuning_job (
   CONSTRAINT fk_job_user FOREIGN KEY (userID) REFERENCES `user` (userID)
 ) ENGINE=InnoDB;
 
--- System-wide settings the server must read (e.g. autoTuneLevel).
+-- System-wide settings
 CREATE TABLE system_setting (
   setKey       VARCHAR(50)  NOT NULL,
   setValue     VARCHAR(255) NOT NULL,
@@ -410,13 +298,7 @@ CREATE TABLE system_setting (
   CONSTRAINT fk_setting_user FOREIGN KEY (userID) REFERENCES `user` (userID)
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- PREDICTION: history kept. predCheckpoint is the carry-mark slot that
--- triggered it. Per (enrollment, checkpoint) at most one row is current;
--- the application sets older rows to predIsCurrent = 0 in the same
--- transaction as the insert. predShap should hold feature names, the
--- base value and the class index so the explanation is reproducible.
--- ---------------------------------------------------------------------
+-- Predictions; one current row per student, class and checkpoint
 CREATE TABLE prediction (
   predID             BIGINT UNSIGNED  NOT NULL AUTO_INCREMENT,
   userID             INT UNSIGNED     NOT NULL,
@@ -443,11 +325,7 @@ CREATE TABLE prediction (
   CONSTRAINT fk_pred_model FOREIGN KEY (modelID) REFERENCES ml_model (modelID)
 ) ENGINE=InnoDB;
 
--- ---------------------------------------------------------------------
--- INTEGRITY CHECK VIEWS (both should return zero rows)
--- Plain FKs cannot enforce these cross-table rules; the application
--- enforces them and these views prove it in tests.
--- ---------------------------------------------------------------------
+-- Checks: both views should return no rows
 CREATE VIEW v_check_prediction_model_subject AS
 SELECT p.predID, p.userID, p.offerID, p.modelID,
        so.subID AS enrollmentSubID, m.subID AS modelSubID
@@ -464,27 +342,10 @@ SELECT e.userID, e.offerID, e.harvestedDsID,
   JOIN dataset d           ON d.dsID     = e.harvestedDsID
  WHERE so.subID <> d.subID;
 
--- DATA DICTIONARY: lists every column that carries a comment (codes etc.)
---   SELECT TABLE_NAME, COLUMN_NAME, COLUMN_COMMENT
---     FROM information_schema.COLUMNS
---    WHERE TABLE_SCHEMA = 'emse' AND COLUMN_COMMENT <> ''
---    ORDER BY TABLE_NAME, ORDINAL_POSITION;
-
--- Dashboard / harvest: enrollments ready to harvest for one subject
--- (replace :subID). "Complete" = has a final mark and not yet harvested.
---   SELECT e.*
---     FROM enrollment e
---     JOIN subject_offering so ON so.offerID = e.offerID
---    WHERE so.subID = :subID
---      AND e.enrFinalMark IS NOT NULL
---      AND e.harvestedDsID IS NULL;
-
--- ---------------------------------------------------------------------
--- TRIGGERS (run with the mysql client; DELIMITER is a client command)
--- ---------------------------------------------------------------------
+-- Triggers
 DELIMITER $$
 
--- Lock subNumSlots once carry marks or a model exist for the subject.
+-- Lock the number of carry marks once marks or a model exist
 CREATE TRIGGER trg_subject_slots_lock
 BEFORE UPDATE ON subject
 FOR EACH ROW
@@ -501,9 +362,7 @@ BEGIN
   END IF;
 END$$
 
--- An enrollment can only be harvested if it has a final mark.
--- (A CHECK cannot do this: MySQL forbids CHECK on a column that has a
--- referential action, and harvestedDsID uses ON DELETE SET NULL.)
+-- Only an enrollment with a final mark can be harvested
 CREATE TRIGGER trg_enrollment_harvest_needs_final
 BEFORE UPDATE ON enrollment
 FOR EACH ROW
@@ -514,8 +373,7 @@ BEGIN
   END IF;
 END$$
 
--- A dataset's records are frozen while any ml_model row points at it (dsID).
--- To delete a dataset, the application first removes its unapplied trial models.
+-- Lock a dataset's records while a model uses it
 CREATE TRIGGER trg_dataset_record_frozen_bi
 BEFORE INSERT ON dataset_record
 FOR EACH ROW
@@ -546,8 +404,7 @@ BEGIN
   END IF;
 END$$
 
--- A carry mark must fit its slot: slot within the subject's subNumSlots,
--- and mark within the slot maximum (no subject_slot row = 20).
+-- A carry mark must fit its slot and maximum
 CREATE TRIGGER trg_carry_mark_max_bi
 BEFORE INSERT ON carry_mark
 FOR EACH ROW
@@ -586,9 +443,7 @@ BEGIN
   END IF;
 END$$
 
--- Slot maximum: slot must exist for the subject, and the effective maximum
--- (row value, or 20 when there is no row) cannot change once any carry
--- mark exists in that slot of the subject.
+-- Lock a slot maximum once marks exist
 CREATE TRIGGER trg_subject_slot_bi
 BEFORE INSERT ON subject_slot
 FOR EACH ROW
@@ -628,7 +483,7 @@ BEGIN
   END IF;
 END$$
 
--- Final mark: at most the subject's maximum (subFinalMax).
+-- Final mark can't exceed the subject's maximum
 CREATE TRIGGER trg_enrollment_final_max_bi
 BEFORE INSERT ON enrollment
 FOR EACH ROW
@@ -651,9 +506,7 @@ BEGIN
   END IF;
 END$$
 
--- The final mark maximum cannot change once any final mark exists for the
--- subject (a new maximum would reinterpret the marks already entered).
--- Dataset uploads do not lock it: training data is stored on 0-20.
+-- Lock the final mark maximum once a final mark exists
 CREATE TRIGGER trg_subject_final_max_lock
 BEFORE UPDATE ON subject
 FOR EACH ROW

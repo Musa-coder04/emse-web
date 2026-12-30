@@ -1,16 +1,4 @@
-"""Demo data for trying the prototype locally (`flask --app wsgi seed-demo`).
-Every demo account uses the password Passw0rd! and does not need a reset.
-
-What it sets up (all made up; the training records are synthetic):
-- admin, two lecturers (Dr. Aiman, Dr. Farah) and 16 students
-- four subjects: CS101, CS204, MA110 (CM3/CM4 out of 50/100) and IS230
-  (coursework only, group project)
-- a synthetic training dataset per subject, a trained model per subject
-  (unless --no-train), and current predictions for the open classes
-- current semester classes with ongoing, withdrawn and complete students
-- a closed class from last semester (finished, not harvested yet, so the
-  admin can try Harvest), and two unclaimed classes for claiming
-Running it again adds only what is missing."""
+"""Demo accounts, classes and synthetic training data."""
 import datetime as dt
 import hashlib
 import random
@@ -25,7 +13,7 @@ PASSWORD = "Passw0rd!"
 SEM_NOW, SEM_PAST = "2026/2027-1", "2025/2026-2"
 
 LECTURERS = [("aiman@emse.local", "Dr. Aiman", "L0001"), ("farah@emse.local", "Dr. Farah Nadia", "L0002")]
-# code, name, slots, assessment type (E exam + coursework, C coursework only)
+# code, name, slots, assessment type
 SUBJECTS = [("CS101", "Intro to Programming", 3, "E"), ("CS204", "Data Structures", 2, "E"),
             ("MA110", "Discrete Mathematics", 4, "E"), ("IS230", "Group Project Studio", 3, "C")]
 SLOT_MAX = {"MA110": {3: 50, 4: 100}, "IS230": {3: 40}}  # other slots keep the default of 20
@@ -50,8 +38,8 @@ OFFERINGS = [
     ("CS101", SEM_PAST, "A", "aiman@emse.local", True),  # finished and closed
 ]
 
-# (studNo, subject, semester, group): (raw carry marks, absences, study time, past failures,
-#  activities, final mark or None, withdrawn?)
+# (student, subject, semester, group): (carry marks, absences, study time,
+# past failures, activities, final mark, withdrawn)
 ENROLLMENTS = {
     # CS101 A: three slots, all out of 20
     ("2023145001", "CS101", SEM_NOW, "A"): ([15.5, 16], 1, 3, 0, 1, None, False),
@@ -75,13 +63,13 @@ ENROLLMENTS = {
     ("2023145048", "MA110", SEM_NOW, "A"): ([13, 12, 31], 1, 2, 0, 0, None, False),
     ("2023147003", "MA110", SEM_NOW, "A"): ([16.5, 17, 44, 88], 0, 3, 0, 1, 17, False),
     ("2023145104", "MA110", SEM_NOW, "A"): ([9, 10.5, 22], 5, 2, 1, 1, None, False),
-    # IS230 A: coursework only (CM3 is the group project, out of 40)
+    # IS230 A: coursework only, CM3 out of 40
     ("2023145052", "IS230", SEM_NOW, "A"): ([14], 2, 2, 0, 1, None, False),
     ("2023145063", "IS230", SEM_NOW, "A"): ([16, 15.5], 0, 3, 0, 1, None, False),
     ("2023145085", "IS230", SEM_NOW, "A"): ([9.5, 8], 6, 1, 1, 0, None, False),
     ("2023145117", "IS230", SEM_NOW, "A"): ([12, 13], 3, 2, 0, 1, None, False),
     ("2023145104", "IS230", SEM_NOW, "A"): ([11, 12.5, 30], 2, 2, 0, 1, 14.5, False),
-    # CS101 A last semester: everyone finished or withdrew, class closed
+    # CS101 A last semester: closed class
     ("2022144021", "CS101", SEM_PAST, "A"): ([13, 14, 12.5], 2, 2, 0, 1, 13.5, False),
     ("2022144035", "CS101", SEM_PAST, "A"): ([17, 16.5, 18], 0, 3, 0, 1, 17.5, False),
     ("2023145117", "CS101", SEM_PAST, "A"): ([6.5, 7], 11, 1, 2, 0, 8, False),
@@ -100,9 +88,7 @@ def _user(email, name, role):
 
 
 def _synthetic_records(num_slots: int, n: int, seed: int) -> list[dict]:
-    """Made-up finished students on the 0-20 scale. Final mark follows the carry
-    marks plus behaviour, with noise; a few records stop early (later CMs blank)
-    so masking has something real to learn from."""
+    """Generate made-up finished students on the 0-20 scale."""
     rnd = random.Random(seed)
     out = []
     for _ in range(n):
@@ -113,7 +99,7 @@ def _synthetic_records(num_slots: int, n: int, seed: int) -> list[dict]:
         act = 1 if rnd.random() < min(0.95, ability / 18) else 0
         cms = [min(20, max(0, round(ability + rnd.gauss(0, 2.2), 1))) for _ in range(num_slots)]
         if rnd.random() < 0.1:  # incomplete record: keep CM1..CMj only
-            j = max(2, rnd.randint(1, num_slots))  # training records always have CM1 and CM2
+            j = max(2, rnd.randint(1, num_slots))  # CM1 and CM2 are always present
             cms = cms[:j] + [None] * (num_slots - j)
         trend = 0.15 * (cms[-1] - cms[0]) if cms[-1] is not None else 0
         final = ability + trend + 0.6 * (study - 2.5) - 0.25 * absences + 0.6 * act - 0.8 * fails + rnd.gauss(0, 1.6)
@@ -223,7 +209,7 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
                 try:
                     run_prediction(e, off.lectUserID)
                     n += 1
-                except Exception as err:  # noqa: BLE001  (e.g. coursework-only, all marks in)
+                except Exception as err:  # noqa: BLE001
                     log(f"  no prediction for {code} {group} student {e.userID}: {err}")
         log(f"  {n} predictions run")
     return ("Demo data ready. Log in as admin@emse.local, aiman@emse.local, farah@emse.local "

@@ -1,10 +1,4 @@
-"""Auto-tune worker: runs one tuning_job in its own process.
-
-    python -m ml.tune_job --job <jobID>
-
-Started by app.tuning.launch_process. Writes progress to the job row after every
-candidate, then registers the winners as inactive model versions.
-"""
+"""Background worker that runs one Auto-tune job."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 
 
 def run_job(job_id: int, n_per_model: int | None = None) -> None:
-    """Run inside an app context. n_per_model overrides the level (tests only)."""
+    """Run the job and save its result."""
     from flask import current_app
 
     from app.db_models import Subject, TuningJob, db
@@ -36,21 +30,21 @@ def run_job(job_id: int, n_per_model: int | None = None) -> None:
         subject = db.session.get(Subject, job.subID)
         coursework_only = subject.subAssessType == "C"
 
-        # start_auto_tune leaves the chosen split here; the winning settings replace it at the end.
+        # The split chosen by the admin
         test_size = (job.jobSettings or {}).get("testSize", DEFAULT_TEST_SIZE)
 
         def progress(done, total):
             job.jobProgressDone, job.jobProgressTotal = done, total
-            job.jobTimeoutSec = new_limit(job)  # still working: move the time limit along
+            job.jobTimeoutSec = new_limit(job)  # Extend the time limit
             db.session.commit()
 
         result = search(dataset_frame(job.jobDatasetIDs), subject.subNumSlots, current_settings(subject),
                         n_per_model or LEVELS[job.jobLevel], coursework_only, progress=progress, note=note,
                         test_size=test_size)
         note_scores(note, result.metrics)
-        db.session.commit()  # end the read snapshot so the refresh sees the web server's writes
+        db.session.commit()  # Commit, so the next read is up to date
         db.session.refresh(job)
-        if job.jobState != "running":  # reaped (timeout) while finishing
+        if job.jobState != "running":  # Stopped while finishing
             return
         if job.jobNote == DATASETS_CHANGED:
             job.jobState, job.jobEndedAt = "discarded", datetime.now()
@@ -58,8 +52,7 @@ def run_job(job_id: int, n_per_model: int | None = None) -> None:
             note(DISCARD_MSG, bad=True)
             return
         x, r = register_search_result(subject, job.jobDatasetIDs, result, current_app.config["ARTIFACT_ROOT"])
-        # Finish only if nothing changed while the models were saved: a timeout, or a dataset
-        # change that marked the job. The UPDATE sees the latest committed row, not a snapshot.
+        # Finish only if the job was not stopped or changed meanwhile
         finished = TuningJob.query.filter(
             TuningJob.jobID == job_id, TuningJob.jobState == "running", TuningJob.jobNote.is_(None)
         ).update({"jobState": "done", "jobEndedAt": datetime.now(),

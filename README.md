@@ -54,6 +54,43 @@ EMSE handles personal data about students (names, student numbers, marks, absenc
 - **Actions are audited** (logins, uploads, predictions, report exports).
 - **Consent is not recorded yet.** In this prototype, the forms that take personal data (lecturer CSV upload, admin account import, admin dataset upload) show a notice, but the system does not store who agreed to what. A full version would add a consent step for students at first login, an authorisation confirmation on uploads, and a "pending consent" state for imported accounts, each saved with who agreed and when.
 
+## Design notes
+
+Rules that the code depends on. Read these before changing it.
+
+**Database**
+
+- `database/schema.sql` is the source of truth. MySQL tables are created by running it, not by `db.create_all()`.
+- Codes stored in the database:
+
+| Column | Codes |
+|--------|-------|
+| `userRole` | S student, L lecturer, A admin |
+| `subAssessType` | E final exam + coursework, C coursework only |
+| `enrStatus` | O ongoing, W withdrawn, C complete (always has a final mark) |
+| `dsSource` | C CSV upload, H harvest |
+| `modelAlgorithm` | X XGBoost, R Random Forest |
+| `predTier` | 0 At Risk, 1 Monitor, 2 On Track |
+| `jobKind` | A Auto-tune, M manual training |
+
+- Only one XGBoost model per subject can be active. Random Forest never serves predictions.
+- If the meaning of a carry mark changes after marks or a model exist, create a new subject.
+- Re-running a prediction keeps the old one as history; only one per student, class and checkpoint is current.
+
+**Model**
+
+- SHAP values are in log-odds for the predicted class: the base value plus all the SHAP values equals the model's raw score for that class.
+- A missing behavioural value is passed to XGBoost as missing. This is provisional, because the model may not have been trained on real gaps (`ALLOW_MISSING_BEHAVIOURAL` in `predictor.py`).
+- Coursework-only subjects have no Random Forest baseline and no score at the last checkpoint, where the carry marks already settle the result.
+- XGBoost and Random Forest train on one thread, because multi-threaded training hung on Windows.
+- Auto-tune uses 5-fold cross-validation on the training part only, and picks the settings with the best average macro F1 across checkpoints.
+
+**Other**
+
+- Process logs must never contain names, emails, ID numbers or passwords.
+- Attendance is only displayed; it is never a model input. The total number of sessions is saved in the lecturer's browser, not in the database.
+- `serve.py` reads `EMSE_HOST` (default `0.0.0.0`) and `EMSE_PORT` (default `8000`).
+
 ## Project layout
 
 ```

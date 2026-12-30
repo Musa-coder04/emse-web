@@ -1,4 +1,4 @@
-"""One email + password form; the server redirects by the role on the account."""
+"""Login; each role is sent to its own dashboard."""
 from functools import wraps
 
 from flask import (Blueprint, abort, jsonify, redirect, render_template, request,
@@ -25,8 +25,7 @@ def current_user() -> User | None:
 
 
 def role_required(role: str, allow_must_change: bool = False):
-    """Guard a view for one role ('A', 'L' or 'S'). API paths get 401/403 JSON,
-    pages get redirected to the landing page."""
+    """Allow a page for one role only."""
     def deco(view):
         @wraps(view)
         def wrapped(*args, **kwargs):
@@ -55,7 +54,7 @@ def login():
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
     user = User.query.filter_by(userEmail=email).first()
-    # One generic message for every failure (unknown email, wrong password, disabled).
+    # One message for every failed login
     if user is None or not user.userIsActive or not check_password_hash(user.userPasswordHash, password):
         return jsonify(error="Invalid email or password."), 401
     session.clear()
@@ -87,7 +86,7 @@ def change_password():
 
 @bp.get("/api/me")
 def me():
-    """Who is signed in; every dashboard calls this first."""
+    """The signed-in user."""
     user = current_user()
     if user is None:
         return jsonify(error="not signed in"), 401
@@ -103,7 +102,7 @@ def me():
 
 @bp.patch("/api/profile")
 def update_profile():
-    """Own full name only. Email and ID numbers are managed by an admin."""
+    """Update own name."""
     user = current_user()
     if user is None:
         return jsonify(error="not signed in"), 401

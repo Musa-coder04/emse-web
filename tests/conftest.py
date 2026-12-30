@@ -1,5 +1,4 @@
-"""Shared test fixtures. DB tests run against a throwaway `emse_test` database
-built from database/schema.sql; the real `emse` database is never touched."""
+"""Shared test fixtures; uses a separate emse_test database."""
 from __future__ import annotations
 
 import os
@@ -18,8 +17,7 @@ TEST_URL = f"mysql+pymysql://root@127.0.0.1/{TEST_DB}?charset=utf8mb4"
 
 
 def make_frame(n: int = 200, slots: int = 2, seed: int = 0) -> pd.DataFrame:
-    """Synthetic training data in EMSE column names. Final marks are spread over
-    3-19, so every tier has plenty of rows; the CMs track the final mark."""
+    """Make synthetic training data."""
     rng = np.random.default_rng(seed)
     final = rng.integers(3, 20, n).astype(float)
     cms, prev = {}, final
@@ -36,7 +34,7 @@ def make_frame(n: int = 200, slots: int = 2, seed: int = 0) -> pd.DataFrame:
 
 
 def frame_to_csv(df: pd.DataFrame) -> str:
-    """EMSE frame -> the semicolon CSV layout the dataset upload accepts."""
+    """Convert the test data to an upload CSV."""
     names = {f"CM{k}": f"cm{k}" for k in range(1, 6)}
     names.update(study_time="studyTime", past_failures="pastFailures", final_mark="finalMark")
     out = df.rename(columns=names)
@@ -63,7 +61,7 @@ def db_url():
 
 
 class _Launcher:
-    """Stands in for the real process launcher: records calls, starts nothing."""
+    """Fake launcher that starts nothing."""
     def __init__(self):
         self.calls = []
 
@@ -120,7 +118,7 @@ def admin_client(app):
 
 def make_subject(admin_client, code: str = "POR101", assess: str = "E", slots: int = 2,
                  frame: pd.DataFrame | None = None) -> int:
-    """Create a subject and upload one dataset for it through the admin API; returns subID."""
+    """Create a subject with one dataset."""
     r = admin_client.post("/admin/api/subjects",
                           json={"code": code, "name": f"{code} test", "numSlots": slots, "assessType": assess,
                                 "finalMax": 20})  # make_frame's final marks are 0-20

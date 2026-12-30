@@ -1,5 +1,4 @@
-"""Final mark maximum per subject: marks are stored as typed, tiered by
-percentage, and converted to 0-20 (rounded down) only for training data."""
+"""Tests for the final mark maximum."""
 from decimal import Decimal as D
 
 import pytest
@@ -80,7 +79,7 @@ def test_db_locks_final_max_after_marks(app):
     db.session.commit()   # other columns stay editable
 
 
-# ---- endpoints -------------------------------------------------------------------
+# endpoints
 from app.db_models import CarryMark, DatasetRecord, Lecturer  # noqa: E402
 from app.services import harvest  # noqa: E402
 from tests.conftest import frame_to_csv, make_frame  # noqa: E402

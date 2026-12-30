@@ -1,11 +1,4 @@
-"""Hyperparameter search for one subject (pure: no database, no web).
-
-Same split as training (ml.train_subject.make_split). Each candidate setting is
-scored by 5-fold stratified CV on the TRAINING part only, with masking applied
-to every training fold. Objective: macro F1 averaged over checkpoints (one model
-serves every checkpoint). XGBoost and Random Forest are searched independently;
-each winner is refit on the whole training part and scored on the test part.
-"""
+"""Search for the best model settings with 5-fold cross-validation."""
 from __future__ import annotations
 
 import itertools
@@ -39,7 +32,7 @@ class SearchResult:
 
 def tune_allowed(df: pd.DataFrame, num_slots: int, coursework_only: bool,
                  test_size: float = DEFAULT_TEST_SIZE) -> tuple[bool, str | None]:
-    """Whether a 5-fold search is possible on this data, with a plain reason if not."""
+    """Check that there is enough data for 5 folds."""
     try:
         split = make_split(df, num_slots, test_size=test_size)
     except ValueError as err:
@@ -53,7 +46,7 @@ def tune_allowed(df: pd.DataFrame, num_slots: int, coursework_only: bool,
 
 
 def candidates(kind: str, start: dict, n: int, seed: int = CANDIDATE_SEED) -> list[dict]:
-    """`start` first, then distinct random combinations of the suggested values."""
+    """The starting settings, then random combinations."""
     space = SUGGESTIONS[kind]
     keys = list(space)
     grid = [dict(zip(keys, combo)) for combo in itertools.product(*(space[k] for k in keys))]
@@ -72,7 +65,7 @@ def candidates(kind: str, start: dict, n: int, seed: int = CANDIDATE_SEED) -> li
 
 
 def describe(one_model: dict) -> str:
-    """'class balancing on, learning rate 0.05, tree depth 4' for the process log."""
+    """Describe the settings in words for the log."""
     def shown(v):
         return ("on" if v else "off") if isinstance(v, bool) else "no limit" if v is None else f"{v:g}"
     return ", ".join(f"{LABELS[k].lower()} {shown(v)}" for k, v in one_model.items())

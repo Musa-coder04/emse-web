@@ -1,11 +1,4 @@
-"""Auto-tune and manual-train jobs: levels, estimates, starting, applying,
-discarding, timeouts and the background process.
-
-A job row (tuning_job) tracks every run. Auto-tune (kind A) runs in its own
-Python process (ml/tune_job.py) so a slow or hung search never touches the web
-process; manual training (kind M) runs inside the request. Candidate models are
-saved as inactive ml_model versions; apply() activates one.
-"""
+"""Start, track, apply and stop Auto-tune and training jobs."""
 from __future__ import annotations
 
 import ctypes
@@ -25,7 +18,7 @@ LEVELS = {"quick": 8, "standard": 24, "thorough": 48}
 LEVEL_KEY = "autoTuneLevel"
 DEFAULT_LEVEL = "standard"
 DEFAULT_SEC_PER_CANDIDATE = 14.0
-STALL_SEC = 1800   # a run is stopped only after this long without finishing a combination
+STALL_SEC = 1800   # Stop a run after this long without progress
 
 BUSY = "Auto-tune is already running for {code}. Try again when it finishes."
 TIMEOUT_MSG = "Auto-tune stopped making progress and was stopped"
@@ -43,7 +36,7 @@ class TuningConflict(Exception):
     pass
 
 
-# ---------------------------------------------------------------- level and estimates
+# level and estimates
 def get_level() -> str:
     row = db.session.get(SystemSetting, LEVEL_KEY)
     return row.setValue if row is not None and row.setValue in LEVELS else DEFAULT_LEVEL
@@ -63,7 +56,7 @@ def set_level(level: str, user) -> None:
 
 
 def sec_per_candidate(sub_id: int | None = None) -> float:
-    """Average from the subject's own past runs (bigger datasets take longer), else from every subject's."""
+    """Average time per combination from past runs."""
     q = (db.session.query(db.func.avg(TuningJob.jobSecPerCandidate))
          .filter(TuningJob.jobKind == "A", TuningJob.jobSecPerCandidate.isnot(None)))
     own = q.filter(TuningJob.subID == sub_id).scalar() if sub_id else None
@@ -82,7 +75,7 @@ def estimate_seconds(level: str, coursework_only: bool, sub_id: int | None = Non
 
 
 def seconds_left(job) -> int:
-    """Rough time until a running Auto-tune has tried all its combinations, at its own speed so far."""
+    """Estimated time left."""
     pace = run_seconds(job) / job.jobProgressDone if job.jobProgressDone else sec_per_candidate(job.subID)
     return math.ceil(max(0, job.jobProgressTotal - job.jobProgressDone) * pace)
 
@@ -92,15 +85,14 @@ def run_seconds(job) -> float:
 
 
 def new_limit(job) -> int:
-    """jobTimeoutSec counts from the start of the run. The worker moves it along after every
-    combination, so a big dataset or a slow laptop is fine and only a stuck run is stopped."""
+    """New time limit, extended after every combination."""
     return math.ceil(run_seconds(job)) + STALL_SEC
 
 
-# ---------------------------------------------------------------- queries
+# queries
 def _active_ds_ids(sub_id: int, latest: bool = False) -> list[int]:
     q = Dataset.query.filter_by(subID=sub_id, dsIsRetired=False).order_by(Dataset.dsID)
-    if latest:  # a locking read sees other requests' commits, not this transaction's snapshot
+    if latest:  # Lock the row and read its latest state
         q = q.with_for_update(read=True)
     return [d.dsID for d in q]
 
@@ -126,9 +118,9 @@ def latest_job(sub_id: int) -> TuningJob | None:
     return TuningJob.query.filter_by(subID=sub_id).order_by(TuningJob.jobID.desc()).first()
 
 
-# ---------------------------------------------------------------- actions
+# actions
 def start_auto_tune(subject, user, test_size: float | None = None) -> TuningJob:
-    """test_size None keeps the split of the subject's current model."""
+    """Start an Auto-tune run in the background."""
     from ml.tune import tune_allowed
     busy = running_job()
     if busy is not None:
@@ -154,7 +146,7 @@ def start_auto_tune(subject, user, test_size: float | None = None) -> TuningJob:
     try:
         job.jobPid = launcher(job.jobID)
         job.jobProcStart = process_start_time(job.jobPid)
-    except Exception as err:  # the process could not start: do not leave a "running" ghost
+    except Exception as err:  # The process could not start
         job.jobState, job.jobError, job.jobEndedAt = "failed", f"Could not start Auto-tune: {err}"[:255], datetime.now()
         db.session.commit()
         raise
@@ -194,8 +186,7 @@ def run_manual(subject, settings_raw: dict, user, note=steps.silent, test_size: 
 
 
 def apply(job_id: int, sub_id: int, user) -> MlModel:
-    # Claim the result with one conditional UPDATE: it sees the latest committed row and locks it,
-    # so a discard or a second Apply from another tab cannot slip in between the check and the write.
+    # Claim the result in one update so it can't be applied twice
     claimed = TuningJob.query.filter(
         TuningJob.jobID == job_id, TuningJob.subID == sub_id, TuningJob.jobState == "done",
         TuningJob.xgbModelID.isnot(None)).update({"jobState": "applied"}, synchronize_session=False)
@@ -216,9 +207,8 @@ def apply(job_id: int, sub_id: int, user) -> MlModel:
 
 
 def discard_pending(sub_id: int, note: str | None) -> None:
-    """Throw away the subject's waiting result. With note=DATASETS_CHANGED a
-    running Auto-tune is also marked, so its result is discarded when it ends."""
-    # Bulk UPDATEs act on the latest committed rows, so a job that finished a moment ago is caught.
+    """Discard the subject's waiting result."""
+    # Bulk update, so a job that just finished is included
     TuningJob.query.filter_by(subID=sub_id, jobState="done").update(
         {"jobState": "discarded", "jobNote": note}, synchronize_session=False)
     if note == DATASETS_CHANGED:
@@ -229,12 +219,12 @@ def discard_pending(sub_id: int, note: str | None) -> None:
 
 
 def reap(job: TuningJob) -> None:
-    """Stop a running Auto-tune that has passed its time limit (see new_limit)."""
+    """Stop a run that passed its time limit."""
     if job.jobState != "running" or not job.jobTimeoutSec or job.jobStartedAt is None:
         return
     if run_seconds(job) <= job.jobTimeoutSec:
         return
-    if _is_ours(job):  # never kill a program that has since been given the same PID
+    if _is_ours(job):  # Check it is still the same process
         kill_process(job.jobPid)
     job.jobState, job.jobError, job.jobEndedAt = "failed", TIMEOUT_MSG, datetime.now()
     audit(job.userID, "AUTO_TUNE_FAILED", "tuning_job", job.jobID, {"error": TIMEOUT_MSG})
@@ -243,7 +233,7 @@ def reap(job: TuningJob) -> None:
 
 
 def sweep_interrupted() -> int:
-    """On start-up: running jobs whose process is gone become 'interrupted'."""
+    """Mark running jobs whose process is gone as interrupted."""
     n = 0
     for job in TuningJob.query.filter_by(jobState="running").all():
         if not _is_ours(job):
@@ -254,7 +244,7 @@ def sweep_interrupted() -> int:
     return n
 
 
-# ---------------------------------------------------------------- process control (Windows)
+# process control (Windows)
 def launch_process(job_id: int) -> int:
     log_dir = PROJECT_DIR / "logs"
     log_dir.mkdir(exist_ok=True)
@@ -268,8 +258,7 @@ def launch_process(job_id: int) -> int:
 
 
 def _is_ours(job: TuningJob) -> bool:
-    """The job's worker is still running: its PID is alive AND was started at the
-    recorded time (Windows reuses PIDs, so a PID alone could be another program)."""
+    """Check that the job's process is still running."""
     if not job.jobPid or not pid_alive(job.jobPid):
         return False
     started = process_start_time(job.jobPid)
@@ -277,7 +266,7 @@ def _is_ours(job: TuningJob) -> bool:
 
 
 def process_start_time(pid: int) -> int | None:
-    """Creation time of a process (FILETIME as int), or None if it is gone."""
+    """Creation time of a process, or None if it is gone."""
     kernel32 = ctypes.windll.kernel32
     handle = kernel32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
     if not handle:
@@ -291,7 +280,7 @@ def process_start_time(pid: int) -> int | None:
 
 
 def pid_alive(pid: int) -> bool:
-    # Never os.kill(pid, 0) on Windows: signal 0 is CTRL_C_EVENT.
+    # os.kill(pid, 0) is unsafe on Windows
     PROCESS_QUERY_LIMITED_INFORMATION, STILL_ACTIVE = 0x1000, 259
     kernel32 = ctypes.windll.kernel32
     handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))

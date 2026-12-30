@@ -2,12 +2,11 @@
 <html lang="en">
 <head>
 <script>
-  // Apply the theme before first paint. The choice (light | dark | system) is stored in emse-theme-mode;
-  // emse-theme always holds the resolved "light" or "dark", because the dashboards read it straight into data-theme.
+  // Set the theme before the page is drawn
   (function () {
     var mode, saved, valid = /^(light|dark|system)$/;
     try { mode = localStorage.getItem("emse-theme-mode"); saved = localStorage.getItem("emse-theme"); } catch (e) {}
-    // No mode yet: a theme saved earlier counts as the person's choice; a new visitor follows the system.
+    // First visit: follow the device theme
     if (!valid.test(mode)) mode = saved === "light" || saved === "dark" ? saved : "system";
     var theme = mode !== "system" ? mode : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     var root = document.documentElement;
@@ -111,7 +110,7 @@
       </div>
     </div>
 
-    <!-- ============ DASHBOARD VIEW ============ -->
+    <!-- DASHBOARD VIEW -->
     <div class="view active" id="view-dashboard">
       <div class="topbar">
         <div><div class="page-title">Dashboard</div><div class="page-sub">Your current standing across enrolled subjects</div></div>
@@ -142,7 +141,7 @@
       </div>
     </div>
 
-    <!-- ============ MY SUBJECTS VIEW ============ -->
+    <!-- MY SUBJECTS VIEW -->
     <div class="view" id="view-subjects">
       <div class="topbar">
         <div><div class="page-title">My Subjects</div><div class="page-sub">All enrolled subjects and your current standing</div></div>
@@ -160,7 +159,7 @@
       </div>
     </div>
 
-    <!-- ============ ASSESSMENTS VIEW ============ -->
+    <!-- ASSESSMENTS VIEW -->
     <div class="view" id="view-marks">
       <div class="topbar">
         <div><div class="page-title">Carry Marks</div><div class="page-sub">Your marks for each subject. Each subject has its own number of carry marks.</div></div>
@@ -178,7 +177,7 @@
       </div>
     </div>
 
-    <!-- ============ MY RESULTS VIEW ============ -->
+    <!-- MY RESULTS VIEW -->
     <div class="view" id="view-results">
       <div class="topbar">
         <div><div class="page-title">My Results</div><div class="page-sub">Why each subject is predicted the way it is, and what you can do about it</div></div>
@@ -211,7 +210,7 @@
       </div>
     </div>
 
-    <!-- ============ PROFILE VIEW ============ -->
+    <!-- PROFILE VIEW -->
     <div class="view" id="view-profile">
       <div class="topbar">
         <div><div class="page-title">Profile</div><div class="page-sub">Your personal information and password</div></div>
@@ -227,10 +226,7 @@
 <script src="../../static/js/tooltip.js"></script>
 <script src="../../static/js/theme.js"></script>
 <script>
-  /* ============ STUDENT: read-only view of own data (from /student/api/subjects) ============
-     pred is the tier of the latest current prediction ('pending' if never predicted).
-     Attendance needs a total-sessions figure that the schema does not store yet (open question),
-     so it shows as "—" here. */
+  /* Student page: own marks and predictions */
   const TIER_LABEL = { 'at-risk': 'At Risk', 'monitor': 'Monitor', 'on-track': 'On Track', 'pending': 'Not predicted', 'withdrawn': 'Withdrawn' };
   let subjectsData = [];
   const attendancePct = s => (s.sessions && s.absences != null ? Math.max(0, (s.sessions - s.absences) / s.sessions * 100) : null);
@@ -261,14 +257,12 @@
     }).join('');
   }
 
-  /* ---- performance card: Bars (tier counts) or Stats (the five inputs behind one subject's prediction) ----
-     Stats uses a 0-100 DISPLAY scale only. It is not the model's weighting; the SHAP view explains the prediction. */
+  /* Performance chart (display only, not the model's weights) */
   const STYLE_KEY = 'emse-chart-style';
   let perfMode = 'bars', perfChart = null, perfReady = false;
   try { if (localStorage.getItem(STYLE_KEY) === 'stats') perfMode = 'stats'; } catch (e) { /* storage unavailable */ }
   const withAlpha = (hex, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); if (!m) return hex; const n = parseInt(m[1], 16); return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`; };
-  // One axis per model input: every carry mark of the subject (CM1..CMn) plus absences (shown as presence),
-  // study time, past failures (shown as clean record) and activities. Missing values leave a gap.
+  // One axis per model input
   function statProfile(s) {
     const labels = [], values = [], raw = [];
     s.cm.forEach((v, i) => {
@@ -286,7 +280,7 @@
     return { labels, values, raw };
   }
   function drawPerf() {
-    if (!window.Chart) return;   // Chart.js not loaded: skip the chart, keep the page working
+    if (!window.Chart) return;   // Skip the chart if Chart.js is missing
     if (perfChart) { _charts.splice(_charts.findIndex(c => c.chart === perfChart), 1); perfChart.destroy(); perfChart = null; }
     const t = chartTheme(), canvas = document.getElementById('myPerfChart');
     document.querySelectorAll('#perfStyle button').forEach(b => b.classList.toggle('on', b.dataset.mode === perfMode));
@@ -323,9 +317,9 @@
   });
   document.getElementById('statSubject').addEventListener('change', drawPerf);
 
-  /* ---- My Results: the stored explanation, scored by helpScores() in app.js ---- */
+  /* My Results */
   const TIER_ORDER = ['at-risk', 'monitor', 'on-track'];
-  const TARGET_PCT = { 'monitor': 50, 'on-track': 75 };   // final mark 10/20 and 15/20 as a share of each mark
+  const TARGET_PCT = { 'monitor': 50, 'on-track': 75 };   // Tier cut-offs as a share of the mark
   function todoItems(s, scores, next) {
     const goal = next || 'on-track', pct = TARGET_PCT[goal], out = [];
     const left = s.cm.map((v, k) => (v == null ? k : -1)).filter(k => k >= 0);
@@ -378,7 +372,7 @@
     $('shapSub').textContent = s.prediction.shap.next_class
       ? `How much each factor moved the model toward ${TIER_LABEL[next]}`
       : (cur === 2 ? 'How much each factor kept the model at On Track' : `How much each factor pulled the model away from ${TIER_LABEL[s.pred]}`);
-    if (!window.Chart) return;   // Chart.js not loaded: skip the chart, keep the page working
+    if (!window.Chart) return;   // Skip the chart if Chart.js is missing
     const t = chartTheme(), colors = th => scores.map(x => (x.v >= 0 ? th.onTrack : th.atRisk));
     shapChart = registerChart(new Chart($('shapChart'), {
       type: 'bar',
@@ -390,7 +384,7 @@
   }
   document.getElementById('shapSubject').addEventListener('change', renderShapChart);
 
-  // Charts only build once their loading-container reveals its real-content (a hidden canvas renders at zero size).
+  // Build charts once their section is visible
   document.getElementById('dashboardLoading').addEventListener('skeleton:loaded', () => { perfReady = true; drawPerf(); }, { once: true });
   document.getElementById('resultsLoading').addEventListener('skeleton:loaded', () => { shapReady = true; renderShapChart(); }, { once: true });
 

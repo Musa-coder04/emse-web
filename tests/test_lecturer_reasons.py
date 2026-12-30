@@ -1,4 +1,4 @@
-"""The lecturer's class data carries the stored explanation of each current prediction."""
+"""Class data includes the prediction explanation."""
 from app.db_models import AuditLog, User, db
 from tests.conftest import make_subject
 from tests.test_final_max import _class_with_lecturer

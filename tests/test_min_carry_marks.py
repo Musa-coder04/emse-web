@@ -1,4 +1,4 @@
-"""A training record needs CM1, CM2 and a final mark. A prediction still needs only CM1."""
+"""Training needs CM1 and CM2; prediction needs only CM1."""
 from datetime import datetime, timedelta
 from decimal import Decimal as D
 
@@ -85,7 +85,7 @@ def test_every_demo_record_can_be_trained_on():
     assert all(r["cms"][1] is not None for n in (2, 3, 4) for r in _synthetic_records(n, 320, 7))
 
 
-# ---- Auto-tune's time limit: only a run that stops making progress is stopped ----
+# Auto-tune time limit
 def _job(admin_client):
     sub = db.session.get(Subject, make_subject(admin_client))
     return tuning.start_auto_tune(sub, db.session.get(User, admin_client.admin_id))

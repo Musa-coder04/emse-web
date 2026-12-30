@@ -1,4 +1,4 @@
-"""Database-side logic that sits between the routes and the ML code."""
+"""Prediction, harvest and training logic used by the routes."""
 from __future__ import annotations
 
 import json
@@ -23,15 +23,13 @@ def audit(user_id: int, action: str, entity_type=None, entity_id=None, detail=No
                             logDetail=detail))
 
 
-# ---------------------------------------------------------------- prediction
+# prediction
 def active_model(sub_id: int) -> MlModel | None:
     return MlModel.query.filter_by(subID=sub_id, modelAlgorithm="X", modelIsActive=True).first()
 
 
 def run_prediction(enrollment: Enrollment, actor_id: int) -> Prediction:
-    """On-demand re-run for one enrollment ("responsive monitoring"; nothing
-    auto-updates). Replaces the current prediction for that checkpoint and
-    keeps the old one as history, in one transaction."""
+    """Predict one student and keep the old prediction as history."""
     sub_id = enrollment.offering.subID
     subject = enrollment.offering.subject
     if enrollment.offering.offerClosedAt is not None:
@@ -50,7 +48,7 @@ def run_prediction(enrollment: Enrollment, actor_id: int) -> Prediction:
     if model_row is None:
         raise predictor.PredictionError("this subject has no active XGBoost model yet")
 
-    # Carry marks are stored raw (out of the slot max); the model was trained on 0-20.
+    # Convert to 0-20 for the model; keep the raw marks as a record
     maxes = slot_max_map(enrollment.offering.subject)
     carry = {cm.cmSlot: predictor.scale_to_20(float(cm.cmMark), float(maxes[cm.cmSlot]))
              for cm in enrollment.carry_marks}
@@ -64,7 +62,6 @@ def run_prediction(enrollment: Enrollment, actor_id: int) -> Prediction:
                                  model_row.modelArtifactPath, model_row.modelArtifactSha256)
     result = predictor.predict(model, carry, behaviour)
     shap_payload = {**result["shap"], "probabilities": result["probabilities"]}
-    # Keep the raw marks and slot maxima too, so the 0-20 inputs can be traced back.
     result["inputs_snapshot"]["raw_carry_marks"] = {
         f"CM{cm.cmSlot}": {"mark": float(cm.cmMark), "max": float(maxes[cm.cmSlot])}
         for cm in enrollment.carry_marks if cm.cmSlot <= result["checkpoint"]}
@@ -73,7 +70,7 @@ def run_prediction(enrollment: Enrollment, actor_id: int) -> Prediction:
         userID=enrollment.userID, offerID=enrollment.offerID,
         predCheckpoint=result["checkpoint"], predIsCurrent=True,
     ).update({"predIsCurrent": False})
-    db.session.flush()  # free the uq_pred_one_current slot before the insert
+    db.session.flush()  # Retire the old current prediction first
     pred = Prediction(
         userID=enrollment.userID, offerID=enrollment.offerID, modelID=model_row.modelID,
         predCheckpoint=result["checkpoint"], predTier=result["tier"],
@@ -87,12 +84,9 @@ def run_prediction(enrollment: Enrollment, actor_id: int) -> Prediction:
     return pred
 
 
-# ---------------------------------------------------------------- closing a class
+# closing a class
 def close_offering(off, actor_id: int) -> str | None:
-    """Close a finished class: needs at least one student and every student
-    withdrawn or complete. Returns an error message, or None after closing
-    (caller commits). A closed class is read-only history; harvest and reports
-    still work."""
+    """Close a class once every student is complete or withdrawn."""
     import datetime as dt
     if off.offerClosedAt is not None:
         return "This class is already closed."
@@ -109,11 +103,9 @@ def close_offering(off, actor_id: int) -> str | None:
     return None
 
 
-# ---------------------------------------------------------------- harvest
+# harvest
 def harvest(sub_id: int, admin_id: int) -> Dataset | None:
-    """Manual, admin-triggered. Copies complete, not-yet-harvested enrollments
-    (final mark and at least CM1 and CM2)
-    of a subject into a new de-identified dataset (no userID, no names)."""
+    """Copy finished students into a new de-identified dataset."""
     rows = (Enrollment.query.join(SubjectOffering)
             .filter(SubjectOffering.subID == sub_id,
                     Enrollment.enrFinalMark.isnot(None),
@@ -128,7 +120,7 @@ def harvest(sub_id: int, admin_id: int) -> Dataset | None:
     subject = rows[0].offering.subject
     maxes, fmax = slot_max_map(subject), final_max(subject)
     for rec_no, e in enumerate(rows, start=1):
-        # dataset_record is on the 0-20 scale, like every training dataset.
+        # dataset_record is on the 0-20 scale, like every training dataset
         cms = {cm.cmSlot: to_scale_20(cm.cmMark, maxes[cm.cmSlot]) for cm in e.carry_marks}
         db.session.add(DatasetRecord(
             dsID=ds.dsID, recNo=rec_no,
@@ -143,7 +135,7 @@ def harvest(sub_id: int, admin_id: int) -> Dataset | None:
     return ds
 
 
-# ---------------------------------------------------------------- training
+# training
 def dataset_frame(ds_ids: list[int]) -> pd.DataFrame:
     recs = DatasetRecord.query.filter(DatasetRecord.dsID.in_(ds_ids)).all()
     as_float = lambda v: None if v is None else float(v)  # noqa: E731
@@ -158,9 +150,7 @@ def dataset_frame(ds_ids: list[int]) -> pd.DataFrame:
 
 
 def next_model_version(subject, artifact_root) -> int:
-    """Next model version for a subject: past the highest version in ml_model AND
-    past any v<N> folder already under artifacts/<subCode>/ (a renamed or reused
-    subject code must never overwrite or collide with old artifacts)."""
+    """Next unused model version number."""
     from ml.train_subject import next_version
     db_next = (db.session.query(db.func.max(MlModel.modelVersion))
                .filter_by(subID=subject.subID).scalar() or 0) + 1
@@ -169,9 +159,7 @@ def next_model_version(subject, artifact_root) -> int:
 
 def register_trained(sub_id: int, ds_id: int, saved: dict, meta: dict, metrics: dict,
                      activate: bool = True) -> tuple[MlModel, MlModel | None]:
-    """Insert the XGBoost and RF ml_model rows plus their model_evaluation rows.
-    Only XGBoost can be active (ck_model_serving). No RF row when saved["rf"] is
-    None (coursework-only subjects train no baseline)."""
+    """Save the model and evaluation rows."""
     version = saved["version"]
     if activate:
         MlModel.query.filter_by(subID=sub_id, modelAlgorithm="X", modelIsActive=True) \
@@ -201,8 +189,7 @@ def register_trained(sub_id: int, ds_id: int, saved: dict, meta: dict, metrics: 
 
 
 def current_settings(subject) -> dict:
-    """Settings the next training of this subject starts from: the active models'
-    modelParams, else the new-subject defaults. No "rf" for coursework-only subjects."""
+    """Settings the next training starts from."""
     from ml.params import DEFAULT_SETTINGS
     out = {k: dict(v) for k, v in DEFAULT_SETTINGS.items()}
     x = active_model(subject.subID)
@@ -218,7 +205,7 @@ def current_settings(subject) -> dict:
 
 
 def model_meta(model, artifact_root) -> dict:
-    """What was saved with a trained model (meta.json); {} if there is no model or no file."""
+    """Read a model's meta.json."""
     if model is None:
         return {}
     try:
@@ -228,13 +215,13 @@ def model_meta(model, artifact_root) -> dict:
 
 
 def current_test_size(subject, artifact_root) -> float:
-    """Test share of the subject's active model, so retraining keeps the split; 20% for a new subject."""
+    """Test share of the active model (20% by default)."""
     from ml.params import DEFAULT_TEST_SIZE
     return model_meta(active_model(subject.subID), artifact_root).get("test_size", DEFAULT_TEST_SIZE)
 
 
 def note_scores(note, metrics: dict) -> None:
-    """One process-log line per model and checkpoint."""
+    """Log the scores at each checkpoint."""
     for key, name in (("xgboost", "XGBoost"), ("random_forest", "Random Forest")):
         for k, m in sorted((metrics.get(key) or {}).items()):
             note(f"{name} at CM{k}: {m['macro_f1']:.1%} F1, {m['accuracy']:.1%} accuracy")
@@ -243,11 +230,7 @@ def note_scores(note, metrics: dict) -> None:
 def train_subject_model(subject, ds_ids: list[int], artifact_root, settings: dict | None = None,
                         seed: int = 42, activate: bool = True, note=lambda text: None,
                         test_size: float | None = None):
-    """Train, save and register a new version for the subject from its datasets.
-    Coursework-only subjects (subAssessType C): no Random Forest baseline, and no
-    XGBoost score at the last checkpoint, where the carry marks settle the result
-    (the model is never asked there, and a near-perfect score would mislead).
-    Returns (saved, meta, metrics, xgb_row, rf_row_or_None). Raises ValueError."""
+    """Train, save and register a new model version."""
     from ml.train_subject import save, train
 
     coursework_only = subject.subAssessType == "C"
@@ -266,15 +249,14 @@ def train_subject_model(subject, ds_ids: list[int], artifact_root, settings: dic
     note("Saving the model…")
     saved = save(subject.subCode, xgb, rf, meta, metrics, artifact_root=artifact_root,
                  version=next_model_version(subject, artifact_root))
-    # ml_model.dsID holds one dataset; with several, the newest one is recorded.
+    # With several datasets, record the newest
     x, r = register_trained(subject.subID, max(ds_ids), saved, meta, metrics, activate=activate)
     note(f"Saved as version {saved['version']}")
     return saved, meta, metrics, x, r
 
 
 def register_search_result(subject, ds_ids: list[int], result, artifact_root):
-    """Save and register an Auto-tune winner (ml.tune.SearchResult) as an inactive
-    version. Returns (xgb_row, rf_row_or_None)."""
+    """Save an Auto-tune result as an inactive version."""
     from ml.train_subject import save
     meta = {**result.meta, "dataset_ids": list(ds_ids)}
     if subject.subAssessType == "C":
@@ -285,7 +267,7 @@ def register_search_result(subject, ds_ids: list[int], result, artifact_root):
 
 
 def models_overview(sub_id: int) -> dict:
-    """Data for the admin Models page: XGBoost table and RF baseline table."""
+    """Scores for the Model Configuration page."""
     out = {"xgboost": [], "random_forest": []}
     for m in MlModel.query.filter_by(subID=sub_id).order_by(MlModel.modelVersion.desc()):
         evals = {}
