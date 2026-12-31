@@ -1305,6 +1305,13 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 }
 
 /* Auto-tune panel */
+.tune-alert { margin: 0 0 14px; }
+.tune-alert-row { display: flex; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+.tune-alert dt { flex: 0 0 110px; color: var(--text-muted); }
+.tune-alert dd { margin: 0; min-width: 0; }
+.tune-alert dd strong { display: block; color: var(--text-primary); }
+.tune-alert dd span { font-size: 12px; }
+.tune-alert ~ p + p { margin-top: 8px; }
 .tune-help { margin: 18px 0; padding-top: 16px; border-top: 1px solid var(--border-subtle); line-height: 1.55; }
 .tune-help + p { padding-top: 16px; border-top: 1px solid var(--border-subtle); line-height: 1.55; }
 .tune-help h4 { font-size: 13.5px; color: var(--text-primary); margin-bottom: 4px; }

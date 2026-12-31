@@ -22,6 +22,7 @@ STALL_SEC = 1800   # Stop a run after this long without progress
 
 BUSY = "Auto-tune is already running for {code}. Try again when it finishes."
 TIMEOUT_MSG = "Auto-tune stopped making progress and was stopped"
+NO_DATASET = "Upload or harvest a dataset for this subject first."
 INTERRUPTED_MSG = "Auto-tune was interrupted"
 DISCARD_MSG = "Results discarded: the datasets changed."
 DATASETS_CHANGED = "datasets_changed"
@@ -63,15 +64,37 @@ def sec_per_candidate(sub_id: int | None = None) -> float:
     return float(own or q.scalar() or DEFAULT_SEC_PER_CANDIDATE)
 
 
-def total_candidates(subject, level: str) -> int:
+def combinations(start: dict, level: str) -> dict[str, int]:
+    """Combinations tried per model; Random Forest has fewer to choose from."""
     from ml.tune import candidates
-    start = current_settings(subject)
-    return sum(len(candidates(kind, start[kind], LEVELS[level])) for kind in start)
+    return {kind: len(candidates(kind, start[kind], LEVELS[level])) for kind in start}
 
 
-def estimate_seconds(level: str, coursework_only: bool, sub_id: int | None = None) -> int:
-    n = LEVELS[level] * (1 if coursework_only else 2)
-    return math.ceil(n * sec_per_candidate(sub_id))
+def total_candidates(subject, level: str) -> int:
+    return sum(combinations(current_settings(subject), level).values())
+
+
+def preview(subject, test_size: float | None = None) -> dict:
+    """What an Auto-tune run would use, without starting it."""
+    from ml.train_subject import make_split
+    from ml.tune import tune_allowed
+    ds_ids = _active_ds_ids(subject.subID)
+    if not ds_ids:
+        raise ValueError(NO_DATASET)
+    test_size = test_size or current_test_size(subject, current_app.config["ARTIFACT_ROOT"])
+    df = dataset_frame(ds_ids)
+    ok, why = tune_allowed(df, subject.subNumSlots, subject.subAssessType == "C", test_size)
+    if not ok:
+        raise ValueError(why)
+    split = make_split(df, subject.subNumSlots, test_size=test_size)
+    n_tune, n_test = len(split.X_tr), len(split.X_te)
+    level = get_level()
+    combos = combinations(current_settings(subject), level)
+    total = sum(combos.values())
+    return {"records": {"total": n_tune + n_test, "tuning": n_tune, "test": n_test,
+                        "skipped": len(df) - n_tune - n_test},
+            "testSize": test_size, "level": level, "combinations": combos, "total": total,
+            "estimateSec": math.ceil(total * sec_per_candidate(subject.subID))}
 
 
 def seconds_left(job) -> int:
@@ -127,7 +150,7 @@ def start_auto_tune(subject, user, test_size: float | None = None) -> TuningJob:
         raise TuningBusy(BUSY.format(code=db.session.get(Subject, busy.subID).subCode))
     ds_ids = _active_ds_ids(subject.subID)
     if not ds_ids:
-        raise ValueError("Upload or harvest a dataset for this subject first.")
+        raise ValueError(NO_DATASET)
     coursework_only = subject.subAssessType == "C"
     test_size = test_size or current_test_size(subject, current_app.config["ARTIFACT_ROOT"])
     ok, why = tune_allowed(dataset_frame(ds_ids), subject.subNumSlots, coursework_only, test_size)
@@ -164,7 +187,7 @@ def run_manual(subject, settings_raw: dict, user, note=steps.silent, test_size: 
         raise TuningBusy(BUSY.format(code=subject.subCode))
     ds_ids = _active_ds_ids(subject.subID)
     if not ds_ids:
-        raise ValueError("Upload or harvest a dataset for this subject first.")
+        raise ValueError(NO_DATASET)
     discard_pending(subject.subID, None)
     _saved, _meta, _metrics, x, r = train_subject_model(
         subject, ds_ids, current_app.config["ARTIFACT_ROOT"], settings=settings, activate=False, note=note,

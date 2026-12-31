@@ -4,6 +4,7 @@
     xgb: [['balanced', 'Class balancing'], ['learning_rate', 'Learning rate'], ['max_depth', 'Tree depth'], ['min_child_weight', 'Min child weight']],
     rf: [['balanced', 'Class balancing'], ['min_samples_leaf', 'Min samples per leaf'], ['max_depth', 'Tree depth']],
   };
+  const LEVEL = { quick: 'Quick', standard: 'Standard', thorough: 'Thorough' };
   const MODEL = { xgb: 'XGBoost', rf: 'Random Forest' };
   const CONFIRM = 'Auto-tune picked these values. Changing one discards its results. Change anyway?';
   const OTHER_SPLIT = 'The new model was tested on a different share of students than the current one, so their scores are not directly comparable';
@@ -280,12 +281,36 @@
       // Cancel restores the tuned value
       onEdit(el, () => { el.value = fmt(st.pending.settings[el.dataset.kind][el.dataset.field]); showErr(el, ''); syncSlider(el); });
     });
+    function alertHtml(p) {
+      const r = p.records, row = (k, v) => `<div class="tune-alert-row"><dt>${k}</dt><dd>${v}</dd></div>`;
+      const search = kinds().map(k => `${p.combinations[k]} ${MODEL[k]}`).join(' + ');
+      return `<dl class="tune-alert">
+          ${row('Records', `<strong>${r.total}</strong><span>${r.tuning} for tuning, ${r.test} kept for the final test${r.skipped ? `. ${r.skipped} left out without both CM1 and CM2` : ''}</span>`)}
+          ${row('Search', `<strong>${LEVEL[p.level]}</strong><span>${p.total} combinations${kinds().length > 1 ? ` (${search})` : ''}. Change it in System Settings.</span>`)}
+          ${row('Estimated time', `<strong>${esc(waitText(p.estimateSec).replace(/^a/, 'A'))}</strong><span>Depends on how busy this computer is.</span>`)}
+        </dl><p>You can leave the page while it runs. Nothing changes for lecturers until you click Apply Model.</p>
+        ${st.pending ? '<p>The results waiting on this page have not been applied. Starting a new run discards them.</p>' : ''}`;
+    }
+    // Show what the run will use, then start it
     autoBtn.addEventListener('click', async () => {
       if (!sub) return;
+      const asked = sub, size = testSize();
       autoBtn.disabled = true;
-      try { await api('POST', `/admin/api/subjects/${sub.subID}/auto-tune`, { testSize: testSize() }); open = true; poll(); }
-      catch (err) { toast(err.message, 'bad'); poll(); }
+      let p;
+      try { p = await api('GET', `/admin/api/subjects/${asked.subID}/auto-tune-preview?testSize=${size}`); }
+      catch (err) { toast(err.message, 'bad'); return poll(); }
+      if (sub !== asked) return;
+      autoBtn.disabled = false;
+      openModal({ title: `Start Auto-tune for ${asked.code}?`, body: alertHtml(p), buttons: [
+        { id: 'autoCancel', label: 'Cancel', onClick: closeModal },
+        { id: 'autoStart', label: 'Start', cls: 'btn-primary', onClick: () => { closeModal(); startAuto(size); } }] });
+      document.getElementById('autoStart').focus();
     });
+    async function startAuto(size) {
+      autoBtn.disabled = true;
+      try { await api('POST', `/admin/api/subjects/${sub.subID}/auto-tune`, { testSize: size }); open = true; poll(); }
+      catch (err) { toast(err.message, 'bad'); poll(); }
+    }
 
     return {
       async render() {

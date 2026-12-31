@@ -993,14 +993,13 @@ def tuning_status(user, sub_id):
     running = tuning.running_job()
     ds_ids = tuning._active_ds_ids(sub_id)
     if not ds_ids:
-        allowed, why = False, "Upload or harvest a dataset for this subject first."
+        allowed, why = False, tuning.NO_DATASET
     else:
         allowed, why = tune_allowed(dataset_frame(ds_ids), sub.subNumSlots, coursework_only)
     level = tuning.get_level()
     return jsonify(
         current=current_settings(sub), ranges=RANGES, suggestions=SUGGESTIONS,
         withRf=not coursework_only, level=level,
-        estimateSec=tuning.estimate_seconds(level, coursework_only, sub_id),
         autoAllowed=allowed, autoBlockedReason=why,
         running=None if running is None else {
             "jobID": running.jobID, "subID": running.subID,
@@ -1010,6 +1009,22 @@ def tuning_status(user, sub_id):
         pending=_pending_json(sub, tuning.pending_job(sub_id)),
         lastNote=_last_note(sub_id),
     )
+
+
+@bp.get("/api/subjects/<int:sub_id>/auto-tune-preview")
+@role_required("A")
+def auto_tune_preview(user, sub_id):
+    """Records, search size and estimated time, shown before Auto-tune starts."""
+    from ml.params import clean_test_size
+    sub = db.session.get(Subject, sub_id) or abort(404)
+    busy = tuning.running_job()
+    if busy is not None:
+        return jsonify(error=tuning.BUSY.format(code=db.session.get(Subject, busy.subID).subCode)), 409
+    raw = request.args.get("testSize")
+    try:
+        return jsonify(tuning.preview(sub, clean_test_size(None if raw is None else float(raw))))
+    except ValueError as err:
+        return jsonify(error=str(err)), 422
 
 
 @bp.post("/api/subjects/<int:sub_id>/auto-tune")
@@ -1061,8 +1076,11 @@ def apply_model(user, sub_id):
 
 
 def _level_json() -> dict:
-    return {"level": tuning.get_level(), "levels": tuning.LEVELS,
-            "estimateSec": {lv: tuning.estimate_seconds(lv, False) for lv in tuning.LEVELS}}
+    from ml.params import DEFAULT_SETTINGS
+    combos = {lv: tuning.combinations(DEFAULT_SETTINGS, lv) for lv in tuning.LEVELS}
+    pace = tuning.sec_per_candidate()
+    return {"level": tuning.get_level(), "combinations": combos,
+            "estimateSec": {lv: math.ceil(sum(c.values()) * pace) for lv, c in combos.items()}}
 
 
 @bp.get("/api/settings/auto-tune-level")
