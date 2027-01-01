@@ -1,4 +1,4 @@
-"""Tests for the process log."""
+# Tests for the process log.
 import os
 import time
 

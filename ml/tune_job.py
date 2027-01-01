@@ -1,4 +1,4 @@
-"""Background worker that runs one Auto-tune job."""
+# Background worker that runs one Auto-tune job.
 from __future__ import annotations
 
 import argparse
@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 
 
 def run_job(job_id: int, n_per_model: int | None = None) -> None:
-    """Run the job and save its result."""
+    # Run the job and save its result.
     from flask import current_app
 
     from app.db_models import Subject, TuningJob, db

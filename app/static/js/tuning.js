@@ -81,7 +81,7 @@
       const cps = [...new Set([...Object.keys(p.new.xgb), ...Object.keys(p.new.rf || {})])].sort();
       const rows = cps.map(cp => `<tr class="tune-row"><td class="cell-name">${cp}</td>${cols.map(([w, k]) => {
         const r = (p[w][k] || {})[cp];
-        return `<td class="cell-muted"><strong>${pct(r && r.macro_f1)}</strong> F1<br><span>${pct(r && r.accuracy)} acc.</span></td>`;
+        return `<td class="cell-muted"><strong>${pct(r && r.macro_f1)}</strong> F1<br><span>${pct(r && r.accuracy)} acc.</span><br><span>${pct(r && r.at_risk_recall)} At Risk found</span></td>`;
       }).join('')}</tr>`).join('');
       return `<div class="table-wrap"><table class="tune-scores"><thead><tr><th>Checkpoint</th>${cols.map(c => `<th>${c[2]}</th>`).join('')}</tr></thead>
         <tbody>${rows}</tbody></table></div>${p.differentData ? `<div class="cell-muted tune-note">${DIFFERENT}</div>` : ''}${p.differentSplit ? `<div class="cell-muted tune-note">${OTHER_SPLIT}</div>` : ''}`;
@@ -128,10 +128,11 @@
     function progressHtml() {
       const r = st.running, w = r.total ? Math.round(100 * r.done / r.total) : 0;
       return `<div class="tune-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${r.total}" aria-valuenow="${r.done}">
-        <div class="tune-bar" style="width:${w}%"></div></div><div class="cell-muted tune-progress-text">Trying combination ${Math.min(r.done + 1, r.total)} of ${r.total}${r.leftSec ? ` · <strong>${waitText(r.leftSec)} left</strong>` : ''}. You can leave this page; it keeps running.</div>`;
+        <div class="tune-bar" style="width:${w}%"></div></div><div class="cell-muted tune-progress-text">Trying combination ${Math.min(r.done + 1, r.total)} of ${r.total}${r.leftSec ? ` · <strong>${waitText(r.leftSec)} left</strong>` : ''}. You can leave this page; it keeps running.</div>
+        <button type="button" class="btn btn-danger tune-stop" id="tuneStop">Stop Auto-tune</button>`;
     }
     function noteHtml() {
-      const retry = /interrupted|too long|failed/i.test(st.lastNote) && st.autoAllowed;
+      const retry = /interrupted|stopped|too long|failed/i.test(st.lastNote) && st.autoAllowed;
       return `<div class="preview-error">${esc(st.lastNote)}${retry ? ' <a href="#" id="tuneRetry">Try again</a>' : ''}</div>`;
     }
 
@@ -153,6 +154,35 @@
     function showResults() {
       showingResults = true; confirmed = false; open = true;
       paint(); morphAction(); revealRows();
+    }
+    function riskHtml(w) {
+      const p0 = v => Math.round(v * 100) + '%';
+      return `<div class="risk-note"><p>On average, the new model found <strong>${p0(w.new)}</strong> of the At Risk students in the test records${
+        w.why === 'drop' ? `. The current model found <strong>${p0(w.current)}</strong>` : ', so it missed more than half of them'}. Missed students are not flagged for early help.</p>
+        ${w.balanced ? '' : '<p>Class balancing is off for XGBoost. Turning it on and clicking Train with these values usually finds more At Risk students, but may lower the other scores a little.</p>'}
+        ${st.pending.differentData || st.pending.differentSplit ? '<p>The two models were tested on different students, so compare these numbers with care.</p>' : ''}</div>`;
+    }
+    function askStop() {
+      const { jobID, done, total } = st.running, asked = sub;
+      openModal({ title: `Stop Auto-tune for ${asked.code}?`,
+        body: `<p>${done} of ${total} combinations are done. Stopping loses this progress, and a new run starts from the beginning. The current model stays as it is.</p>`,
+        buttons: [
+          { id: 'stopKeep', label: 'Keep running', onClick: closeModal },
+          { id: 'stopYes', label: 'Stop', cls: 'btn-danger', onClick: async e => {
+            e.currentTarget.disabled = true;
+            try { await api('POST', `/admin/api/subjects/${asked.subID}/auto-tune/stop`, { jobID }); toast('Auto-tune stopped.'); }
+            catch (err) { toast(err.message, 'bad'); }
+            closeModal(); poll();
+          } }] });
+      document.getElementById('stopKeep').focus();
+    }
+    async function applyPending(btn) {
+      btn.disabled = true;
+      try {
+        const r = await api('POST', `/admin/api/subjects/${sub.subID}/apply`, { jobID: st.pending.jobID });
+        open = false; toast(`${sub.code} model version ${r.version} is now active.`);
+        await load(); showingResults = false; paint(); onApplied();
+      } catch (err) { toast(err.message, 'bad'); await load(); paint(); }
     }
     // Keep typed values
     function snapshot() {
@@ -241,6 +271,7 @@
       const t = e.target;
       if (t.closest('.tune-toggle')) { open = !open; paint(); return; }
       if (t.id === 'tuneLearn') { openModal({ title: 'Tuning values', body: LEARN_MORE, buttons: [{ id: 'tuneLmOk', label: 'Close', cls: 'btn-primary', onClick: closeModal }] }); return; }
+      if (t.id === 'tuneStop') { askStop(); return; }
       if (t.id === 'tuneRetry') { e.preventDefault(); autoBtn.click(); return; }
       if (t.classList.contains('toggle') && t.dataset.field === 'balanced' && !t.closest('fieldset').disabled) {
         const flip = () => { t.classList.toggle('on'); const on = t.classList.contains('on');
@@ -249,12 +280,11 @@
       }
       if (t.id !== 'tuneAction') return;
       if (showingResults && st.pending) {
-        t.disabled = true;
-        try {
-          const r = await api('POST', `/admin/api/subjects/${sub.subID}/apply`, { jobID: st.pending.jobID });
-          open = false; toast(`${sub.code} model version ${r.version} is now active.`);
-          await load(); showingResults = false; paint(); onApplied();
-        } catch (err) { toast(err.message, 'bad'); await load(); paint(); }
+        if (!st.pending.riskWarning) { applyPending(t); return; }
+        openModal({ title: 'This model may miss At Risk students', body: riskHtml(st.pending.riskWarning), buttons: [
+          { id: 'riskApply', label: 'Apply anyway', onClick: () => { closeModal(); applyPending(t); } },
+          { id: 'riskCancel', label: 'Go back', cls: 'btn-primary', onClick: closeModal }] });
+        document.getElementById('riskCancel').focus();
         return;
       }
       const settings = readValues(); if (!settings) return;

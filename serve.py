@@ -1,4 +1,4 @@
-"""Run the prototype with the waitress server."""
+# Run the prototype with the waitress server.
 import argparse
 import logging
 import os

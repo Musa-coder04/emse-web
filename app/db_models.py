@@ -1,4 +1,4 @@
-"""Database tables as Python classes (mirrors database/schema.sql)."""
+# Database tables as Python classes (mirrors database/schema.sql).
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
@@ -63,7 +63,7 @@ class Subject(db.Model):
 
 
 class SubjectSlot(db.Model):
-    """Maximum score of each carry mark; no row means 20."""
+    # Maximum score of each carry mark; no row means 20.
     __tablename__ = "subject_slot"
     subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), primary_key=True)
     cmSlot = db.Column(db.SmallInteger, primary_key=True)

@@ -1,4 +1,4 @@
-"""Validation rules for marks and enrollment records."""
+# Validation rules for marks and enrollment records.
 from __future__ import annotations
 
 import csv
@@ -22,7 +22,7 @@ class RecordError(ValueError):
 
 
 def slot_max_map(subject) -> dict[int, Decimal]:
-    """Maximum score of each carry mark."""
+    # Maximum score of each carry mark.
     cached = getattr(subject, "_emse_slot_max", None)
     if cached is None:
         rows = {s.cmSlot: Decimal(s.slotMax) for s in SubjectSlot.query.filter_by(subID=subject.subID)}
@@ -36,28 +36,28 @@ def slot_max(subject, slot: int) -> Decimal:
 
 
 def slot_maxes(subject) -> list[float]:
-    """Slot maximums as a list."""
+    # Slot maximums as a list.
     return [float(v) for v in slot_max_map(subject).values()]
 
 
 def to_scale_20(mark, slot_max_value) -> Decimal:
-    """Convert a carry mark to the 0-20 scale."""
+    # Convert a carry mark to the 0-20 scale.
     return (Decimal(mark) / Decimal(slot_max_value) * 20).quantize(TWO_DP)
 
 
 def final_max(subject) -> Decimal:
-    """The subject's final mark maximum."""
+    # The subject's final mark maximum.
     return Decimal(subject.subFinalMax)
 
 
 def final_to_scale_20(mark, max_value) -> Decimal:
-    """Convert a final mark to 0-20, rounded down so the tier never changes."""
+    # Convert a final mark to 0-20, rounded down so the tier never changes.
     return (Decimal(mark) / Decimal(max_value) * 20).quantize(TWO_DP, rounding=ROUND_DOWN)
 
 
 def parse_value(key: str, raw, subject=None, cm_caps: dict[int, Decimal] | None = None,
                 final_cap: Decimal | None = None):
-    """Clean one value: None if blank, RecordError if invalid."""
+    # Clean one value: None if blank, RecordError if invalid.
     if raw is None or (isinstance(raw, str) and raw.strip() == ""):
         return None
     m = re.fullmatch(r"cm([1-5])", key)
@@ -92,7 +92,7 @@ def parse_value(key: str, raw, subject=None, cm_caps: dict[int, Decimal] | None 
 
 
 def check_cm_order(cms: dict[int, object]) -> None:
-    """Carry marks must be entered in order, with no gaps."""
+    # Carry marks must be entered in order, with no gaps.
     filled = sorted(k for k, v in cms.items() if v is not None)
     for k in filled:
         if k > 1 and cms.get(k - 1) is None:
@@ -104,7 +104,7 @@ def current_cms(e: Enrollment) -> dict[int, Decimal]:
 
 
 def set_cms(e: Enrollment, new: dict[int, Decimal | None]) -> None:
-    """Save the carry marks; None clears a mark."""
+    # Save the carry marks; None clears a mark.
     for slot, value in new.items():
         existing = next((cm for cm in e.carry_marks if cm.cmSlot == slot), None)
         if value is None:
@@ -121,7 +121,7 @@ def num(v):
 
 
 def detect_delimiter(text: str) -> str:
-    """Detect whether a CSV uses ',' or ';'."""
+    # Detect whether a CSV uses ',' or ';'.
     header = next((line for line in text.splitlines() if line.strip()), "")
     return ";" if header.count(";") > header.count(",") else ","
 
@@ -144,7 +144,7 @@ STATUS_LABELS = {"O": "Ongoing", "W": "Withdrawn", "C": "Complete"}
 
 
 def set_final_mark(e: Enrollment, value) -> None:
-    """Set the final mark and keep the status in step."""
+    # Set the final mark and keep the status in step.
     if value is not None and e.enrStatus == "W":
         raise RecordError("This student is marked withdrawn. Set them back to ongoing before entering a final mark.")
     e.enrFinalMark = value

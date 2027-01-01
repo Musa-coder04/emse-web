@@ -1,4 +1,4 @@
-"""Training needs CM1 and CM2; prediction needs only CM1."""
+# Training needs CM1 and CM2; prediction needs only CM1.
 from datetime import datetime, timedelta
 from decimal import Decimal as D
 

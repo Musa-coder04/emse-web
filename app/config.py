@@ -7,7 +7,7 @@ DEV_SECRET_KEY = "dev-only-change-me"
 
 
 def load_env_file(path: Path = PROJECT_DIR / ".env") -> None:
-    """Load .env into the environment; existing variables win."""
+    # Load .env into the environment; existing variables win.
     if not path.is_file():
         return
     for line in path.read_text(encoding="utf-8-sig").splitlines():

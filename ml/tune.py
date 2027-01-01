@@ -1,4 +1,4 @@
-"""Search for the best model settings with 5-fold cross-validation."""
+# Search for the best model settings with 5-fold cross-validation.
 from __future__ import annotations
 
 import itertools
@@ -32,7 +32,7 @@ class SearchResult:
 
 def tune_allowed(df: pd.DataFrame, num_slots: int, coursework_only: bool,
                  test_size: float = DEFAULT_TEST_SIZE) -> tuple[bool, str | None]:
-    """Check that there is enough data for 5 folds."""
+    # Check that there is enough data for 5 folds.
     try:
         split = make_split(df, num_slots, test_size=test_size)
     except ValueError as err:
@@ -46,7 +46,7 @@ def tune_allowed(df: pd.DataFrame, num_slots: int, coursework_only: bool,
 
 
 def candidates(kind: str, start: dict, n: int, seed: int = CANDIDATE_SEED) -> list[dict]:
-    """The starting settings, then random combinations."""
+    # The starting settings, then random combinations.
     space = SUGGESTIONS[kind]
     keys = list(space)
     grid = [dict(zip(keys, combo)) for combo in itertools.product(*(space[k] for k in keys))]
@@ -65,7 +65,7 @@ def candidates(kind: str, start: dict, n: int, seed: int = CANDIDATE_SEED) -> li
 
 
 def describe(one_model: dict) -> str:
-    """Describe the settings in words for the log."""
+    # Describe the settings in words for the log.
     def shown(v):
         return ("on" if v else "off") if isinstance(v, bool) else "no limit" if v is None else f"{v:g}"
     return ", ".join(f"{LABELS[k].lower()} {shown(v)}" for k, v in one_model.items())

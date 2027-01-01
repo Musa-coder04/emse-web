@@ -1,4 +1,4 @@
-"""Tests for the 80/20 and 70/30 split."""
+# Tests for the 80/20 and 70/30 split.
 import pytest
 
 from app import tuning

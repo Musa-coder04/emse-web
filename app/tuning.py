@@ -1,4 +1,4 @@
-"""Start, track, apply and stop Auto-tune and training jobs."""
+# Start, track, apply and stop Auto-tune and training jobs.
 from __future__ import annotations
 
 import ctypes
@@ -18,12 +18,15 @@ LEVELS = {"quick": 8, "standard": 24, "thorough": 48}
 LEVEL_KEY = "autoTuneLevel"
 DEFAULT_LEVEL = "standard"
 DEFAULT_SEC_PER_CANDIDATE = 14.0
+RECALL_DROP, RECALL_LOW = 0.05, 0.5  # At Risk recall: warn on this drop, or below this share
 STALL_SEC = 1800   # Stop a run after this long without progress
 
 BUSY = "Auto-tune is already running for {code}. Try again when it finishes."
 TIMEOUT_MSG = "Auto-tune stopped making progress and was stopped"
 NO_DATASET = "Upload or harvest a dataset for this subject first."
 INTERRUPTED_MSG = "Auto-tune was interrupted"
+STOPPED_MSG = "Auto-tune was stopped. The current model was not changed."
+NOT_RUNNING_MSG = "This run has already ended."
 DISCARD_MSG = "Results discarded: the datasets changed."
 DATASETS_CHANGED = "datasets_changed"
 STALE_MSG = "This result is no longer available. Reload the page."
@@ -57,7 +60,7 @@ def set_level(level: str, user) -> None:
 
 
 def sec_per_candidate(sub_id: int | None = None) -> float:
-    """Average time per combination from past runs."""
+    # Average time per combination from past runs.
     q = (db.session.query(db.func.avg(TuningJob.jobSecPerCandidate))
          .filter(TuningJob.jobKind == "A", TuningJob.jobSecPerCandidate.isnot(None)))
     own = q.filter(TuningJob.subID == sub_id).scalar() if sub_id else None
@@ -65,7 +68,7 @@ def sec_per_candidate(sub_id: int | None = None) -> float:
 
 
 def combinations(start: dict, level: str) -> dict[str, int]:
-    """Combinations tried per model; Random Forest has fewer to choose from."""
+    # Combinations tried per model; Random Forest has fewer to choose from.
     from ml.tune import candidates
     return {kind: len(candidates(kind, start[kind], LEVELS[level])) for kind in start}
 
@@ -75,7 +78,7 @@ def total_candidates(subject, level: str) -> int:
 
 
 def preview(subject, test_size: float | None = None) -> dict:
-    """What an Auto-tune run would use, without starting it."""
+    # What an Auto-tune run would use, without starting it.
     from ml.train_subject import make_split
     from ml.tune import tune_allowed
     ds_ids = _active_ds_ids(subject.subID)
@@ -97,8 +100,24 @@ def preview(subject, test_size: float | None = None) -> dict:
             "estimateSec": math.ceil(total * sec_per_candidate(subject.subID))}
 
 
+def risk_warning(new: dict, current: dict, balanced: bool) -> dict | None:
+    # Warn if the new model misses more At Risk students, or misses most of them.
+    def mean(scores, cps):
+        return sum(scores[cp]["at_risk_recall"] for cp in cps) / len(cps)
+    has = lambda scores: {cp for cp, v in scores.items() if v.get("at_risk_recall") is not None}  # noqa: E731
+    cps, both = has(new), has(new) & has(current)
+    if not cps:
+        return None
+    if both and mean(current, both) - mean(new, both) >= RECALL_DROP:
+        return {"why": "drop", "new": mean(new, both), "current": mean(current, both), "balanced": balanced}
+    if mean(new, cps) < RECALL_LOW:
+        return {"why": "low", "new": mean(new, cps), "current": mean(current, both) if both else None,
+                "balanced": balanced}
+    return None
+
+
 def seconds_left(job) -> int:
-    """Estimated time left."""
+    # Estimated time left.
     pace = run_seconds(job) / job.jobProgressDone if job.jobProgressDone else sec_per_candidate(job.subID)
     return math.ceil(max(0, job.jobProgressTotal - job.jobProgressDone) * pace)
 
@@ -108,7 +127,7 @@ def run_seconds(job) -> float:
 
 
 def new_limit(job) -> int:
-    """New time limit, extended after every combination."""
+    # New time limit, extended after every combination.
     return math.ceil(run_seconds(job)) + STALL_SEC
 
 
@@ -143,7 +162,7 @@ def latest_job(sub_id: int) -> TuningJob | None:
 
 # actions
 def start_auto_tune(subject, user, test_size: float | None = None) -> TuningJob:
-    """Start an Auto-tune run in the background."""
+    # Start an Auto-tune run in the background.
     from ml.tune import tune_allowed
     busy = running_job()
     if busy is not None:
@@ -230,8 +249,7 @@ def apply(job_id: int, sub_id: int, user) -> MlModel:
 
 
 def discard_pending(sub_id: int, note: str | None) -> None:
-    """Discard the subject's waiting result."""
-    # Bulk update, so a job that just finished is included
+    # Discard the subject's waiting result, including one that just finished.
     TuningJob.query.filter_by(subID=sub_id, jobState="done").update(
         {"jobState": "discarded", "jobNote": note}, synchronize_session=False)
     if note == DATASETS_CHANGED:
@@ -242,7 +260,7 @@ def discard_pending(sub_id: int, note: str | None) -> None:
 
 
 def reap(job: TuningJob) -> None:
-    """Stop a run that passed its time limit."""
+    # Stop a run that passed its time limit.
     if job.jobState != "running" or not job.jobTimeoutSec or job.jobStartedAt is None:
         return
     if run_seconds(job) <= job.jobTimeoutSec:
@@ -255,8 +273,25 @@ def reap(job: TuningJob) -> None:
     steps.open_log(f"tune-{job.jobID}", fresh=False)(f"Stopped: {TIMEOUT_MSG}", bad=True)
 
 
+def stop(job_id: int, sub_id: int, user) -> None:
+    # Stop a running Auto-tune; one that just finished keeps its result.
+    claimed = TuningJob.query.filter_by(jobID=job_id, subID=sub_id, jobKind="A", jobState="running").update(
+        {"jobState": "interrupted", "jobError": STOPPED_MSG, "jobEndedAt": datetime.now()},
+        synchronize_session=False)
+    if claimed != 1:
+        db.session.rollback()
+        raise TuningConflict(NOT_RUNNING_MSG)
+    audit(user.userID, "AUTO_TUNE_STOPPED", "tuning_job", job_id, {"subID": sub_id})
+    db.session.commit()
+    db.session.expire_all()
+    job = db.session.get(TuningJob, job_id)
+    if _is_ours(job):  # Check it is still the same process
+        kill_process(job.jobPid)
+    steps.open_log(f"tune-{job_id}", fresh=False)("Stopped by the admin", bad=True)
+
+
 def sweep_interrupted() -> int:
-    """Mark running jobs whose process is gone as interrupted."""
+    # Mark running jobs whose process is gone as interrupted.
     n = 0
     for job in TuningJob.query.filter_by(jobState="running").all():
         if not _is_ours(job):
@@ -281,7 +316,7 @@ def launch_process(job_id: int) -> int:
 
 
 def _is_ours(job: TuningJob) -> bool:
-    """Check that the job's process is still running."""
+    # Check that the job's process is still running.
     if not job.jobPid or not pid_alive(job.jobPid):
         return False
     started = process_start_time(job.jobPid)
@@ -289,7 +324,7 @@ def _is_ours(job: TuningJob) -> bool:
 
 
 def process_start_time(pid: int) -> int | None:
-    """Creation time of a process, or None if it is gone."""
+    # Creation time of a process, or None if it is gone.
     kernel32 = ctypes.windll.kernel32
     handle = kernel32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
     if not handle:

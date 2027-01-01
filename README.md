@@ -83,7 +83,7 @@ Rules that the code depends on. Read these before changing it.
 - A missing behavioural value is passed to XGBoost as missing. This is provisional, because the model may not have been trained on real gaps (`ALLOW_MISSING_BEHAVIOURAL` in `predictor.py`).
 - Coursework-only subjects have no Random Forest baseline and no score at the last checkpoint, where the carry marks already settle the result.
 - XGBoost and Random Forest train on one thread, because multi-threaded training hung on Windows.
-- Auto-tune uses 5-fold cross-validation on the training part only, and picks the settings with the best average macro F1 across checkpoints.
+- Auto-tune uses 5-fold cross-validation on the training part only, and picks the settings with the best average macro F1 across checkpoints. Before a result is applied, the page warns if the new model finds clearly fewer At Risk students than the current one, or fewer than half of them.
 
 **Other**
 

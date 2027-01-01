@@ -1,4 +1,4 @@
-"""Model settings: defaults, allowed ranges and validation."""
+# Model settings: defaults, allowed ranges and validation.
 from __future__ import annotations
 
 import math
@@ -33,7 +33,7 @@ def split_text(test_size: float) -> str:
 
 
 def clean_test_size(raw) -> float | None:
-    """Check the split; None keeps the current one."""
+    # Check the split; None keeps the current one.
     if raw is None:
         return None
     if isinstance(raw, bool) or not isinstance(raw, (int, float)) or raw not in TEST_SIZES:

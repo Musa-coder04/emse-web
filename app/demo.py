@@ -1,4 +1,4 @@
-"""Demo accounts, classes and synthetic training data."""
+# Demo accounts, classes and synthetic training data.
 import datetime as dt
 import hashlib
 import random
@@ -38,8 +38,7 @@ OFFERINGS = [
     ("CS101", SEM_PAST, "A", "aiman@emse.local", True),  # finished and closed
 ]
 
-# (student, subject, semester, group): (carry marks, absences, study time,
-# past failures, activities, final mark, withdrawn)
+# (student, subject, semester, group): (marks, absences, study time, failures, activities, final mark, withdrawn)
 ENROLLMENTS = {
     # CS101 A: three slots, all out of 20
     ("2023145001", "CS101", SEM_NOW, "A"): ([15.5, 16], 1, 3, 0, 1, None, False),
@@ -88,7 +87,7 @@ def _user(email, name, role):
 
 
 def _synthetic_records(num_slots: int, n: int, seed: int) -> list[dict]:
-    """Generate made-up finished students on the 0-20 scale."""
+    # Generate made-up finished students on the 0-20 scale.
     rnd = random.Random(seed)
     out = []
     for _ in range(n):

@@ -1,4 +1,4 @@
-"""Load a subject's XGBoost model, predict a tier and explain it with SHAP."""
+# Load a subject's XGBoost model, predict a tier and explain it with SHAP.
 from __future__ import annotations
 
 import hashlib
@@ -18,7 +18,8 @@ ALLOW_MISSING_BEHAVIOURAL = True
 
 
 class PredictionError(ValueError):
-    """The input can't be predicted."""
+    # The input can't be predicted.
+    pass
 
 
 @dataclass(frozen=True)
@@ -54,12 +55,12 @@ def _load_cached(path_str: str, sha256: str) -> LoadedModel:
 
 
 def load_model(artifact_root: Path, relative_path: str, sha256: str) -> LoadedModel:
-    """Load a model file and check its hash."""
+    # Load a model file and check its hash.
     return _load_cached(str((Path(artifact_root) / relative_path).resolve()), sha256)
 
 
 def resolve_checkpoint(carry_marks: dict[int, float]) -> int:
-    """Checkpoint = the highest carry mark entered, with no gaps."""
+    # Checkpoint = the highest carry mark entered, with no gaps.
     if not carry_marks:
         raise PredictionError("no carry marks entered; CM1 is required")
     k = max(carry_marks)
@@ -71,7 +72,7 @@ def resolve_checkpoint(carry_marks: dict[int, float]) -> int:
 
 def build_row(model: LoadedModel, carry_marks: dict[int, float],
               behaviour: dict[str, float | None], checkpoint: int) -> np.ndarray:
-    """Build one input row, masked to the checkpoint."""
+    # Build one input row, masked to the checkpoint.
     if checkpoint > model.cm_slots_trained:
         # Refuse carry marks the model was never trained on
         raise PredictionError(
@@ -90,7 +91,7 @@ def build_row(model: LoadedModel, carry_marks: dict[int, float],
 
 def predict(model: LoadedModel, carry_marks: dict[int, float],
             behaviour: dict[str, float | None], checkpoint: int | None = None) -> dict:
-    """Return the tier, probabilities, SHAP values and inputs used."""
+    # Return the tier, probabilities, SHAP values and inputs used.
     checkpoint = checkpoint or resolve_checkpoint(carry_marks)
     row = build_row(model, carry_marks, behaviour, checkpoint)
     dm = xgb.DMatrix(row, feature_names=model.feature_names, missing=np.nan)
@@ -139,7 +140,7 @@ def predict(model: LoadedModel, carry_marks: dict[int, float],
 
 
 def scale_to_20(mark: float, slot_max: float) -> float:
-    """Rescale a mark to 0-20."""
+    # Rescale a mark to 0-20.
     if slot_max <= 0:
         raise PredictionError("slot max must be positive")
     if not 0 <= mark <= slot_max:

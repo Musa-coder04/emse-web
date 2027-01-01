@@ -1,4 +1,4 @@
-"""Tests for the final mark maximum."""
+# Tests for the final mark maximum.
 from decimal import Decimal as D
 
 import pytest

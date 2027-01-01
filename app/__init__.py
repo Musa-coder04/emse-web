@@ -17,7 +17,7 @@ def create_app(config_class=Config) -> Flask:
 
     @app.errorhandler(HTTPException)
     def api_errors_as_json(err):
-        """Return API errors as JSON."""
+        # Return API errors as JSON.
         from flask import jsonify, request
         if "/api/" in request.path:
             return jsonify(error=err.description), err.code
@@ -25,7 +25,7 @@ def create_app(config_class=Config) -> Flask:
 
     @app.after_request
     def no_store_signed_in_pages(resp):
-        """Stop browsers caching signed-in pages."""
+        # Stop browsers caching signed-in pages.
         from flask import request
         if request.endpoint != "static":
             resp.headers["Cache-Control"] = "no-store, max-age=0"
@@ -39,7 +39,7 @@ def create_app(config_class=Config) -> Flask:
 
 
 def _sweep_interrupted_tuning(app: Flask) -> None:
-    """Mark Auto-tune runs that died with the app as interrupted."""
+    # Mark Auto-tune runs that died with the app as interrupted.
     try:
         with app.app_context():
             from .tuning import sweep_interrupted

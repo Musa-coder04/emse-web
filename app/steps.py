@@ -1,4 +1,4 @@
-"""Process log shown under "Show more"; must never contain personal data."""
+# Process log shown under "Show more"; must never contain personal data.
 from __future__ import annotations
 
 import json
@@ -15,7 +15,8 @@ KEEP_DAYS = 7
 
 
 def silent(text=None, pct=None, bad=False) -> None:
-    """A note function that records nothing."""
+    # A note function that records nothing.
+    pass
 
 
 def _file(key: str) -> Path:
@@ -23,7 +24,7 @@ def _file(key: str) -> Path:
 
 
 def open_log(key, fresh: bool = True):
-    """Return a function that writes log lines."""
+    # Return a function that writes log lines.
     if not isinstance(key, str) or not KEY_RE.fullmatch(key):
         return silent
     path = _file(key)
@@ -49,7 +50,7 @@ def open_log(key, fresh: bool = True):
 
 @contextmanager
 def logging(key, expected=(ValueError,)):
-    """Open a log for one request and record any failure."""
+    # Open a log for one request and record any failure.
     note = open_log(key)
     try:
         yield note
@@ -59,7 +60,7 @@ def logging(key, expected=(ValueError,)):
 
 
 def read(key: str, after: int = 0) -> list[dict] | None:
-    """Read the log lines after a given number."""
+    # Read the log lines after a given number.
     if not KEY_RE.fullmatch(key):
         return None
     try:

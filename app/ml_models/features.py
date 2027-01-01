@@ -1,4 +1,4 @@
-"""Feature columns, tiers and checkpoint masking, shared by training and prediction."""
+# Feature columns, tiers and checkpoint masking, shared by training and prediction.
 from __future__ import annotations
 
 import numpy as np
@@ -16,7 +16,7 @@ N_CLASSES = len(TIER_LABELS)
 
 
 def mark_to_tier(mark: float) -> int:
-    """Convert a 0-20 final mark to a tier code."""
+    # Convert a 0-20 final mark to a tier code.
     if mark is None or (isinstance(mark, float) and np.isnan(mark)):
         raise ValueError("final mark is missing")
     if not 0 <= mark <= 20:
@@ -29,12 +29,12 @@ def mark_to_tier(mark: float) -> int:
 
 
 def feature_names(cm_slots: int) -> list[str]:
-    """Model input columns, in order."""
+    # Model input columns, in order.
     return CM_COLS[:cm_slots] + BEHAVIOURAL_COLS
 
 
 def mask_to_checkpoint(X: pd.DataFrame, k: int) -> pd.DataFrame:
-    """Hide the carry marks after checkpoint k."""
+    # Hide the carry marks after checkpoint k.
     out = X.copy()
     for col in CM_COLS[k:]:
         if col in out.columns:

@@ -19,7 +19,7 @@ def _own_offering(user, offer_id: int) -> SubjectOffering:
 
 
 def _own_open_offering(user, offer_id: int) -> SubjectOffering:
-    """The lecturer's own class, still open."""
+    # The lecturer's own class, still open.
     off = _own_offering(user, offer_id)
     if off.offerClosedAt is not None:
         abort(409, description="This class is closed, so it is read-only. An admin can reopen it.")
@@ -39,7 +39,7 @@ def _latest_current_pred(user_id, offer_id):
 
 
 def _row(e: Enrollment, slots: int, explain: bool = False) -> dict:
-    """One student's record, with the explanation if asked."""
+    # One student's record, with the explanation if asked.
     cms = current_cms(e)
     p = _latest_current_pred(e.userID, e.offerID)
     row = {
@@ -69,7 +69,7 @@ def _offering_payload(off: SubjectOffering, key: str) -> dict:
 
 
 def _keys(offs):
-    """Unique display name for each class."""
+    # Unique display name for each class.
     base = [f"{o.subject.subCode} {o.offerGroup}" for o in offs]
     return {o.offerID: b if base.count(b) == 1 else f"{b} ({o.offerSemester})" for o, b in zip(offs, base)}
 
@@ -105,7 +105,7 @@ def offering(user, offer_id):
 @bp.patch("/api/offerings/<int:offer_id>/students/<int:user_id>")
 @role_required("L")
 def update_record(user, offer_id, user_id):
-    """Edit one student's record."""
+    # Edit one student's record.
     off = _own_open_offering(user, offer_id)
     e = _enrollment(off, user_id)
     data = request.get_json(force=True)
@@ -141,7 +141,7 @@ def update_record(user, offer_id, user_id):
 @bp.delete("/api/offerings/<int:offer_id>/students/<int:user_id>")
 @role_required("L")
 def remove_student(user, offer_id, user_id):
-    """Remove a student who has no marks yet."""
+    # Remove a student who has no marks yet.
     off = _own_open_offering(user, offer_id)
     e = _enrollment(off, user_id)
     if e.carry_marks or e.enrFinalMark is not None:
@@ -158,7 +158,7 @@ def remove_student(user, offer_id, user_id):
 @bp.put("/api/offerings/<int:offer_id>/carry-marks")
 @role_required("L")
 def save_marks(user, offer_id):
-    """Save the Carry Marks grid, all or nothing."""
+    # Save the Carry Marks grid, all or nothing.
     off = _own_open_offering(user, offer_id)
     sub = off.subject
     changed = 0
@@ -203,7 +203,7 @@ def predict(user, offer_id, user_id):
 @bp.post("/api/offerings/<int:offer_id>/predict")
 @role_required("L")
 def predict_class(user, offer_id):
-    """Predict the whole class and list students that can't be predicted."""
+    # Predict the whole class and list students that can't be predicted.
     off = _own_open_offering(user, offer_id)
     done, skipped = 0, []
     for e in Enrollment.query.filter_by(offerID=off.offerID).all():
@@ -231,12 +231,12 @@ FIELD_LABEL = {"absences": "Absences", "studyTime": "Study time", "pastFailures"
 
 
 def _shown(v):
-    """Format a value for the preview."""
+    # Format a value for the preview.
     return "—" if v is None else f"{float(v):g}"
 
 
 def _analyze_upload(off, header, rows, total_sessions):
-    """Check an uploaded class list or marks file."""
+    # Check an uploaded class list or marks file.
     sub = off.subject
     out = {"rows": [], "counts": {"new": 0, "updated": 0, "unchanged": 0, "rejected": 0},
            "reasons": [], "ignored": [], "error": None,
@@ -327,7 +327,7 @@ def _analyze_upload(off, header, rows, total_sessions):
 @bp.post("/api/offerings/<int:offer_id>/upload")
 @role_required("L")
 def upload(user, offer_id):
-    """Preview, then save, an uploaded CSV."""
+    # Preview, then save, an uploaded CSV.
     off = _own_open_offering(user, offer_id)
     data = request.get_json(force=True)
     header, rows = parse_csv_text(data.get("text") or "")
@@ -373,7 +373,7 @@ def report_exported(user, offer_id):
 @bp.get("/api/available")
 @role_required("L")
 def available(user):
-    """Classes with no lecturer yet."""
+    # Classes with no lecturer yet.
     offs = (SubjectOffering.query.filter(SubjectOffering.lectUserID.is_(None)).join(Subject)
             .order_by(SubjectOffering.offerSemester.desc(), Subject.subCode, SubjectOffering.offerGroup).all())
     return jsonify([{"offerID": o.offerID, "code": o.subject.subCode, "name": o.subject.subName,
@@ -384,7 +384,7 @@ def available(user):
 @bp.post("/api/offerings/<int:offer_id>/claim")
 @role_required("L")
 def claim(user, offer_id):
-    """Claim a class; only one lecturer can succeed."""
+    # Claim a class; only one lecturer can succeed.
     off = db.session.get(SubjectOffering, offer_id) or abort(404)
     taken = (SubjectOffering.query.filter(SubjectOffering.offerID == offer_id,
                                           SubjectOffering.lectUserID.is_(None))
@@ -401,7 +401,7 @@ def claim(user, offer_id):
 @bp.post("/api/offerings/<int:offer_id>/release")
 @role_required("L")
 def release(user, offer_id):
-    """Release a class that has no students."""
+    # Release a class that has no students.
     off = _own_open_offering(user, offer_id)
     n = Enrollment.query.filter_by(offerID=off.offerID).count()
     if n:
@@ -417,7 +417,7 @@ def release(user, offer_id):
 @bp.post("/api/offerings/<int:offer_id>/close")
 @role_required("L")
 def close(user, offer_id):
-    """Close own class."""
+    # Close own class.
     off = _own_open_offering(user, offer_id)
     from ..services import close_offering
     err = close_offering(off, user.userID)

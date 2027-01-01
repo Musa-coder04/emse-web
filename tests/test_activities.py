@@ -1,4 +1,4 @@
-"""The old engagement column name still works."""
+# The old engagement column name still works.
 from app.db_models import DatasetRecord, Enrollment, db
 from app.ml_models.features import BEHAVIOURAL_COLS
 from tests.conftest import make_frame

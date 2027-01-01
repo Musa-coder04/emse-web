@@ -31,7 +31,7 @@ def dashboard(user):
 
 # users
 def default_password(no: str, role: str) -> str:
-    """Starting password, built from the ID and role."""
+    # Starting password, built from the ID and role.
     fmt = current_app.config.get("DEFAULT_PASSWORD_FORMAT", "{no}@{role}")
     return fmt.format(no=no, role={"S": "student", "L": "lecturer"}[role])
 
@@ -82,7 +82,7 @@ def set_active(user, user_id):
 @bp.post("/api/users/<int:user_id>/role")
 @role_required("A")
 def change_role(user, user_id):
-    """Switch an account between student and lecturer."""
+    # Switch an account between student and lecturer.
     u = db.session.get(User, user_id) or abort(404)
     data = request.get_json(force=True) or {}
     role, no = str(data.get("role") or ""), str(data.get("no") or "").strip()
@@ -126,7 +126,7 @@ HASH_SHARE = 95   # Share of the import time spent hashing
 
 
 def _hash_passwords(passwords: list[str], note=steps.silent) -> list[str]:
-    """Hash the passwords in parallel, in order."""
+    # Hash the passwords in parallel, in order.
     out, n = [], len(passwords)
     every = max(1, n // 20)
     with ThreadPoolExecutor(HASH_WORKERS) as pool:
@@ -140,13 +140,13 @@ def _hash_passwords(passwords: list[str], note=steps.silent) -> list[str]:
 @bp.get("/api/steps/<key>")
 @role_required("A")
 def read_steps(user, key):
-    """Lines of a process log."""
+    # Lines of a process log.
     lines = steps.read(key, max(0, request.args.get("after", 0, type=int)))
     return jsonify(found=lines is not None, lines=lines or [])
 
 
 def _import_estimate(n: int) -> int:
-    """Estimate how long an import takes."""
+    # Estimate how long an import takes.
     global _hash_sec
     if not n:
         return 0
@@ -195,7 +195,7 @@ def _analyze_accounts(header, rows):
 @bp.post("/api/users/import")
 @role_required("A")
 def import_users(user):
-    """Preview, then create, accounts from a CSV."""
+    # Preview, then create, accounts from a CSV.
     data = request.get_json(force=True)
     res = _analyze_accounts(*parse_csv_text(data.get("text") or ""))
     preview = {"new": len(res["rows"]), "rejected": res["rejected"],
@@ -230,7 +230,7 @@ SUB_CODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _./-]{0,19}$")
 
 
 def _subject_usage(sub_id: int) -> dict:
-    """Count what uses a subject."""
+    # Count what uses a subject.
     marks = (db.session.query(func.count()).select_from(CarryMark)
              .join(SubjectOffering, SubjectOffering.offerID == CarryMark.offerID)
              .filter(SubjectOffering.subID == sub_id).scalar())
@@ -241,7 +241,7 @@ def _subject_usage(sub_id: int) -> dict:
 
 
 def _slots_lock_reason(u: dict) -> str | None:
-    """True once the number of carry marks is locked."""
+    # True once the number of carry marks is locked.
     if u["models"]:
         return "a model has been trained for this subject"
     if u["marks"]:
@@ -273,7 +273,7 @@ def subjects(user):
 
 
 def _clean_subject_fields(data: dict, sub: Subject | None):
-    """Check the subject form."""
+    # Check the subject form.
     code = (data.get("code") or "").strip().upper()
     name = (data.get("name") or "").strip()
     if not SUB_CODE_RE.match(code):
@@ -298,7 +298,7 @@ def _clean_subject_fields(data: dict, sub: Subject | None):
 
 
 def _dataset_max_cm(sub_id: int) -> dict[int, int]:
-    """Highest carry mark used in each dataset."""
+    # Highest carry mark used in each dataset.
     out = {}
     for d in Dataset.query.filter_by(subID=sub_id).all():
         hi = 0
@@ -313,7 +313,7 @@ def _dataset_max_cm(sub_id: int) -> dict[int, int]:
 @bp.post("/api/subjects")
 @role_required("A")
 def create_subject(user):
-    """Create a subject."""
+    # Create a subject.
     data = request.get_json(force=True) or {}
     try:
         code, name, slots, assess = _clean_subject_fields(data, None)
@@ -338,7 +338,7 @@ def create_subject(user):
 @bp.patch("/api/subjects/<int:sub_id>")
 @role_required("A")
 def update_subject(user, sub_id):
-    """Edit a subject; the slot count is locked once marks or a model exist."""
+    # Edit a subject; the slot count is locked once marks or a model exist.
     sub = db.session.get(Subject, sub_id) or abort(404)
     data = request.get_json(force=True) or {}
     old = {"subCode": sub.subCode, "subName": sub.subName, "subNumSlots": sub.subNumSlots,
@@ -394,7 +394,7 @@ def update_subject(user, sub_id):
 @bp.delete("/api/subjects/<int:sub_id>")
 @role_required("A")
 def delete_subject(user, sub_id):
-    """Delete an unused subject."""
+    # Delete an unused subject.
     sub = db.session.get(Subject, sub_id) or abort(404)
     u = _subject_usage(sub_id)
     if u["offerings"] or u["datasets"] or u["models"]:
@@ -422,7 +422,7 @@ def _offering_json(o: SubjectOffering, students: int | None = None) -> dict:
 
 
 def _clean_offering(data: dict, off: SubjectOffering | None):
-    """Check the class form."""
+    # Check the class form.
     semester = (data.get("semester") or "").strip()
     group = (data.get("group") or "").strip().upper()
     if not semester or len(semester) > 20:
@@ -462,7 +462,7 @@ def offerings(user):
 @bp.post("/api/offerings")
 @role_required("A")
 def create_offering(user):
-    """Create a class."""
+    # Create a class.
     try:
         sub_id, lect_id, semester, group = _clean_offering(request.get_json(force=True) or {}, None)
     except RecordError as err:
@@ -479,7 +479,7 @@ def create_offering(user):
 @bp.patch("/api/offerings/<int:offer_id>")
 @role_required("A")
 def update_offering(user, offer_id):
-    """Edit a class or its lecturer."""
+    # Edit a class or its lecturer.
     o = db.session.get(SubjectOffering, offer_id) or abort(404)
     try:
         _, lect_id, semester, group = _clean_offering(request.get_json(force=True) or {}, o)
@@ -512,7 +512,7 @@ def close_offering_admin(user, offer_id):
 @bp.post("/api/offerings/<int:offer_id>/reopen")
 @role_required("A")
 def reopen_offering(user, offer_id):
-    """Reopen a closed class."""
+    # Reopen a closed class.
     o = db.session.get(SubjectOffering, offer_id) or abort(404)
     if o.offerClosedAt is None:
         return jsonify(error="This class is already open."), 409
@@ -526,7 +526,7 @@ def reopen_offering(user, offer_id):
 @bp.delete("/api/offerings/<int:offer_id>")
 @role_required("A")
 def delete_offering(user, offer_id):
-    """Delete a class with no students."""
+    # Delete a class with no students.
     o = db.session.get(SubjectOffering, offer_id) or abort(404)
     n = Enrollment.query.filter_by(offerID=offer_id).count()
     if n:
@@ -541,7 +541,7 @@ def delete_offering(user, offer_id):
 
 # datasets
 def _trial_model_ids() -> set[int]:
-    """Trial models that were never applied."""
+    # Trial models that were never applied.
     ids = set()
     for j in TuningJob.query.filter(TuningJob.jobState != "applied"):
         ids.update(i for i in (j.xgbModelID, j.rfModelID) if i)
@@ -549,12 +549,12 @@ def _trial_model_ids() -> set[int]:
 
 
 def _trained_on(m: MlModel) -> set[int]:
-    """Datasets a model was trained on."""
+    # Datasets a model was trained on.
     return {m.dsID, *(_meta_for(m).get("dataset_ids") or [])}
 
 
 def _datasets_used_by_models() -> set[int]:
-    """Datasets used by a model that was put into use."""
+    # Datasets used by a model that was put into use.
     trial, used = _trial_model_ids(), set()
     for m in MlModel.query.all():
         if m.modelID in trial and not m.modelIsActive:
@@ -580,7 +580,7 @@ def datasets(user):
 @bp.post("/api/datasets/<int:ds_id>/retire")
 @role_required("A")
 def retire_dataset(user, ds_id):
-    """Retire or restore a dataset."""
+    # Retire or restore a dataset.
     d = db.session.get(Dataset, ds_id) or abort(404)
     retired = bool((request.get_json(silent=True) or {}).get("retired", True))
     if d.dsIsRetired == retired:
@@ -596,7 +596,7 @@ def retire_dataset(user, ds_id):
 @bp.delete("/api/datasets/<int:ds_id>")
 @role_required("A")
 def delete_dataset(user, ds_id):
-    """Delete a dataset no model in use was trained on."""
+    # Delete a dataset no model in use was trained on.
     d = db.session.get(Dataset, ds_id) or abort(404)
     if ds_id in _datasets_used_by_models():
         return jsonify(error="A model was trained on this dataset, so it is frozen and kept as the model's evidence."), 409
@@ -642,7 +642,7 @@ FINAL_LOCKED = "The final mark maximum is locked because final marks have been e
 
 
 def _clean_final_max(raw) -> Decimal:
-    """Check a final mark maximum."""
+    # Check a final mark maximum.
     try:
         d = Decimal(str(raw).strip())
     except InvalidOperation:
@@ -653,13 +653,13 @@ def _clean_final_max(raw) -> Decimal:
 
 
 def _final_marks_count(sub_id: int) -> int:
-    """Number of final marks entered."""
+    # Number of final marks entered.
     return (Enrollment.query.join(SubjectOffering)
             .filter(SubjectOffering.subID == sub_id, Enrollment.enrFinalMark.isnot(None)).count())
 
 
 def _upload_caps(sub, raw):
-    """Check the maximum of each carry mark in the file."""
+    # Check the maximum of each carry mark in the file.
     if raw is None:
         return dict(slot_max_map(sub))
     if not isinstance(raw, list) or len(raw) != sub.subNumSlots:
@@ -721,7 +721,7 @@ def _analyze_dataset(sub, header, rows, caps, final_cap):
 @bp.post("/api/datasets")
 @role_required("A")
 def upload_dataset(user):
-    """Preview, then save, a training dataset from a CSV."""
+    # Preview, then save, a training dataset from a CSV.
     data = request.get_json(force=True)
     sub = db.session.get(Subject, int(data.get("subID") or 0)) or abort(404)
     text = data.get("text") or ""
@@ -791,7 +791,7 @@ def run_harvest(user, sub_id):
 
 # carry-mark slot maxima
 def _slots_payload(sub: Subject) -> list[dict]:
-    """Each carry mark's maximum and whether it is locked."""
+    # Each carry mark's maximum and whether it is locked.
     counts = dict(db.session.query(CarryMark.cmSlot, func.count())
                   .join(SubjectOffering, SubjectOffering.offerID == CarryMark.offerID)
                   .filter(SubjectOffering.subID == sub.subID)
@@ -810,14 +810,14 @@ def get_slots(user, sub_id):
 
 
 def _write_final_max(sub, value: Decimal, user, source: str) -> None:
-    """Save the final mark maximum."""
+    # Save the final mark maximum.
     audit(user.userID, "EDIT_FINAL_MAX", "subject", sub.subID,
           {"source": source, "old": float(sub.subFinalMax), "new": float(value)})
     sub.subFinalMax = value
 
 
 def _write_slot_maxes(sub, changes: dict, current: dict, user, source: str) -> None:
-    """Save the carry-mark maximums."""
+    # Save the carry-mark maximums.
     for k, v in changes.items():
         row = db.session.get(SubjectSlot, (sub.subID, k))
         if v == DEFAULT_SLOT_MAX:
@@ -836,7 +836,7 @@ def _write_slot_maxes(sub, changes: dict, current: dict, user, source: str) -> N
 @bp.put("/api/subjects/<int:sub_id>/slots")
 @role_required("A")
 def put_slots(user, sub_id):
-    """Change the maximums that are not locked yet."""
+    # Change the maximums that are not locked yet.
     sub = db.session.get(Subject, sub_id) or abort(404)
     body = request.get_json(force=True) or {}
     wanted = body.get("max")
@@ -907,7 +907,7 @@ def _meta_for(m: MlModel) -> dict:
 @bp.post("/api/subjects/<int:sub_id>/train")
 @role_required("A")
 def train(user, sub_id):
-    """Retrain on the subject's active datasets."""
+    # Retrain on the subject's active datasets.
     from ml.params import clean_test_size
     from ..services import train_subject_model
 
@@ -939,7 +939,7 @@ def train(user, sub_id):
 
 # auto-tune
 def _scores(model_id) -> dict:
-    """Scores of one model at each checkpoint."""
+    # Scores of one model at each checkpoint.
     if not model_id:
         return {}
     m = db.session.get(MlModel, model_id)
@@ -960,10 +960,12 @@ def _pending_json(sub: Subject, job) -> dict | None:
     old = _meta_for(active) if active else {}
     active_ds = sorted(old.get("dataset_ids") or [active.dsID]) if active else None
     test_size = _meta_for(db.session.get(MlModel, job.xgbModelID)).get("test_size")
+    new_xgb, current_xgb = _scores(job.xgbModelID), _scores(active.modelID) if active else {}
     return {
         "jobID": job.jobID, "kind": job.jobKind, "settings": job.jobSettings,
-        "new": {"xgb": _scores(job.xgbModelID), "rf": _scores(job.rfModelID)},
-        "current": {"xgb": _scores(active.modelID) if active else {},
+        "riskWarning": tuning.risk_warning(new_xgb, current_xgb, bool(job.jobSettings["xgb"]["balanced"])),
+        "new": {"xgb": new_xgb, "rf": _scores(job.rfModelID)},
+        "current": {"xgb": current_xgb,
                     "rf": _scores(active_rf.modelID) if active_rf else {}},
         "differentData": active is not None and active_ds != sorted(job.jobDatasetIDs),
         "testSize": test_size, "differentSplit": active is not None and old.get("test_size", test_size) != test_size,
@@ -1014,7 +1016,7 @@ def tuning_status(user, sub_id):
 @bp.get("/api/subjects/<int:sub_id>/auto-tune-preview")
 @role_required("A")
 def auto_tune_preview(user, sub_id):
-    """Records, search size and estimated time, shown before Auto-tune starts."""
+    # Records, search size and estimated time, shown before Auto-tune starts.
     from ml.params import clean_test_size
     sub = db.session.get(Subject, sub_id) or abort(404)
     busy = tuning.running_job()
@@ -1039,6 +1041,21 @@ def auto_tune(user, sub_id):
     except ValueError as err:
         return jsonify(error=str(err)), 422
     return jsonify(jobID=job.jobID), 202
+
+
+@bp.post("/api/subjects/<int:sub_id>/auto-tune/stop")
+@role_required("A")
+def stop_auto_tune(user, sub_id):
+    db.session.get(Subject, sub_id) or abort(404)
+    try:
+        job_id = int((request.get_json(silent=True) or {}).get("jobID"))
+    except (TypeError, ValueError):
+        return jsonify(error="jobID is required."), 400
+    try:
+        tuning.stop(job_id, sub_id, user)
+    except tuning.TuningConflict as err:
+        return jsonify(error=str(err)), 409
+    return jsonify(ok=True)
 
 
 @bp.post("/api/subjects/<int:sub_id>/train-manual")

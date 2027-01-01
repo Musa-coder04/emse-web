@@ -1,4 +1,4 @@
-"""Login; each role is sent to its own dashboard."""
+# Login; each role is sent to its own dashboard.
 from functools import wraps
 
 from flask import (Blueprint, abort, jsonify, redirect, render_template, request,
@@ -25,7 +25,7 @@ def current_user() -> User | None:
 
 
 def role_required(role: str, allow_must_change: bool = False):
-    """Allow a page for one role only."""
+    # Allow a page for one role only.
     def deco(view):
         @wraps(view)
         def wrapped(*args, **kwargs):
@@ -86,7 +86,7 @@ def change_password():
 
 @bp.get("/api/me")
 def me():
-    """The signed-in user."""
+    # The signed-in user.
     user = current_user()
     if user is None:
         return jsonify(error="not signed in"), 401
@@ -102,7 +102,7 @@ def me():
 
 @bp.patch("/api/profile")
 def update_profile():
-    """Update own name."""
+    # Update own name.
     user = current_user()
     if user is None:
         return jsonify(error="not signed in"), 401

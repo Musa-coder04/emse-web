@@ -1,4 +1,4 @@
-"""Prediction, harvest and training logic used by the routes."""
+# Prediction, harvest and training logic used by the routes.
 from __future__ import annotations
 
 import json
@@ -29,7 +29,7 @@ def active_model(sub_id: int) -> MlModel | None:
 
 
 def run_prediction(enrollment: Enrollment, actor_id: int) -> Prediction:
-    """Predict one student and keep the old prediction as history."""
+    # Predict one student and keep the old prediction as history.
     sub_id = enrollment.offering.subID
     subject = enrollment.offering.subject
     if enrollment.offering.offerClosedAt is not None:
@@ -86,7 +86,7 @@ def run_prediction(enrollment: Enrollment, actor_id: int) -> Prediction:
 
 # closing a class
 def close_offering(off, actor_id: int) -> str | None:
-    """Close a class once every student is complete or withdrawn."""
+    # Close a class once every student is complete or withdrawn.
     import datetime as dt
     if off.offerClosedAt is not None:
         return "This class is already closed."
@@ -105,7 +105,7 @@ def close_offering(off, actor_id: int) -> str | None:
 
 # harvest
 def harvest(sub_id: int, admin_id: int) -> Dataset | None:
-    """Copy finished students into a new de-identified dataset."""
+    # Copy finished students into a new de-identified dataset.
     rows = (Enrollment.query.join(SubjectOffering)
             .filter(SubjectOffering.subID == sub_id,
                     Enrollment.enrFinalMark.isnot(None),
@@ -150,7 +150,7 @@ def dataset_frame(ds_ids: list[int]) -> pd.DataFrame:
 
 
 def next_model_version(subject, artifact_root) -> int:
-    """Next unused model version number."""
+    # Next unused model version number.
     from ml.train_subject import next_version
     db_next = (db.session.query(db.func.max(MlModel.modelVersion))
                .filter_by(subID=subject.subID).scalar() or 0) + 1
@@ -159,7 +159,7 @@ def next_model_version(subject, artifact_root) -> int:
 
 def register_trained(sub_id: int, ds_id: int, saved: dict, meta: dict, metrics: dict,
                      activate: bool = True) -> tuple[MlModel, MlModel | None]:
-    """Save the model and evaluation rows."""
+    # Save the model and evaluation rows.
     version = saved["version"]
     if activate:
         MlModel.query.filter_by(subID=sub_id, modelAlgorithm="X", modelIsActive=True) \
@@ -179,7 +179,9 @@ def register_trained(sub_id: int, ds_id: int, saved: dict, meta: dict, metrics: 
         db.session.flush()
         per_cp = metrics["xgboost" if algo == "X" else "random_forest"]
         for cp, vals in per_cp.items():
-            for metric in ("accuracy", "macro_f1"):
+            for metric in ("accuracy", "macro_f1", "at_risk_recall"):
+                if vals.get(metric) is None:   # no At Risk student in the test records
+                    continue
                 db.session.add(ModelEvaluation(modelID=m.modelID, evalCheckpoint=int(cp),
                                                evalMetric=metric, evalValue=vals[metric],
                                                evalNRows=vals["n_rows"]))
@@ -189,7 +191,7 @@ def register_trained(sub_id: int, ds_id: int, saved: dict, meta: dict, metrics: 
 
 
 def current_settings(subject) -> dict:
-    """Settings the next training starts from."""
+    # Settings the next training starts from.
     from ml.params import DEFAULT_SETTINGS
     out = {k: dict(v) for k, v in DEFAULT_SETTINGS.items()}
     x = active_model(subject.subID)
@@ -205,7 +207,7 @@ def current_settings(subject) -> dict:
 
 
 def model_meta(model, artifact_root) -> dict:
-    """Read a model's meta.json."""
+    # Read a model's meta.json.
     if model is None:
         return {}
     try:
@@ -215,13 +217,13 @@ def model_meta(model, artifact_root) -> dict:
 
 
 def current_test_size(subject, artifact_root) -> float:
-    """Test share of the active model (20% by default)."""
+    # Test share of the active model (20% by default).
     from ml.params import DEFAULT_TEST_SIZE
     return model_meta(active_model(subject.subID), artifact_root).get("test_size", DEFAULT_TEST_SIZE)
 
 
 def note_scores(note, metrics: dict) -> None:
-    """Log the scores at each checkpoint."""
+    # Log the scores at each checkpoint.
     for key, name in (("xgboost", "XGBoost"), ("random_forest", "Random Forest")):
         for k, m in sorted((metrics.get(key) or {}).items()):
             note(f"{name} at CM{k}: {m['macro_f1']:.1%} F1, {m['accuracy']:.1%} accuracy")
@@ -230,7 +232,7 @@ def note_scores(note, metrics: dict) -> None:
 def train_subject_model(subject, ds_ids: list[int], artifact_root, settings: dict | None = None,
                         seed: int = 42, activate: bool = True, note=lambda text: None,
                         test_size: float | None = None):
-    """Train, save and register a new model version."""
+    # Train, save and register a new model version.
     from ml.train_subject import save, train
 
     coursework_only = subject.subAssessType == "C"
@@ -256,7 +258,7 @@ def train_subject_model(subject, ds_ids: list[int], artifact_root, settings: dic
 
 
 def register_search_result(subject, ds_ids: list[int], result, artifact_root):
-    """Save an Auto-tune result as an inactive version."""
+    # Save an Auto-tune result as an inactive version.
     from ml.train_subject import save
     meta = {**result.meta, "dataset_ids": list(ds_ids)}
     if subject.subAssessType == "C":
@@ -267,7 +269,7 @@ def register_search_result(subject, ds_ids: list[int], result, artifact_root):
 
 
 def models_overview(sub_id: int) -> dict:
-    """Scores for the Model Configuration page."""
+    # Scores for the Model Configuration page.
     out = {"xgboost": [], "random_forest": []}
     for m in MlModel.query.filter_by(subID=sub_id).order_by(MlModel.modelVersion.desc()):
         evals = {}

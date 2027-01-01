@@ -1,4 +1,4 @@
-"""Tests for the alert shown before Auto-tune starts."""
+# Tests for the alert shown before Auto-tune starts.
 from app import tuning
 from app.db_models import TuningJob, db
 from tests.conftest import make_frame, make_subject
@@ -26,7 +26,7 @@ def test_preview_follows_split_and_level(admin_client):
 
 
 def test_preview_total_matches_the_run(admin_client):
-    """Random Forest has only 40 combinations, so Thorough is not 48 + 48."""
+    # Random Forest has only 40 combinations, so Thorough is not 48 + 48.
     sub_id = make_subject(admin_client)
     admin_client.put("/admin/api/settings/auto-tune-level", json={"level": "thorough"})
     p = _preview(admin_client, sub_id).json

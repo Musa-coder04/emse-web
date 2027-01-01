@@ -244,7 +244,8 @@ Opens on the laptop but not on the phone
 Auto-tune seems stuck, or says it is already running
     - A slow run is left alone. It stops itself only after 30 minutes without
       finishing a single combination, so keep the laptop awake while it runs.
-    - To stop it now:
+    - To stop it: Model Configuration > choose the subject > Stop Auto-tune.
+    - If that does not work:
         Get-CimInstance Win32_Process -Filter "Name='python.exe'" |
           Where-Object CommandLine -like '*ml.tune_job*' |
           ForEach-Object { Stop-Process -Id $_.ProcessId -Force }

@@ -1,4 +1,4 @@
-"""Each imported account gets its own password."""
+# Each imported account gets its own password.
 from werkzeug.security import check_password_hash
 
 from app.db_models import User
