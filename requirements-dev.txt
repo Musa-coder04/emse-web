@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest>=8
+playwright>=1.49   # tools/tutorial_shots.py only; uses the installed Edge
+pillow>=11         # tools/tutorial_shots.py only

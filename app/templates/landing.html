@@ -220,6 +220,7 @@
 <script>
   // Login animation: page fades out, button appears, card opens
  
+  // The login card opens out of its button
   (function () {
     const mainContent = document.getElementById('mainContent');
     const expand = document.getElementById('loginExpand');
@@ -238,6 +239,7 @@
     const GROW_MS = 650;
     const READY_FADE_MS = 250;
  
+    // Size and place of the closed card
     function buttonRect() {
       const w = 250;
       const h = submitBtn.offsetHeight || 44;
@@ -263,6 +265,7 @@
       };
     }
  
+    // Move the card to a place
     function setRect(el, r) {
       el.style.left = r.left + 'px';
       el.style.top = r.top + 'px';
@@ -270,16 +273,19 @@
       el.style.height = r.height + 'px';
     }
  
+    // Fold the card to button size
     function collapseSections() {
       cardAbove.style.maxHeight = '0px';
       cardBelow.style.maxHeight = '0px';
     }
  
+    // Unfold the card
     function expandSections() {
       cardAbove.style.maxHeight = cardAbove.scrollHeight + 'px';
       cardBelow.style.maxHeight = cardBelow.scrollHeight + 'px';
     }
  
+    // Open the login card
     function startLogin() {
       if (isAnimating || isOpen) return;
       isAnimating = true;
@@ -314,6 +320,7 @@
       }, CONTENT_FADE_MS);
     }
  
+    // Close the login card
     function closeLogin() {
       if (isAnimating || !isOpen) return;
       isAnimating = true;
@@ -342,6 +349,7 @@
     window.startLogin = startLogin;
     window.closeLogin = closeLogin;
  
+    // The X and Escape close the card
     expandClose.addEventListener('click', (e) => { e.stopPropagation(); closeLogin(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen) closeLogin(); });
  
@@ -362,6 +370,7 @@
 
     // Show or hide the password
     const pwToggle = document.getElementById('pwToggle');
+    // Show or hide the password when clicked
     pwToggle.addEventListener('click', () => {
       const show = passwordInput.type === 'password';
       passwordInput.type = show ? 'text' : 'password';

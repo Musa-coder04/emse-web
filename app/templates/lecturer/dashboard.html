@@ -197,6 +197,7 @@
           <div class="class-foot">
             <div class="class-end">
               <button class="btn btn-warn" id="closeBtn" onclick="closeClass()" style="display:none;">Close class</button>
+              <button class="btn btn-warn" id="removeAllBtn" onclick="removeAllStudents()" style="display:none;" title="Remove every student from this class">Remove all students</button>
               <button class="btn" id="releaseBtn" onclick="releaseClass()" style="display:none;" title="Give this class back so another lecturer can claim it">Release class</button>
             </div>
             <div class="table-foot" id="classFoot"></div>
@@ -337,6 +338,7 @@
     <div class="view" id="view-profile">
       <div class="topbar">
         <div><div class="page-title">Profile</div><div class="page-sub">Your personal information and password</div></div>
+        <button type="button" class="btn show-tutorial" id="showTutorial"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>Show Tutorial</button>
       </div>
       <div id="profileMount"></div>
     </div>
@@ -349,38 +351,55 @@
 <script src="../../static/js/table.js"></script>
 <script src="../../static/js/tooltip.js"></script>
 <script src="../../static/js/theme.js"></script>
+<script src="../../static/js/tutorial-steps.js"></script>
+<script src="../../static/js/tutorial.js"></script>
 <script>
   /* Lecturer page: classes, marks, upload, predictions and reports */
   const SUBJECTS = {}, classData = {};
+  // Words on the prediction badges
   const badgeLabel = { 'at-risk': 'At Risk', 'monitor': 'Monitor', 'on-track': 'On Track', 'pending': 'Not predicted' };
+  // Data shown on the page
   let uploads = [];
   let currentClass = null;
+  // One decimal, or a dash
   const fmt1 = v => (v == null ? '—' : v.toFixed(1));
+  // Attendance worked out from absences
   const attendancePct = (abs, total) => (abs == null || !total ? null : Math.max(0, (total - abs) / total * 100));
+  // Most absences in a class
   const maxAbs = code => Math.max(0, ...classData[code].map(r => r.absences || 0));
+  // Where this browser remembers the total sessions
   const SESSIONS_KEY = id => 'emse-sessions-' + id;
+  // Find a class by its ID
   const keyOf = offerID => Object.keys(SUBJECTS).find(k => SUBJECTS[k].offerID === offerID);
+  // Classes that are still open
   const openKeys = () => Object.keys(SUBJECTS).filter(k => !SUBJECTS[k].closedAt);
+  // Words and colours of each status
   const STATUS_LABEL = { O: 'Ongoing', W: 'Withdrawn', C: 'Complete' };
   const STATUS_BADGE = { O: 'badge-scheduled', W: 'badge-weak', C: 'badge-good' };
 
+  // Read the remembered total sessions
   function loadSessions(id) { try { const v = Number(localStorage.getItem(SESSIONS_KEY(id))); return Number.isInteger(v) && v > 0 ? v : 14; } catch (e) { return 14; } }
+  // Turn a server record into a table row
   function toRow(r) { return { userID: r.userID, name: r.name, matric: r.matric, cm: r.cm, absences: r.absences, study: r.study, fail: r.fail, act: r.act, final: r.final, status: r.status, pred: tierKey(r.predTier), predCheckpoint: r.predCheckpoint, why: r.why }; }
+  // Keep one class and its students
   function storeOffering(o) {
     SUBJECTS[o.key] = { offerID: o.offerID, code: o.code, name: o.name, semester: o.semester, group: o.group, slots: o.slots, max: o.max, finalMax: o.finalMax,
                         sessions: (SUBJECTS[o.key] && SUBJECTS[o.key].sessions) || loadSessions(o.offerID), lastRun: o.lastRun ? fmtDate(new Date(o.lastRun)) : null,
                         assessType: o.assessType, closedAt: o.closedAt };
     classData[o.key] = o.students.map(toRow);
   }
+  // Load one class again
   async function reloadClass(code) {
     storeOffering(await api('GET', `/lecturer/api/offerings/${SUBJECTS[code].offerID}`));
     renderAll();
   }
+  // Redraw every page
   function renderAll() {
     if (!currentClass) return;
     renderRows(); renderMarks(); renderHistory(); renderReportCards(); renderStrengths(); refreshDashboard();
   }
 
+  // Lowest and highest value of each field
   const INT_RULES = { absences: [0, 999], studyTime: [1, 4], pastFailures: [0, 9], activities: [0, 1] };
   const cmMax = (code, k) => (SUBJECTS[code].max || [])[k - 1];     // each slot has its own maximum
   function validValue(key, raw, code) {
@@ -394,6 +413,7 @@
 
   /* Why a student got their tier */
   const TIER_KEYS = ['at-risk', 'monitor', 'on-track'];
+  // Turn a prediction into reasons
   function explain(r) {
     const shap = r.why && r.why.shap, scores = r.status === 'W' ? null : helpScores(shap);
     if (!scores || !scores.length) return null;
@@ -410,7 +430,9 @@
     const probs = Object.values(shap.probabilities || {});
     return { items, changed, sure: probs.length ? Math.max(...probs) * 100 : null, tier: TIER_KEYS[shap.class_index] };
   }
+  // How sure the model is, in words
   const sureText = w => (w.sure == null ? '' : `${w.sure > 99 ? 'over 99' : Math.round(w.sure)}% sure`);
+  // Shown when a prediction is out of date
   const CHANGED_NOTE = 'Marks or details changed after this prediction. Run it again to refresh the reasons.';
 
   /* My Classes */
@@ -427,10 +449,12 @@
       <div class="why-note">${w.changed ? `<b>${CHANGED_NOTE}</b> ` : ''}The percentage is how much each factor counted in this prediction, out of 100%. It is not a mark.</div>
     </div></td></tr>`;
   }
+  // Button that shows or hides the reasons
   function whyButton(s) {
     const has = !!explain(s), open = has && openWhy.has(s.userID), text = has ? (open ? 'Hide reasons' : 'Show reasons') : 'No prediction to explain yet';
     return `<button class="icon-btn why-btn" data-why="${s.userID}" title="${text}" aria-label="${text}" aria-expanded="${open}" ${open ? `aria-controls="why-${s.userID}"` : ''} ${has ? '' : 'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
   }
+  // Show or hide one student's reasons
   document.getElementById('classTableBody').addEventListener('click', e => {
     const b = e.target.closest('button[data-why]'); if (!b) return;
     const id = Number(b.dataset.why);
@@ -440,6 +464,7 @@
   });
   let showClosed = false;   // Closed classes stay hidden behind a button
   const closedBtn = n => `<button type="button" class="btn closed-toggle" data-closed-toggle aria-expanded="${showClosed}">${showClosed ? 'Hide' : 'Show'} closed classes (${n})</button>`;
+  // Show or hide closed classes
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-closed-toggle]'); if (!b) return;
     const box = b.parentElement.id;
@@ -449,6 +474,7 @@
     renderPicker(); renderReportCards();
     document.querySelector(`#${box} [data-closed-toggle]`).focus({ preventScroll: true });   // the button was redrawn
   });
+  // Draw the class cards
   function renderPicker() {
     const keys = Object.keys(SUBJECTS), open = openKeys(), past = keys.filter(k => SUBJECTS[k].closedAt);
     const card = k => `
@@ -464,8 +490,10 @@
     ['uploadClass', 'marksClass'].forEach(id => { const el = document.getElementById(id), cur = el.value; el.innerHTML = opts; if (cur && SUBJECTS[cur]) el.value = cur; });
     renderCsvExamples();   // follows the selected class
   }
+  // Choose a class by click or keyboard
   document.getElementById('classPicker').addEventListener('click', e => { const c = e.target.closest('.class-pick-card'); if (c) selectClass(c, c.dataset.code); });
   document.getElementById('classPicker').addEventListener('keydown', e => { const c = e.target.closest('.class-pick-card'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectClass(c, c.dataset.code); } });
+  // Switch to another class
   function selectClass(el, code) {
     document.querySelectorAll('.class-pick-card').forEach(c => c.classList.remove('selected'));
     el.classList.add('selected');
@@ -490,7 +518,9 @@
     footer: document.getElementById('classFoot'),
     onChange: () => renderRows(),
   });
+  // Class shown last, to notice a switch
   let shownClass = null;
+  // Draw the students table
   function renderRows() {
     const code = currentClass;
     if (!code) return;
@@ -501,6 +531,8 @@
     const allDone = rowsAll.length > 0 && rowsAll.every(r => r.status !== 'O');
     // Use style.display because .btn overrides hidden
     document.getElementById('releaseBtn').style.display = !closed && rowsAll.length === 0 ? '' : 'none';
+    // Remove all appears only while nobody has marks
+    document.getElementById('removeAllBtn').style.display = !closed && rowsAll.length && !rowsAll.some(hasMarks) ? '' : 'none';
     const cb = document.getElementById('closeBtn');
     cb.style.display = closed ? 'none' : ''; cb.disabled = !allDone;
     cb.title = allDone ? 'Close this finished class (read-only afterwards)' : 'Every student must be withdrawn or complete (final mark entered) first';
@@ -535,11 +567,13 @@
   }
 
   /* Remove a student who has no marks */
+  const hasMarks = s => s.final !== null || s.cm.some(v => v !== null);
   function removeButton(s, i) {
-    const marked = s.final !== null || s.cm.some(v => v !== null);
+    const marked = hasMarks(s);
     const why = marked ? "Can't remove: this student has marks. Clear them first." : 'Remove from class';
     return `<button class="icon-btn icon-btn-danger" title="${why}" aria-label="${why}" ${marked ? 'disabled' : `onclick="removeStudent(${i})"`}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg></button>`;
   }
+  // Ask, then remove a student
   function removeStudent(i) {
     const code = currentClass, s = classData[code][i];
     openModal({ title: 'Remove student', body: `<p>Remove ${esc(s.name)} (${esc(s.matric)}) from ${esc(code)}? Any absences and study details entered for them in this class are deleted. Their account stays, and you can add them again with a list upload.</p>`,
@@ -551,6 +585,22 @@
                 } }] });
   }
 
+  // Ask, then remove every student
+  function removeAllStudents() {
+    const code = currentClass, n = classData[code].length, who = n === 1 ? '1 student' : `all ${n} students`;
+    openModal({ title: 'Remove all students', body: `<p>Remove <strong>${who}</strong> from ${esc(code)}${code.includes(SUBJECTS[code].semester) ? '' : ` (${esc(SUBJECTS[code].semester)})`}? This includes students hidden by your search or filters. Any absences and study details entered for them in this class are deleted. Their accounts stay, and you can add them again with a list upload.</p>`,
+      buttons: [{ id: 'raCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'raOk', label: `Remove ${who}`, cls: 'btn-warn', onClick: async e => {
+                  e.target.disabled = true;
+                  let r;
+                  try { r = await api('DELETE', `/lecturer/api/offerings/${SUBJECTS[code].offerID}/students`); }
+                  catch (err) { closeModal(); return toast(err.message, 'bad'); }
+                  closeModal(); await reloadClass(code); toast(`${r.removed} student${r.removed === 1 ? '' : 's'} removed from ${code}.`);
+                } }] });
+    document.getElementById('raCancel').focus();
+  }
+
+  // Check and remember the total sessions
   document.getElementById('totalSessions').addEventListener('change', e => {
     if (!currentClass) return;
     const v = Number(e.target.value), min = maxAbs(currentClass), sub = SUBJECTS[currentClass];
@@ -581,6 +631,7 @@
         </div><div id="rfMsg"></div>`,
       buttons: [{ id: 'rfCancel', label: 'Cancel', onClick: closeModal }, { id: 'rfSave', label: 'Save', cls: 'btn-primary', onClick: save }],
     });
+    // Check and save the student
     async function save() {
       const g = id => el.querySelector('#' + id).value.trim();
       const out = { cm: [], absences: null, study: null, fail: null, act: null, final: null };
@@ -613,6 +664,7 @@
   /* Carry Marks grid: quick entry for a whole class */
   /* Unsaved marks, kept while paging or sorting */
   let drafts = new Map(), draftClass = null;
+  // Class choice and table controls for the marks
   const marksSelect = document.getElementById('marksClass');
   const marksTable = tableControls({
     thead: document.getElementById('marksHead'),
@@ -625,12 +677,16 @@
     footer: document.getElementById('marksFoot'),
     onChange: () => renderMarks(),
   });
+  // A mark typed but not saved yet
   const draftOf = (r, k) => (drafts.get(r.userID) || {})[k];
+  // Is a typed mark not allowed?
   const isBadMark = (raw, k) => raw !== undefined && raw.trim() !== '' && validValue('cm' + (k + 1), raw.trim(), draftClass) === null;
+  // Say how many students have unsaved marks
   function showUnsaved() {
     const n = drafts.size;
     document.getElementById('marksUnsaved').textContent = n ? `${n} student${n === 1 ? ' has' : 's have'} unsaved marks.` : '';
   }
+  // Draw the marks table
   function renderMarks() {
     const code = marksSelect.value;
     if (!code || !SUBJECTS[code]) {
@@ -650,6 +706,7 @@
       : `<tr><td colspan="${slots + 2}" class="cell-muted">${classData[code].length ? 'No students match your search or filters.' : 'No students enrolled yet.'}</td></tr>`;
     showUnsaved();
   }
+  // Keep each typed mark until it is saved
   document.getElementById('marksBody').addEventListener('input', e => {
     const inp = e.target.closest('input[data-id]');
     if (!inp) return;
@@ -663,6 +720,7 @@
     inp.style.borderColor = bad ? 'var(--tier-at-risk)' : '';
     showUnsaved();
   });
+  // Save every typed mark
   async function saveMarks() {
     const code = draftClass;
     if (!code || !SUBJECTS[code]) return;
@@ -698,6 +756,7 @@
       buttons: [{ id: 'dmStay', label: 'Stay here', onClick: closeModal },
                 { id: 'dmGo', label: 'Discard and switch', cls: 'btn-warn', onClick: () => { closeModal(); drafts = new Map(); marksSelect.value = next; renderMarks(); } }] });
   });
+  // The Save changes button
   document.getElementById('saveMarks').addEventListener('click', saveMarks);
 
   /* Run prediction */
@@ -724,6 +783,7 @@
 
   /* Upload CSV */
   let pending = null;
+  // Show what the uploaded file will do
   function renderPreview() {
     const box = document.getElementById('uploadPreview');
     if (!pending) { box.innerHTML = ''; return; }
@@ -747,7 +807,9 @@
     return `<ul class="change-list">${changes.map(c => `<li><strong>${esc(c.who)}</strong><div>${c.fields.map(field).join('')}</div></li>`).join('')}</ul>`
       + (overwritten ? `<div class="preview-note">${overwritten} existing value${overwritten === 1 ? '' : 's'} will be replaced. This can't be undone after you commit.</div>` : '');
   }
+  // List of names
   const nameList = names => `<ul>${names.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+  // Ask before adding new students
   function confirmNewStudents() {
     const n = pending.newStudents.length, many = n === 1 ? '' : 's';
     openModal({ title: `Add ${n} student${many}?`,
@@ -756,6 +818,7 @@
       buttons: [{ id: 'nsCancel', label: 'Cancel', onClick: closeModal },
                 { id: 'nsOk', label: `Add ${n} student${many}`, cls: 'btn-primary', onClick: () => { closeModal(); commitUpload(); } }] });
   }
+  // Ask before skipping students not in the class
   function warnNotInClass() {
     const n = pending.notInClass.length;
     openModal({ title: `${n} student${n === 1 ? ' is' : 's are'} not in ${pending.code}`,
@@ -775,10 +838,12 @@
         rows: [['2024000001', ...caps.map(m => Math.round(m * 0.7)), 2, 3, 0, 1, ''], ['2024000002', ...caps.map(m => Math.round(m * 0.45)), 6, 2, 1, 0, '']] })
       + CSV_FORMAT_NOTE;
   }
+  // Forget the chosen file
   function resetUpload() {
     pending = null; document.getElementById('csvInput').value = '';
     document.getElementById('dropText').textContent = 'Drag & drop CSV file here'; renderPreview();
   }
+  // Check the chosen file without saving it
   async function handleFile(file) {
     if (!file) return;
     const code = document.getElementById('uploadClass').value;
@@ -795,6 +860,7 @@
     if (pending.listOnly && pending.newStudents.length) confirmNewStudents();
     else if (pending.notInClass.length) warnNotInClass();
   }
+  // Save the checked file
   async function commitUpload() {
     const { code, body } = pending, btn = document.getElementById('commitUpload'), label = btn.textContent;
     btn.disabled = true; btn.textContent = pending.listOnly ? 'Adding students…' : 'Saving marks…';
@@ -809,7 +875,9 @@
       resetUpload();
     } catch (err) { toast(err.message, 'bad'); btn.disabled = false; btn.textContent = label; }
   }
+  // Class name of an upload
   const uploadClassName = l => keyOf(l.offerID) || '#' + l.offerID;
+  // Search, sorting and pages of the recent uploads
   const historyTable = tableControls({
     thead: document.getElementById('historyHead'),
     columns: [l => l.detail.fileName, uploadClassName, l => l.detail.rowsAccepted, l => l.detail.rowsRejected, l => Date.parse(l.at)],
@@ -820,6 +888,7 @@
     footer: document.getElementById('historyFoot'),
     onChange: () => renderHistory(),
   });
+  // Draw the recent uploads
   function renderHistory() {
     const shown = historyTable.view(uploads);
     document.getElementById('uploadHistoryBody').innerHTML = shown.length ? shown.map(l => `
@@ -827,15 +896,21 @@
       <td>${l.detail.rowsRejected ? `<span class="badge badge-weak">${l.detail.rowsRejected}</span>` : '<span class="cell-muted">0</span>'}</td><td class="cell-muted">${esc(fmtDate(new Date(l.at)))}</td></tr>`).join('')
       : `<tr><td colspan="5" class="cell-muted">${uploads.length ? 'No uploads match your search or filters.' : 'No uploads yet.'}</td></tr>`;
   }
+  // The drop area
   const dz = document.getElementById('dropzone');
   if (dz) {
     const input = document.getElementById('csvInput');
+    // Highlight the area while a file is over it
     ['dragenter', 'dragover'].forEach(evt => dz.addEventListener(evt, e => { e.preventDefault(); dz.classList.add('dragover'); }));
     ['dragleave', 'drop'].forEach(evt => dz.addEventListener(evt, e => { e.preventDefault(); dz.classList.remove('dragover'); }));
+    // Read a dropped file
     dz.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+    // Click, Enter or Space opens the file picker
     dz.addEventListener('click', () => input.click());
     dz.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+    // Read a chosen file
     input.addEventListener('change', () => handleFile(input.files[0]));
+    // Start again when the class changes
     document.getElementById('uploadClass').addEventListener('change', () => { resetUpload(); renderCsvExamples(); });
   }
 
@@ -846,11 +921,13 @@
       const span = card.querySelector('.class-pick-meta span'); if (span) span.textContent = `${classData[code].length} students`;
     });
   }
+  // Count a class's students in each tier
   function tierCounts(code) {
     const tiers = { 'at-risk': 0, 'monitor': 0, 'on-track': 0, 'pending': 0 };
     classData[code].forEach(r => { tiers[r.pred]++; });
     return tiers;
   }
+  // Draw the report cards
   function renderReportCards() {
     const past = Object.keys(SUBJECTS).filter(k => SUBJECTS[k].closedAt);
     const card = code => {
@@ -870,14 +947,18 @@
     document.getElementById('reportCards').innerHTML = openKeys().map(card).join('')
       + (past.length ? closedBtn(past.length) + (showClosed ? past.map(card).join('') : '') : '');
   }
+  // Preview or export a report
   document.getElementById('reportCards').addEventListener('click', e => {
     const p = e.target.closest('button[data-preview]'); if (p) return previewReport(p.dataset.preview);
     const b = e.target.closest('button[data-code]'); if (b) exportReport(b.dataset.code);
   });
   /* Strengths and gaps */
   const $s = id => document.getElementById(id);
+  // Students that have reasons to show
   let strRows = [];
+  // Does a student have this factor in this group?
   const inGroup = (r, group, f) => (group ? [group] : ['gaps', 'strengths']).some(g => r[g].some(x => !f || x.f === f));
+  // Sorting and pages of the strengths table
   const strTable = tableControls({
     thead: $s('strHead'),
     columns: [r => r.s.name, r => r.code, r => PRED_ORDER[r.w.tier], r => r.gaps.length, r => r.strengths.length],
@@ -887,6 +968,7 @@
               { el: $s('strFactor'), value: r => (inGroup(r, $s('strGroup').value, $s('strFactor').value) ? $s('strFactor').value : '') }],
     size: $s('strSize'), footer: $s('strFoot'), onChange: () => drawStrengths(),
   });
+  // Draw the strengths part and its filters
   function renderStrengths() {
     const keys = Object.keys(SUBJECTS), options = (el, first, list) => {
       const cur = el.value;
@@ -902,6 +984,7 @@
     options($s('strFactor'), 'All factors', [...Array.from({ length: slots }, (_, i) => 'CM' + (i + 1)), ...Object.keys(FACTOR_LABEL)].map(f => [f, factorLabel(f)]));
     drawStrengths();
   }
+  // Draw the tiles and the table for the chosen filters
   function drawStrengths() {
     const cls = $s('strClass').value, group = $s('strGroup').value, factor = $s('strFactor').value;
     const pool = strRows.filter(r => !cls || r.code === cls), all = [...$s('strFactor').options].map(o => o.value).filter(Boolean);
@@ -926,6 +1009,7 @@
     const total = Object.keys(SUBJECTS).filter(k => !cls || k === cls).reduce((t, k) => t + classData[k].length, 0), left = total - pool.length;
     $s('strNote').innerHTML = `${left ? `${left} withdrawn or not yet predicted student${left === 1 ? ' is' : 's are'} not listed. ` : ''}"Big", "medium" and "slight" describe how much a factor affected the prediction, not how good the mark is. Past failures can't be changed, so treat them as a sign a student may need extra support.`;
   }
+  // Clicking a count filters the table; clicking again clears it
   $s('factorTiles').addEventListener('click', e => {
     const b = e.target.closest('button[data-f]'); if (!b) return;
     const off = b.getAttribute('aria-pressed') === 'true', { f, g } = b.dataset;
@@ -933,6 +1017,7 @@
     $s('strFactor').dispatchEvent(new Event('change'));   // back to page 1 and redraw
     const again = document.querySelector(`#factorTiles button[data-f="${f}"][data-g="${g}"]`); if (again) again.focus({ preventScroll: true });
   });
+  // Show the report before exporting
   function previewReport(code) {
     const last = SUBJECTS[code].lastRun;
     openModal({
@@ -942,6 +1027,7 @@
                 { id: 'rpExport', label: 'Export PDF', cls: 'btn-primary', disabled: !last, onClick: () => { closeModal(); exportReport(code); } }]
     });
   }
+  // Print the report, or save it as a PDF
   function exportReport(code) {
     const sub = SUBJECTS[code];
     document.getElementById('printArea').innerHTML = `<div class="print-report">${reportHTML(code)}</div>`;
@@ -968,11 +1054,15 @@
 
   /* Dashboard charts */
   const TIERS = [['at-risk', 'At Risk'], ['monitor', 'Monitor'], ['on-track', 'On Track']];
+  // Chart styles and where the choice is remembered
   const CHART_KEY = 'emse-lecturer-chart-style', MODES = ['bars', 'stacked', 'stats'], MIN_CLASSES_FOR_STATS = 3;
+  // Chart style in use and charts on screen
   let perfMode = 'bars', perfCharts = [], perfReady = false;
   try { const saved = localStorage.getItem(CHART_KEY); if (MODES.includes(saved)) perfMode = saved; } catch (e) { /* storage unavailable */ }
   const withAlpha = (hex, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()); if (!m) return hex; const n = parseInt(m[1], 16); return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`; };
+  // Colour of a tier
   const tierColor = (t, k) => ({ 'at-risk': t.atRisk, 'monitor': t.monitor, 'on-track': t.onTrack })[k];
+  // Share as a percentage
   const pct1 = (n, d) => (d ? (n / d * 100).toFixed(1) : '0.0');
   function classStats() {   // open classes only: closed ones are history
     return openKeys().map(code => {
@@ -984,6 +1074,7 @@
                avgMarks: rows.length ? rows.reduce((a, r) => a + r.cm.filter(v => v !== null).length, 0) / rows.length : 0 };
     });
   }
+  // Draw students by category
   function renderCategories() {
     const st = classStats(), predicted = st.reduce((a, c) => a + c.predicted, 0), pending = st.reduce((a, c) => a + c.pending, 0);
     document.getElementById('catList').innerHTML = TIERS.map(([k, label]) => {
@@ -991,6 +1082,7 @@
       return `<div class="category-row"><div class="category-label"><span class="dot dot-${k}"></span>${label}</div><div class="category-stats"><span class="category-count">${n} student${n === 1 ? '' : 's'}</span><span class="category-pct">${pct1(n, predicted)}%</span></div></div>`;
     }).join('') + (pending ? `<div class="preview-note" style="margin-top:10px;">${pending} student${pending === 1 ? '' : 's'} not predicted yet.</div>` : '');
   }
+  // Remove the old charts
   function clearPerf() {
     perfCharts.forEach(ch => { _charts.splice(_charts.findIndex(c => c.chart === ch), 1); ch.destroy(); });
     perfCharts = [];
@@ -1054,11 +1146,14 @@
     }
     perfCharts.push(registerChart(new Chart(canvas, cfg), null, restyle));
   }
+  // Redraw the dashboard
   function refreshDashboard() { renderCategories(); if (perfReady) drawPerf(); }
+  // Change the chart style and remember it
   document.getElementById('perfStyle').addEventListener('click', e => {
     const b = e.target.closest('button[data-mode]'); if (!b || b.disabled || b.dataset.mode === perfMode) return;
     perfMode = b.dataset.mode; try { localStorage.setItem(CHART_KEY, perfMode); } catch (err) { /* ignore */ } drawPerf();
   });
+  // Draw the charts once the page is visible
   document.getElementById('dashboardLoading').addEventListener('skeleton:loaded', () => { perfReady = true; drawPerf(); }, { once: true });
 
   /* Load the lecturer's data */
@@ -1080,7 +1175,9 @@
     }
     if (perfReady) drawPerf();
   }
+  // Classes without a lecturer
   let available = [];
+  // Search, sorting and pages of the available classes
   const availableTable = tableControls({
     thead: document.getElementById('availableHead'),
     columns: [o => o.code, o => o.group, o => o.semester, o => o.slots, null],
@@ -1090,6 +1187,7 @@
     footer: document.getElementById('availableFoot'),
     onChange: () => renderAvailable(),
   });
+  // Draw the available classes
   function renderAvailable(list) {
     if (list) available = list;
     const shown = availableTable.view(available);
@@ -1099,12 +1197,14 @@
       <td><button class="btn btn-compact btn-primary" data-claim="${o.offerID}" data-label="${esc(o.code + ' ' + o.group)}">Claim</button></td></tr>`).join('')
       : `<tr><td colspan="5" class="cell-muted">${available.length ? 'No classes match your search.' : 'No open classes right now.'}</td></tr>`;
   }
+  // Claim a class
   document.getElementById('availableBody').addEventListener('click', async e => {
     const b = e.target.closest('button[data-claim]'); if (!b) return;
     b.disabled = true;
     try { await api('POST', `/lecturer/api/offerings/${b.dataset.claim}/claim`); await loadAll(Number(b.dataset.claim)); toast(`${b.dataset.label} is now one of your classes.`); }
     catch (err) { toast(err.message, 'bad'); loadAll().catch(() => {}); }
   });
+  // Ask, then close the class
   function closeClass() {
     if (!currentClass) return;
     const code = currentClass, sub = SUBJECTS[code], rows = classData[code];
@@ -1116,6 +1216,7 @@
                   try { await api('POST', `/lecturer/api/offerings/${sub.offerID}/close`); closeModal(); await loadAll(sub.offerID); toast(`${code} closed.`); }
                   catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
   }
+  // Ask, then release the class
   function releaseClass() {
     if (!currentClass) return;
     const code = currentClass, sub = SUBJECTS[code];
@@ -1127,6 +1228,9 @@
   }
 
   /* Start the page */
+  initTutorial('lecturer');
+
+  // Load everything when the page opens
   (async () => {
     try {
       const me = await loadSession();

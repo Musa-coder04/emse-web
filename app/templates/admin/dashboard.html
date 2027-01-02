@@ -191,6 +191,7 @@
             </table>
           </div>
           <div class="table-foot" id="usersFoot"></div>
+          <div class="preview-note" id="usersHidden" hidden><span></span> <button type="button" class="link-btn" id="usersShowHidden">Show</button></div>
         </div>
       </div>
     </div>
@@ -332,17 +333,31 @@
     <!-- SYSTEM SETTINGS VIEW -->
     <div class="view" id="view-settings">
       <div class="topbar">
-        <div><div class="page-title">System Settings</div><div class="page-sub">Choose how thoroughly Auto-tune searches</div></div>
+        <div><div class="page-title">System Settings</div><div class="page-sub">Backups, accounts and software versions</div></div>
       </div>
 
       <div class="loading-container" data-auto-skeleton="1000" id="settingsLoading">
         <div class="real-content card">
-          <div class="setting-row">
-            <div><div class="setting-label"><label for="tuneLevel">Auto-tune search</label></div>
-              <div class="setting-desc" id="tuneLevelHint">How many setting combinations Auto-tune tries for each model. Saved for everyone as soon as you change it.</div>
-              <div class="time-pill" id="tuneLevelTime" role="status" hidden></div></div>
-            <select class="select-input" id="tuneLevel" aria-describedby="tuneLevelHint tuneLevelTime">
-              <option value="quick">Quick</option><option value="standard">Standard</option><option value="thorough">Thorough</option></select>
+          <div class="setting-row" id="backupRow">
+            <div><div class="setting-label"><span id="setBackupLabel">Daily backup</span></div>
+              <div class="setting-desc">Saves the database and the trained models at this time. If the computer is off, it runs when it is next on. The newest 14 are kept.</div>
+              <div class="setting-desc" id="setBackupLast"></div></div>
+            <button type="button" class="btn clock-btn" id="setBackup" aria-labelledby="setBackupLabel setBackupTime"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path id="setBackupHand" d="M12 12V6"/></svg><span id="setBackupTime"></span></button>
+          </div>
+          <div class="setting-row" id="workersRow">
+            <div><div class="setting-label"><label for="setWorkers">Password hashing workers</label></div>
+              <div class="setting-desc">How many passwords are secured at once when you import accounts. <span id="setWorkersMax"></span></div></div>
+            <select class="select-input" id="setWorkers"></select>
+          </div>
+          <div class="setting-row" id="hideRow">
+            <div><div class="setting-label" id="setHideLabel">Hide disabled accounts</div>
+              <div class="setting-desc">Leaves disabled students and lecturers out of Users &amp; Roles. Nothing is deleted.</div></div>
+            <button type="button" class="toggle" id="setHide" role="switch" aria-checked="false" aria-labelledby="setHideLabel"></button>
+          </div>
+          <div class="setting-row" id="versionsRow">
+            <div><div class="setting-label">Software versions</div>
+              <div class="setting-desc">Saved models depend on these, so they can't be changed here.</div></div>
+            <div class="setting-versions" id="setVersions"></div>
           </div>
         </div>
       </div>
@@ -352,6 +367,7 @@
     <div class="view" id="view-profile">
       <div class="topbar">
         <div><div class="page-title">Profile</div><div class="page-sub">Your personal information and password</div></div>
+        <button type="button" class="btn show-tutorial" id="showTutorial"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>Show Tutorial</button>
       </div>
       <div id="profileMount"></div>
     </div>
@@ -365,14 +381,20 @@
 <script src="../../static/js/table.js"></script>
 <script src="../../static/js/tooltip.js"></script>
 <script src="../../static/js/theme.js"></script>
+<script src="../../static/js/tutorial-steps.js"></script>
+<script src="../../static/js/tutorial.js"></script>
 <script>
   /* Admin page: accounts, subjects, datasets and models */
   const ROLE_LABEL = { S: 'Student', L: 'Lecturer', A: 'Admin' };
+  // Badge colour of each role
   const ROLE_BADGE = { S: 'badge-role-student', L: 'badge-role-lecturer', A: 'badge-role-admin' };
-  let ME = null, users = [], datasets = [], subjects = [];
+  // Data loaded from the server
+  let ME = null, users = [], datasets = [], subjects = [], config = null;
 
+  // Account status and its badge
   function statusOf(u) { return !u.active ? ['Disabled', 'badge-weak'] : u.must ? ['Must Reset PW', 'badge-scheduled'] : ['Active', 'badge-excellent']; }
 
+  // Counts on the dashboard
   async function loadOverview() {
     const o = await api('GET', '/admin/api/overview');
     document.getElementById('stTotal').textContent = o.total;
@@ -382,10 +404,12 @@
     document.getElementById('rcL').textContent = o.lecturers;
     document.getElementById('rcS').textContent = o.students;
   }
+  // Load each list
   async function loadUsers() { const r = await api('GET', '/admin/api/users'); ME = r.me; users = r.users; renderUsers(); }
   async function loadDatasets() { datasets = await api('GET', '/admin/api/datasets'); renderDatasets(); }
   async function loadSubjects() { subjects = await api('GET', '/admin/api/subjects'); }
 
+  // Search, filters, sorting and pages of the users table
   const usersTable = tableControls({
     thead: document.getElementById('usersHead'),
     columns: [u => u.name, u => u.email, u => ROLE_LABEL[u.role], u => statusOf(u)[0], u => u.no, null],
@@ -397,6 +421,10 @@
     footer: document.getElementById('usersFoot'),
     onChange: () => renderUsers(),
   });
+  // List the hidden accounts
+  document.getElementById('usersShowHidden').addEventListener('click', () => {
+    usersTable.reset(); document.getElementById('usersStatus').value = 'Disabled'; renderUsers();
+  });
   /* Show only the chosen role */
   function showUsersWithRole(role) {
     switchView('users', document.querySelector('.nav-item[onclick*="\'users\'"]'));
@@ -405,7 +433,12 @@
     renderUsers();
   }
   function renderUsers() {
-    document.getElementById('usersBody').innerHTML = usersTable.view(users).map(u => {
+    // Hidden accounts still appear under the Disabled filter
+    const status = document.getElementById('usersStatus'), note = document.getElementById('usersHidden');
+    const hide = config && config.hideDisabled && status.value !== 'Disabled', hidden = hide ? users.filter(u => !u.active).length : 0;
+    note.hidden = !hidden;
+    note.firstElementChild.textContent = `${hidden} disabled account${hidden === 1 ? '' : 's'} hidden.`;
+    document.getElementById('usersBody').innerHTML = usersTable.view(hide ? users.filter(u => u.active) : users).map(u => {
       const [label, cls] = statusOf(u);
       const act = u.id === ME ? '<span class="cell-muted">You</span>'
         : `<div class="row-actions">${roleButton(u)}<button class="btn btn-compact ${u.active ? 'btn-warn' : ''}" data-id="${u.id}">${u.active ? 'Disable' : 'Reactivate'}</button></div>`;
@@ -422,6 +455,7 @@
       : u.role === 'S' ? "Can't change: this student is in a class" : "Can't change: this lecturer has classes";
     return `<button class="btn btn-compact" title="${why}" ${u.hasRecords ? 'disabled' : `onclick="openRoleChange(${u.id})"`}>Change role</button>`;
   }
+  // Ask before changing a role
   function openRoleChange(id) {
     const u = users.find(x => x.id === id), role = u.role === 'S' ? 'L' : 'S';
     const noLabel = role === 'S' ? 'Student no.' : 'Lecturer no.';
@@ -444,6 +478,7 @@
     });
   }
 
+  // Disable or reactivate an account
   async function setActive(u, value) {
     try { await api('POST', `/admin/api/users/${u.id}/active`, { active: value }); }
     catch (err) { closeModal(); return toast(err.message, 'bad'); }
@@ -451,6 +486,7 @@
     toast(`${u.name} ${value ? 'reactivated' : 'disabled'}.`);
   }
 
+  // Ask before disabling or reactivating
   function toggleActive(id) {
     const u = users.find(x => x.id === id);
     if (u.active && u.role === 'L' && u.offerings > 0) return toast(`Reassign ${u.name}'s ${u.offerings} subject offering${u.offerings > 1 ? 's' : ''} before disabling.`, 'bad');
@@ -480,6 +516,7 @@
                 { id: 'impCommit', label: 'Create accounts', cls: 'btn-primary', disabled: true, onClick: commit }],
     });
     const prev = el.querySelector('#impPreview'), btn = el.querySelector('#impCommit');
+    // Create the checked accounts
     async function commit() {
       btn.disabled = true;
       const steps = newStepsKey();
@@ -498,6 +535,7 @@
         toast(`${r.committed} account${r.committed === 1 ? '' : 's'} created` + (r.rejected ? `, ${r.rejected} rejected` : ''));
       } catch (err) { prev.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; btn.disabled = false; }
     }
+    // Check the file and show a preview
     el.querySelector('#impFile').addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
       let r;
@@ -522,7 +560,9 @@
     if (d.usedByModel) return `<button class="btn btn-compact btn-warn" data-retire-ds="${d.id}" data-retire="1" title="A model trained on this dataset has been put into use, so it is kept as that model's evidence. Retire it to leave it out of later training.">Retire</button>`;
     return `<button class="btn btn-compact btn-warn" data-del-ds="${d.id}">Delete</button>`;
   }
+  // Name shown for data that came from finished classes
   const HARVEST_NAME = 'Harvest of completed enrollments';
+  // Search, sorting and pages of the datasets table
   const datasetsTable = tableControls({
     thead: document.getElementById('datasetsHead'),
     columns: [d => d.file || HARVEST_NAME, d => d.sub, d => (d.source === 'C' ? 'CSV upload' : 'Harvest'), d => d.rows, d => d.at, null],
@@ -534,6 +574,7 @@
     footer: document.getElementById('datasetsFoot'),
     onChange: () => renderDatasets(),
   });
+  // Draw the datasets table
   function renderDatasets() {
     const shown = datasetsTable.view(datasets);
     document.getElementById('datasetsBody').innerHTML = shown.length ? shown.map(d => `
@@ -544,6 +585,7 @@
       <td>${datasetAction(d)}</td></tr>`).join('')
       : `<tr><td colspan="6" class="cell-muted">${datasets.length ? 'No datasets match your search or filters.' : 'No datasets yet.'}</td></tr>`;
   }
+  // Retire or restore a dataset
   document.getElementById('datasetsBody').addEventListener('click', e => {
     const r = e.target.closest('button[data-retire-ds]'); if (!r) return;
     const d = datasets.find(x => x.id === Number(r.dataset.retireDs)), retire = r.dataset.retire === '1';
@@ -562,6 +604,7 @@
                   catch (err) { closeModal(); toast(err.message, 'bad'); } } }],
     });
   });
+  // Delete a dataset
   document.getElementById('datasetsBody').addEventListener('click', e => {
     const b = e.target.closest('button[data-del-ds]'); if (!b) return;
     const d = datasets.find(x => x.id === Number(b.dataset.delDs));
@@ -590,6 +633,7 @@
     footer: document.getElementById('subjectsFoot'),
     onChange: () => renderSubjects(),
   });
+  // Draw the subjects table
   function renderSubjects() {
     const rows = subjectsTable.view(subjects);
     document.getElementById('subjectsBody').innerHTML = rows.length ? rows.map(s => `
@@ -600,6 +644,7 @@
         ${s.deletable ? `<button class="btn btn-compact btn-warn" data-del-sub="${s.subID}">Delete</button>` : ''}</div></td></tr>`).join('')
       : `<tr><td colspan="7" class="cell-muted">${subjects.length ? 'No subjects match your search or filters.' : 'No subjects yet. Create one to start.'}</td></tr>`;
   }
+  // Edit or delete a subject
   document.getElementById('subjectsBody').addEventListener('click', e => {
     const ed = e.target.closest('button[data-edit-sub]'), del = e.target.closest('button[data-del-sub]');
     if (ed) openSubject(subjectById(ed.dataset.editSub));
@@ -614,7 +659,9 @@
   });
   /* offerings: subject x semester x one lecturer */
   let offerings = [], lecturers = [];
+  // Load the classes and the lecturers
   async function loadOfferings() { const r = await api('GET', '/admin/api/offerings'); offerings = r.offerings; lecturers = r.lecturers; renderOfferings(); }
+  // Search, filter, sorting and pages of the offerings table
   const offeringsTable = tableControls({
     thead: document.getElementById('offeringsHead'),
     columns: [o => o.code, o => o.group, o => o.semester, o => (o.lectUserID === null ? null : o.lecturer), o => o.students,
@@ -626,6 +673,7 @@
     footer: document.getElementById('offeringsFoot'),
     onChange: () => renderOfferings(),
   });
+  // Draw the offerings table
   function renderOfferings() {
     const rows = offeringsTable.view(offerings);
     document.getElementById('offeringsBody').innerHTML = rows.length ? rows.map(o => `
@@ -639,6 +687,7 @@
         ${o.students ? '' : `<button class="btn btn-compact btn-warn" data-del-off="${o.offerID}">Delete</button>`}</div></td></tr>`).join('')
       : `<tr><td colspan="7" class="cell-muted">${offerings.length ? 'No offerings match your search or filters.' : 'No offerings yet.'}</td></tr>`;
   }
+  // Edit, close, reopen or delete a class
   document.getElementById('offeringsBody').addEventListener('click', e => {
     const ed = e.target.closest('button[data-edit-off]'), del = e.target.closest('button[data-del-off]');
     const cl = e.target.closest('button[data-close-off]'), ro = e.target.closest('button[data-reopen-off]');
@@ -663,6 +712,7 @@
                     catch (err) { closeModal(); toast(err.message, 'bad'); } } }] });
     }
   });
+  // Create or edit a class
   function openOffering(o) {
     if (!subjects.length) return toast('Create a subject first.', 'bad');
     const lectOpts = `<option value="" ${!o || o.lectUserID === null ? 'selected' : ''}>— None: open for lecturers to claim —</option>`
@@ -678,6 +728,7 @@
              <div id="ofMsg"></div>`,
       buttons: [{ id: 'ofCancel', label: 'Cancel', onClick: closeModal }, { id: 'ofSave', label: o ? 'Save' : 'Create offering', cls: 'btn-primary', onClick: save }],
     });
+    // Save the class
     async function save() {
       const say = m => { el.querySelector('#ofMsg').innerHTML = `<div class="preview-error">${esc(m)}</div>`; };
       const lv = el.querySelector('#ofLect').value;
@@ -695,6 +746,7 @@
     }
   }
 
+  // Reload the subjects and everything that shows them
   async function refreshSubjects() {
     await loadSubjects();
     const keep = modelSel.value;
@@ -702,6 +754,7 @@
     if (subjectById(keep)) modelSel.value = keep;
     renderSubjects(); renderModel(); renderSlots();
   }
+  // Create or edit a subject
   async function openSubject(s) {
     let slotLocks = {};
     if (s) { try { (await api('GET', `/admin/api/subjects/${s.subID}/slots`)).slots.forEach(x => { slotLocks[x.slot] = x; }); } catch (err) { return toast(err.message, 'bad'); } }
@@ -731,7 +784,9 @@
         return `<label class="inline-field">CM${i + 1} <input class="cm-input" data-slot="${i + 1}" inputmode="decimal" min="1" value="${esc(v)}" ${lock && lock.locked ? 'disabled title="Locked: marks already entered"' : ''}></label>`;
       }).join('');
     };
+    // Show one maximum per carry mark
     el.querySelector('#sbSlots').addEventListener('change', drawMax); drawMax();
+    // Save the subject
     async function save() {
       const say = m => { el.querySelector('#sbMsg').innerHTML = `<div class="preview-error">${esc(m)}</div>`; };
       const body = { code: el.querySelector('#sbCode').value.trim(), name: el.querySelector('#sbName').value.trim(),
@@ -752,9 +807,12 @@
       } catch (err) { el.querySelector('#sbSave').disabled = false; say(err.message); }
     }
   }
+  // Subject list for the drop-downs
   const subjectOptions = () => subjects.map(s => `<option value="${s.subID}">${esc(s.code)} — ${esc(s.name)}</option>`).join('');
+  // Find a subject by its ID
   const subjectById = id => subjects.find(s => String(s.subID) === String(id));
 
+  // Upload a dataset
   function openDatasetUpload() {
     if (!subjects.length) return toast('Create a subject first.', 'bad');
     let file = null, text = '';
@@ -776,6 +834,7 @@
     const sub = () => el.querySelector('#dsSub').value, prev = el.querySelector('#dsPreview'), btn = el.querySelector('#dsCommit');
     // Maximum of each carry mark in this file
     const maxes = () => [...el.querySelectorAll('#dsMax input')].map(i => i.value.trim());
+    // Load the subject's maximum marks
     async function loadMaxes() {
       const box = el.querySelector('#dsMax'); box.innerHTML = '';
       try {
@@ -795,6 +854,7 @@
         rows: [[...caps.map(m => Math.round((Number(m) || 20) * 0.7)), 2, 3, 0, 1, Math.round(fmax() * 0.7)], [...caps.map(m => Math.round((Number(m) || 20) * 0.45)), 6, 2, 1, 0, Math.round(fmax() * 0.45)]] });
     }
     const fmax = () => Number(el.querySelector('#dsFinalMax').value.trim()) || 20;
+    // Check the file again when a maximum changes
     el.querySelector('#dsMax').addEventListener('change', () => { drawExample(); refresh(); });
     el.querySelector('#dsFinalMax').addEventListener('change', () => { drawExample(); refresh(); });
     const show = r => {
@@ -802,12 +862,14 @@
       prev.innerHTML = r.error ? `<div class="preview-error">${esc(r.error)}</div>`
         : statPills([{ label: 'Records', value: r.good, tone: 'new' }, { label: 'Rejected', value: r.bad, tone: r.bad ? 'bad' : '' }]) + rejectList(r.reasons);
     };
+    // Check the file without saving it
     async function refresh() {
       if (!file) return;
       btn.disabled = true; prev.innerHTML = checkingFile(file.name, 'validating every row');
       try { show(await api('POST', '/admin/api/datasets', { subID: sub(), fileName: file.name, text, slotMax: maxes(), finalMax: el.querySelector('#dsFinalMax').value.trim(), commit: false })); }
       catch (err) { show({ error: err.message }); }
     }
+    // Save the dataset
     async function commit() {
       btn.disabled = true; btn.textContent = 'Adding dataset…';
       try {
@@ -820,15 +882,18 @@
         toast(`Dataset added to ${subjectById(sub()).code} with ${r.good} records.${extra}`, r.slotsSkipped.length ? 'bad' : undefined);
       } catch (err) { toast(err.message, 'bad'); btn.disabled = false; btn.textContent = 'Add dataset'; }
     }
+    // Read the chosen file
     el.querySelector('#dsFile').addEventListener('change', async e => {
       file = e.target.files[0]; if (!file) return;
       try { text = await readFileText(file, 5 * 1048576); } catch (err) { file = null; prev.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; return; }
       refresh();
     });
+    // Load the new subject's maximums and check again
     el.querySelector('#dsSub').addEventListener('change', async () => { await loadMaxes(); refresh(); });
     loadMaxes();
   }
 
+  // Turn finished classes into a dataset
   async function openHarvest() {
     try { await loadSubjects(); } catch (err) { return toast(err.message, 'bad'); }
     if (!subjects.length) return toast('Create a subject first.', 'bad');
@@ -841,11 +906,13 @@
                 { id: 'hvOk', label: 'Harvest', cls: 'btn-primary', onClick: commit }],
     });
     const sub = () => subjectById(el.querySelector('#hvSub').value);
+    // Show how many results are ready
     function refresh() {
       const n = sub().readyToHarvest;
       el.querySelector('#hvInfo').innerHTML = statPills([{ label: 'Ready to harvest', value: n, tone: n ? 'new' : '' }]);
       el.querySelector('#hvOk').disabled = !n;
     }
+    // Create the dataset
     async function commit() {
       const s = sub(); el.querySelector('#hvOk').disabled = true;
       try {
@@ -854,22 +921,28 @@
         toast(r.harvested ? `Harvested ${r.harvested} records into a new ${s.code} dataset.` : r.message, r.harvested ? undefined : 'bad');
       } catch (err) { toast(err.message, 'bad'); el.querySelector('#hvOk').disabled = false; }
     }
+    // Update the count for the chosen subject
     el.querySelector('#hvSub').addEventListener('change', refresh); refresh();
   }
 
+  // The Disable and Reactivate buttons
   document.getElementById('usersBody').addEventListener('click', e => {
     const b = e.target.closest('button[data-id]'); if (b) toggleActive(Number(b.dataset.id));
   });
 
   /* Models and their scores */
   const modelSel = document.getElementById('modelSubject');
+  // The tuning panel of the chosen subject
   const tuner = initTuning({ getSubject: () => subjectById(modelSel.value), onApplied: () => renderModel() });
+  // Number as a percentage
   const pct = v => (v == null ? '—' : (v * 100).toFixed(1) + '%');
+  // The train/test split
   const splitSel = document.getElementById('splitSel');
   const splitText = size => (size === 0.3 ? '70/30' : '80/20');
   /* "Learn More" on the two score tables */
   const help = (name, who, what, tips) => `<section class="tune-help"><h4>${name} <span>${who}</span></h4>
     <p>${what}</p><ul>${tips.map(([k, v]) => `<li><strong>${k}:</strong> ${v}</li>`).join('')}</ul></section>`;
+  // Help text of each model
   const MODEL_HELP = {
     xgb: { title: 'About XGBoost and its scores', body: `<p>This is the model lecturers use. Every prediction and its reasons come from it.</p>`
       + help('XGBoost', 'learns from its mistakes', 'It builds many small decision trees one after another. Each new tree focuses on what the earlier ones got wrong, and all of them together give the answer.', [
@@ -881,6 +954,7 @@
         ['Watch out for', 'trees that never learn from each other, so it can miss patterns XGBoost picks up.'],
         ['Why compare', 'if XGBoost scores about the same or higher, it is a sound choice. Now and then Random Forest will win a checkpoint; that is normal.']]) },
   };
+  // Help text about the scores
   const SCORE_HELP = `<p class="help-part">How to read the scores</p>
     <p>They show how well the model predicts students it has <strong>never seen</strong>. Part of the past students (20% or 30%, your train/test split) is kept out of training, then the model's answers are compared with their real tiers.</p>
     <section class="tune-help"><h4>Accuracy <span>how many are right</span></h4>
@@ -896,11 +970,14 @@
       <ul><li><strong>Accuracy: 70%.</strong> It looks fine, because 70 answers are right.</li>
         <li><strong>Macro F1: about 27%.</strong> It never found a single Monitor or At Risk student.</li></ul></section>
     <p><strong>Which one to look at?</strong> Read both, but trust Macro F1 more when the tiers are uneven. Auto-tune also uses Macro F1 to pick the best values. Higher is better for both.</p>`;
+  // The help buttons beside the scores
   document.getElementById('view-model').addEventListener('click', e => {
     const b = e.target.closest('[data-score-help]'), about = b && MODEL_HELP[b.dataset.scoreHelp];
     if (about) openModal({ title: about.title, body: about.body + SCORE_HELP, buttons: [{ id: 'scoreHelpOk', label: 'Close', cls: 'btn-primary', onClick: closeModal }] });
   });
+  // Show the log of the last training
   document.getElementById('lastLogBtn').addEventListener('click', () => lastLog.view(subjectById(modelSel.value)));
+  // Draw the model and its scores
   async function renderModel() {
     const s = subjectById(modelSel.value), xgbBody = document.getElementById('xgbBody'), rfBody = document.getElementById('rfBody');
     const meta = document.getElementById('modelMeta'), line = document.getElementById('activeModelLine'), btn = document.getElementById('retrainBtn');
@@ -957,6 +1034,7 @@
       <td class="cell-muted">${r.finalMarks}${r.finalLocked ? ' · locked' : ''}</td></tr>`;
     btn.disabled = r.slots.every(x => x.locked) && r.finalLocked;
   }
+  // Save the maximum marks
   document.getElementById('saveSlots').addEventListener('click', async () => {
     const s = subjectById(modelSel.value); if (!s) return;
     const msg = document.getElementById('slotsMsg'), vals = [...document.querySelectorAll('#slotsBody input[data-slot]')].map(i => i.value.trim());
@@ -972,7 +1050,9 @@
       renderSlots();
     } catch (err) { msg.innerHTML = `<div class="preview-error">${esc(err.message)}</div>`; }
   });
+  // Follow the chosen subject
   modelSel.addEventListener('change', () => { renderModel(); renderSlots(); });
+  // Ask, then train a new model
   document.getElementById('retrainBtn').addEventListener('click', () => {
     const s = subjectById(modelSel.value); if (!s) return;
     openModal({ title: 'Retrain model', body: `<p>Train a new ${esc(s.code)} XGBoost model${s.assessType === 'C' ? ' (coursework only, so no Random Forest baseline)' : ' (and its Random Forest baseline)'} on all of this subject's datasets, split ${splitText(Number(splitSel.value))}? Existing predictions are kept; new predictions use the new model.</p>`,
@@ -983,35 +1063,78 @@
                   catch (err) { if (!err.shown) toast(err.message, 'bad'); } } }] });
   });
 
-  /* Auto-tune level */
-  (function () {
-    const sel = document.getElementById('tuneLevel'), hint = document.getElementById('tuneLevelHint'), time = document.getElementById('tuneLevelTime');
-    const NAMES = { quick: 'Quick', standard: 'Standard', thorough: 'Thorough' };
-    let info = null;
-    const showHint = () => {
-      if (!info) return;
-      const c = info.combinations[sel.value], min = Math.ceil(info.estimateSec[sel.value] / 60);
-      hint.textContent = `Tries ${c.xgb} XGBoost and ${c.rf} Random Forest combinations. Saved for everyone as soon as you change it.`;
-      time.innerHTML = `<strong>About ${min} min</strong> per subject`; time.hidden = false;
+  /* System Settings */
+  const setBackup = document.getElementById('setBackup'), setWorkers = document.getElementById('setWorkers'), setHide = document.getElementById('setHide');
+  // 2 becomes 2:00 AM
+  const clockTime = (h, m = 0) => `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  // Show the saved settings
+  function renderSettings() {
+    const c = config, w = c.workers;
+    document.getElementById('setBackupTime').textContent = clockTime(c.backupHour);
+    document.getElementById('setBackupHand').setAttribute('transform', `rotate(${c.backupHour % 12 * 30} 12 12)`);
+    const last = c.lastBackup && new Date(c.lastBackup);
+    document.getElementById('setBackupLast').textContent = last
+      ? `Last backup: ${fmtDate(last)}, ${clockTime(last.getHours(), last.getMinutes())}` : 'No backup yet.';
+    setWorkers.innerHTML = `<option value="auto">Automatic (${w.auto})</option>`
+      + Array.from({ length: w.max }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+    setWorkers.value = w.choice;
+    document.getElementById('setWorkersMax').textContent = `This computer can use up to ${w.max}.`
+      + (w.max > 1 ? ' Using all of them is fastest, but the site may be slower for others during an import.' : '');
+    setHide.classList.toggle('on', c.hideDisabled); setHide.setAttribute('aria-checked', c.hideDisabled);
+    const v = c.versions;
+    document.getElementById('setVersions').innerHTML = [['XGBoost', v.xgboost], ['scikit-learn (Random Forest)', v['scikit-learn']], ['Python', v.python]]
+      .map(([name, ver]) => `<div>${name} <strong>${esc(ver)}</strong></div>`).join('');
+  }
+  // Load the settings, then apply them to the users table
+  async function loadSettings() { config = await api('GET', '/admin/api/settings'); renderSettings(); renderUsers(); }
+  // Save one setting, or go back to the saved one if that fails
+  async function saveSetting(change, done) {
+    try { config = await api('PUT', '/admin/api/settings', change); toast(done); }
+    catch (err) { toast(err.message, 'bad'); }
+    renderSettings(); renderUsers();
+  }
+  // Choose the backup hour on a clock; it is saved only by Save
+  function pickBackupTime() {
+    const now = config.backupHour, at = n => `left:${50 + 39 * Math.sin(n * Math.PI / 6)}%;top:${50 - 39 * Math.cos(n * Math.PI / 6)}%`;
+    const radio = (name, value, text, on, style = '') => `<label style="${style}"><input type="radio" name="${name}" value="${value}"${on ? ' checked' : ''}><span>${text}</span></label>`;
+    const el = openModal({ title: 'Daily backup time', body: `<div class="clock-pick">
+        <div class="clock-read" aria-live="polite"></div>
+        <div class="clock-face" role="radiogroup" aria-label="Hour"><i class="clock-hand"></i>
+          ${Array.from({ length: 12 }, (_, i) => radio('clockHour', (i + 1) % 12, i + 1, now % 12 === (i + 1) % 12, at(i + 1))).join('')}</div>
+        <div class="clock-half" role="radiogroup" aria-label="AM or PM">${radio('clockHalf', 0, 'AM', now < 12)}${radio('clockHalf', 12, 'PM', now >= 12)}</div></div>`,
+      buttons: [{ id: 'clockCancel', label: 'Cancel', onClick: closeModal },
+                { id: 'clockSave', label: 'Save', cls: 'btn-primary', onClick: () => {
+                  const h = chosen(); closeModal(); setBackup.focus();
+                  if (h !== now) saveSetting({ backupHour: h }, `Daily backup set to ${clockTime(h)}.`);
+                } }] });
+    // The hour picked so far, from 0 to 23
+    const chosen = () => Number(el.querySelector('[name=clockHour]:checked').value) + Number(el.querySelector('[name=clockHalf]:checked').value);
+    let turn = now % 12 * 30;
+    // Turn the hand the short way round and write the time out
+    const show = () => {
+      const h = chosen();
+      turn += ((h % 12 * 30 - turn) % 360 + 540) % 360 - 180;
+      el.querySelector('.clock-hand').style.transform = `rotate(${turn}deg)`;
+      el.querySelector('.clock-read').innerHTML = `${clockTime(h)}<small>${h === 0 ? 'Midnight' : h === 12 ? 'Noon' : h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening'}, every day</small>`;
     };
-    async function load() {
-      try { info = await api('GET', '/admin/api/settings/auto-tune-level'); sel.value = info.level; showHint(); }
-      catch (err) { toast(err.message, 'bad'); }
-    }
-    // Load again on each visit, because finished runs change the estimate
-    document.querySelector('.nav-item[onclick*="\'settings\'"]').addEventListener('click', load);
-    sel.addEventListener('change', async () => {
-      try { info = await api('PUT', '/admin/api/settings/auto-tune-level', { level: sel.value }); showHint();
-            toast(`Auto-tune search set to ${NAMES[sel.value]}.`); }
-      catch (err) { toast(err.message, 'bad'); load(); }
-    });
-  })();
+    el.addEventListener('change', show); show();
+    el.querySelector('[name=clockHour]:checked').focus();
+  }
+  // Save each setting as soon as it is changed
+  setBackup.addEventListener('click', pickBackupTime);
+  setWorkers.addEventListener('change', () => saveSetting({ hashWorkers: setWorkers.value === 'auto' ? 'auto' : Number(setWorkers.value) }, 'Password hashing workers saved.'));
+  setHide.addEventListener('click', () => saveSetting({ hideDisabled: !config.hideDisabled }, config.hideDisabled ? 'Disabled accounts are shown again.' : 'Disabled accounts are now hidden.'));
+  // Refresh the last backup each time the page opens
+  document.querySelector('.nav-item[onclick*="\'settings\'"]').addEventListener('click', () => loadSettings().catch(err => toast(err.message, 'bad')));
 
+  initTutorial('admin');
+
+  // Load everything when the page opens
   (async () => {
     try {
       const me = await loadSession();
       initProfile('profileMount', { name: me.name, email: me.email, roleLabel: me.roleLabel, noLabel: '', no: '' });
-      await Promise.all([loadOverview(), loadUsers(), loadDatasets(), loadSubjects()]);
+      await Promise.all([loadOverview(), loadUsers(), loadDatasets(), loadSubjects(), loadSettings()]);
       modelSel.innerHTML = subjectOptions(); renderSubjects(); loadOfferings().catch(err => toast(err.message, 'bad'));
       renderModel(); renderSlots();
     } catch (err) { toast(err.message, 'bad'); }

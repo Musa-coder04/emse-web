@@ -32,7 +32,7 @@ The prototype runs on the laptop with waitress (`serve.py`) and the portable MyS
    This installs MySQL as the `MySQL84` Windows service (automatic start), registers the
    `EMSE prototype` scheduled task (runs `serve.py --log logs\emse.log` 30 s after boot as your account,
    before anyone logs in, restarted every minute if it stops), registers the `EMSE backup` task
-   (daily 02:00) and adds the firewall rule. Skip parts with `-SkipMySql`, `-SkipApp`,
+   (checks every hour whether the daily backup is due) and adds the firewall rule. Skip parts with `-SkipMySql`, `-SkipApp`,
    `-SkipBackup`, `-SkipFirewall`. Undo everything with `deploy\uninstall-hosting.ps1`.
 
 ## 2. Start, stop, check
@@ -109,8 +109,11 @@ For longer use, pick one of these instead:
 - `artifacts.zip`: the trained model folder (`EMSE_ARTIFACT_ROOT`). The database rows point at
   these files, so the two belong together.
 
-It keeps the newest 14 (`-Keep`). The `EMSE backup` task runs it daily at 02:00 (or at the next boot
-if the laptop was off). Run it by hand before risky changes:
+It keeps the newest 14 (`-Keep`). The `EMSE backup` task starts it every hour with `-IfDue`, which
+backs up once a day, at or after the hour chosen in System Settings > Daily backup (02:00 unless
+changed). If the laptop was off then, it runs once the laptop is on again. Installs from before
+January 2027 need `deploy\install-hosting.ps1` run once more to get the hourly check. Run a backup
+by hand before risky changes:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\backup-emse.ps1

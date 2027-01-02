@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 MYSQL_BIN = Path(os.environ.get("EMSE_MYSQL_BIN", r"C:\Users\Musa\mysql-portable\mysql-8.4.11-winx64\bin"))
-TEST_DB = "emse_test"
+TEST_DB = os.environ.get("EMSE_TEST_DB", "emse_test")  # Another name lets test files run side by side
 TEST_URL = f"mysql+pymysql://root@127.0.0.1/{TEST_DB}?charset=utf8mb4"
 
 

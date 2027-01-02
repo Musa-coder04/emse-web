@@ -2,7 +2,7 @@
 from flask import Blueprint, abort, jsonify, render_template, request
 from sqlalchemy import func
 
-from ..db_models import AuditLog, Enrollment, Prediction, Student, Subject, SubjectOffering, db
+from ..db_models import AuditLog, CarryMark, Enrollment, Prediction, Student, Subject, SubjectOffering, db
 from ..ml_models.predictor import PredictionError
 from ..records import (ENR_COLUMN, RecordError, check_cm_order, current_cms, norm_key, num,
                        parse_csv_text, parse_value, set_cms, set_final_mark, set_withdrawn, slot_maxes)
@@ -161,6 +161,31 @@ def remove_student(user, offer_id, user_id):
     db.session.delete(e)
     db.session.commit()
     return jsonify(ok=True)
+
+
+@bp.delete("/api/offerings/<int:offer_id>/students")
+@role_required("L")
+def remove_all_students(user, offer_id):
+    # Empty a class while none of its students has marks.
+    off = _own_open_offering(user, offer_id)
+    # Locked, so no mark can be saved halfway through
+    rows = Enrollment.query.filter_by(offerID=off.offerID).order_by(Enrollment.userID).with_for_update().all()
+    marked = {m.userID for m in CarryMark.query.filter_by(offerID=off.offerID).with_for_update()}
+    marked |= {e.userID for e in rows if e.enrFinalMark is not None}
+    if marked:
+        n = len(marked)
+        db.session.rollback()
+        return jsonify(error=f"{n} student{'s have' if n != 1 else ' has'} marks, so nobody was removed. Clear the marks first."), 409
+    if not rows:
+        return jsonify(removed=0)
+    audit(user.userID, "REMOVE_ALL_ENROLLMENTS", "subject_offering", off.offerID,
+          {"old": [{"userID": e.userID, "absences": e.enrAbsences, "study": e.enrStudyTime, "fail": e.enrPastFailures,
+                    "act": e.enrActivities, "status": e.enrStatus} for e in rows]})
+    # Delete leftover predictions first
+    Prediction.query.filter_by(offerID=off.offerID).delete(synchronize_session=False)
+    Enrollment.query.filter_by(offerID=off.offerID).delete(synchronize_session=False)
+    db.session.commit()
+    return jsonify(removed=len(rows))
 
 
 @bp.put("/api/offerings/<int:offer_id>/carry-marks")

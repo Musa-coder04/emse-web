@@ -41,7 +41,7 @@ Each subject has its own maximum for every carry mark (`subject_slot.slotMax`, u
 One login page; the server sends each user to their dashboard by role.
 
 - **Admin:** manages users (including CSV import, and switching an account between student and lecturer while it has no class records), subjects and their assessment slots, classes (offerings), training datasets; trains models and harvests finished classes back into training data. A dataset can be deleted until a model is trained on it; after that it can only be **retired**, which leaves it out of later training but keeps it as evidence for the models already trained on it (it can be restored).
-- **Lecturer:** claims or releases classes, sees why each student got their predicted tier (My Classes) and which factors each one needs to strengthen or is strong in (Reports), adds students by uploading a list of student numbers, enters carry marks, final marks and withdrawals (by hand or by CSV upload, which only updates students already in the class), removes a wrongly added student while they have no marks, runs predictions, exports reports, closes classes.
+- **Lecturer:** claims or releases classes, sees why each student got their predicted tier (My Classes) and which factors each one needs to strengthen or is strong in (Reports), adds students by uploading a list of student numbers, enters carry marks, final marks and withdrawals (by hand or by CSV upload, which only updates students already in the class), removes a wrongly added student while they have no marks (or every student at once while nobody in the class has marks), runs predictions, exports reports, closes classes.
 - **Student:** sees their own subjects, marks and predicted or actual tier.
 
 ## Data use & ethics
@@ -100,16 +100,19 @@ app/
   db_models.py       SQLAlchemy models
   records.py         validation rules for marks and enrollment records
   services.py        training, prediction, harvest and audit logic
+  settings.py        values of the System Settings page
   demo.py            demo data for `seed-demo`
   routes/            auth, admin, lecturer, student blueprints
   ml_models/         features.py (shared feature layout), predictor.py, artifacts/
-  templates/, static/
+  templates/, static/  (tutorial: static/js/tutorial*.js, static/img/tutorial/)
 database/
   schema.sql         MySQL schema (the source of truth for the database)
   rebuild.ps1        drop, recreate and reseed the local database
   start-fresh.ps1    empty the database but keep the admin account (backs up first)
 ml/
   train_subject.py   standalone training script
+tools/
+  tutorial_shots.py  retakes the tutorial pictures
 wsgi.py              entry point
 ```
 
@@ -190,3 +193,14 @@ The standalone script `ml/train_subject.py` trains from a CSV file without the d
 ```powershell
 python ml/train_subject.py --subject POR101 --csv path\to\records.csv
 ```
+
+## Tutorial pictures
+
+Profile > **Show Tutorial** explains every page with pictures. After changing a page, take them again:
+
+```powershell
+pip install -r requirements-dev.txt
+python tools/tutorial_shots.py
+```
+
+It uses Microsoft Edge and a temporary `emse_tutorial` database filled with demo data, and removes that database afterwards. The texts are in `app/static/js/tutorial-steps.js`.

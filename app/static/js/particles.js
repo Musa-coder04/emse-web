@@ -46,6 +46,7 @@
     }
     B.set([x, y, z], i * 3); ST[i] = R();
   }
+  // Fit the drawing to the new window size
   addEventListener('resize', size);
   size();
 
@@ -83,6 +84,7 @@
   // Disable hidden pages
   secs.forEach((s, i) => { s.inert = i !== 0; });
 
+  // Go to one section
   function go(n) {
     n = Math.max(0, Math.min(NP - 1, n));
     if (n === pg || loginActive() || performance.now() < lock) return;
@@ -100,6 +102,7 @@
   const stage = document.querySelector('.lp-stage'), cards = secs.map(s => s.querySelector('.lp-card'));
   const toTopBtn = document.getElementById('toTopBtn');
   let tour = null;
+  // Fly back to the first section
   function toTop() {
     const now = performance.now();
     if (pg === 0 || loginActive() || now < lock) return;
@@ -111,6 +114,7 @@
     bar.setAttribute('aria-valuenow', 1);
     toTopBtn?.classList.remove('show');
   }
+  // Move and fade the cards during the flight
   function placeCards() {
     cards.forEach((c, i) => {
       const d = i - sf;
@@ -118,6 +122,7 @@
       c.style.transform = `translateY(${d * 60}px)`;
     });
   }
+  // Show the first section again after the flight
   function endTour() {
     tour = null;
     secs[0].classList.add('on'); secs[0].inert = false;
@@ -129,20 +134,25 @@
 
   /* Tall cards scroll first on short screens */
   const overflows = p => p.scrollHeight > p.clientHeight + 1;
+  // Can the current card still scroll this way?
   function canScroll(dir) {
     const p = secs[pg];
     if (!overflows(p)) return false;
     return dir > 0 ? p.scrollTop + p.clientHeight < p.scrollHeight - 1 : p.scrollTop > 0;
   }
+  // Mark cards too tall for the screen
   function markScrolling() { secs.forEach(p => p.classList.toggle('scrolls', overflows(p))); }
+  // Check again when the window changes size
   addEventListener('resize', markScrolling);
   document.fonts.ready.then(markScrolling);
   markScrolling();
 
   document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => go(+b.dataset.go); });
+  // The back to top button
   toTopBtn?.addEventListener('click', toTop);
 
   addEventListener('wheel', e => {
+    // Mouse wheel: scroll a tall card first, then change section
     if (loginActive() || e.ctrlKey) return; // Leave browser zoom alone
     const dir = Math.sign(e.deltaY), n = performance.now();
     if (dir && canScroll(dir)) { lock = Math.max(lock, n + 200); return; }
@@ -151,6 +161,7 @@
     if (Math.abs(e.deltaY) > 12) go(pg + dir);
   }, { passive: false });
 
+  // Keyboard: arrows, Page Up, Page Down, Home and End
   addEventListener('keydown', e => {
     if (loginActive() || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key, el = e.target;
@@ -167,11 +178,14 @@
     else go(pg + dir);
   });
 
+  // Where a swipe started
   let touch = null;
+  // Remember the start of a swipe
   addEventListener('touchstart', e => {
     touch = e.touches.length === 1 && !loginActive() && !e.target.closest('.theme-pill')
       ? { y: e.touches[0].clientY, down: canScroll(1), up: canScroll(-1) } : null;
   }, { passive: true });
+  // Change section after a long enough swipe
   addEventListener('touchend', e => {
     if (!touch) return;
     const d = touch.y - e.changedTouches[0].clientY;
@@ -179,10 +193,12 @@
     touch = null;
   }, { passive: true });
 
+  // Remember the mouse position for the particles
   addEventListener('pointermove', e => {
     mxn = e.clientX / W; myn = e.clientY / H;
     if (e.pointerType === 'mouse') { mxp = e.clientX; myp = e.clientY; mm = true; }
   }, { passive: true });
+  // Forget it when the mouse leaves
   document.addEventListener('mouseleave', () => { mm = false; });
 
   /* drawing */

@@ -193,6 +193,11 @@ If requirements.txt changed:
 Back up by hand (before anything risky):
     powershell -ExecutionPolicy Bypass -File deploy\backup-emse.ps1
     Backups go to the backups folder; the newest 14 are kept.
+    The daily backup runs by itself. Change its time in System Settings >
+    Daily backup, on the clock (2:00 AM unless changed).
+    If this laptop was set up before January 2027, run this once in an
+    ADMINISTRATOR PowerShell, or the backup stays at 02:00:
+    powershell -ExecutionPolicy Bypass -File deploy\install-hosting.ps1
 
 Start with an empty prototype (keeps only the admin account, with the same
 password; everything else is removed):
@@ -220,7 +225,13 @@ Auto-tune runs in its own background process, one at a time:
     (the newest file in the logs folder is the latest run)
     Stopping or restarting the prototype does NOT stop a running Auto-tune;
     it finishes by itself and its result waits on the Model Configuration
-    page. How long it takes is set in System Settings > Auto-tune search.
+    page. Choose Quick, Standard or Thorough in the message that asks
+    before it starts.
+
+Learn what every page does:
+    Profile > Show Tutorial (top right). Show Me How at the bottom walks
+    through each page one step at a time: click the highlighted area or
+    Next. It never changes any data.
 
 
 ---------------------------------------------------------------------------

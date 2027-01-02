@@ -9,9 +9,9 @@ from datetime import datetime
 
 from flask import current_app
 
-from . import steps
+from . import settings, steps
 from .config import PROJECT_DIR
-from .db_models import Dataset, MlModel, Subject, SystemSetting, TuningJob, db
+from .db_models import Dataset, MlModel, Subject, TuningJob, db
 from .services import audit, current_settings, current_test_size, dataset_frame, train_subject_model
 
 LEVELS = {"quick": 8, "standard": 24, "thorough": 48}
@@ -45,22 +45,25 @@ class TuningConflict(Exception):
 # level and estimates
 def get_level() -> str:
     # The chosen search level.
-    row = db.session.get(SystemSetting, LEVEL_KEY)
-    return row.setValue if row is not None and row.setValue in LEVELS else DEFAULT_LEVEL
+    saved = settings.get(LEVEL_KEY)
+    return saved if saved in LEVELS else DEFAULT_LEVEL
+
+
+def clean_level(level) -> str:
+    # Check a level; None means the saved one.
+    if level is None:
+        return get_level()
+    if not isinstance(level, str) or level not in LEVELS:
+        raise ValueError(f"Unknown Auto-tune search level {level!r}.")
+    return level
 
 
 def set_level(level: str, user) -> None:
-    # Save the search level.
-    if level not in LEVELS:
-        raise ValueError(f"Unknown Auto-tune search level {level!r}.")
-    old = get_level()
-    row = db.session.get(SystemSetting, LEVEL_KEY)
-    if row is None:
-        db.session.add(SystemSetting(setKey=LEVEL_KEY, setValue=level, userID=user.userID))
-    else:
-        row.setValue, row.userID = level, user.userID
-    audit(user.userID, "SETTING_CHANGE", "system_setting", LEVEL_KEY, {"old": old, "new": level})
-    db.session.commit()
+    # Save the search level for next time.
+    level, old = clean_level(level), get_level()
+    if level != old:
+        settings.save(LEVEL_KEY, level, user, old)
+        db.session.commit()
 
 
 def sec_per_candidate(sub_id: int | None = None) -> float:
@@ -82,7 +85,7 @@ def total_candidates(subject, level: str) -> int:
     return sum(combinations(current_settings(subject), level).values())
 
 
-def preview(subject, test_size: float | None = None) -> dict:
+def preview(subject, test_size: float | None = None, level: str | None = None) -> dict:
     # What an Auto-tune run would use, without starting it.
     from ml.train_subject import make_split
     from ml.tune import tune_allowed
@@ -96,7 +99,7 @@ def preview(subject, test_size: float | None = None) -> dict:
         raise ValueError(why)
     split = make_split(df, subject.subNumSlots, test_size=test_size)
     n_tune, n_test = len(split.X_tr), len(split.X_te)
-    level = get_level()
+    level = clean_level(level)
     combos = combinations(current_settings(subject), level)
     total = sum(combos.values())
     return {"records": {"total": n_tune + n_test, "tuning": n_tune, "test": n_test,
@@ -175,8 +178,9 @@ def latest_job(sub_id: int) -> TuningJob | None:
 
 
 # actions
-def start_auto_tune(subject, user, test_size: float | None = None) -> TuningJob:
+def start_auto_tune(subject, user, test_size: float | None = None, level: str | None = None) -> TuningJob:
     # Start an Auto-tune run in the background.
+    level = clean_level(level)
     from ml.tune import tune_allowed
     busy = running_job()
     if busy is not None:
@@ -190,7 +194,7 @@ def start_auto_tune(subject, user, test_size: float | None = None) -> TuningJob:
     if not ok:
         raise ValueError(why)
     discard_pending(subject.subID, None)
-    level = get_level()
+    set_level(level, user)   # Remembered for the next run
     # Record the run, then start its process
     job = TuningJob(subID=subject.subID, jobKind="A", jobState="running", jobLevel=level,
                     jobProgressTotal=total_candidates(subject, level),

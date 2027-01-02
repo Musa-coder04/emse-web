@@ -10,6 +10,7 @@
     if (tip) tip.textContent = text;
   });
 
+  // Remove the tooltip
   function hide() {
     clearTimeout(timer);
     watch.disconnect();
@@ -17,6 +18,7 @@
     if (owner) { owner.setAttribute('title', owner.dataset.tip); delete owner.dataset.tip; }
     owner = tip = null;
   }
+  // Show an element's tooltip after a delay
   function show(el, delay) {
     if (el === owner) return;
     hide();
@@ -36,14 +38,18 @@
   }
   const find = node => node instanceof Element ? node.closest('[title], [data-tip]') : null;
 
+  // Show under the mouse
   document.addEventListener('pointerover', e => {
     const el = find(e.target);
     // No tooltip when tapping a button
     if (!el || (e.pointerType !== 'mouse' && el.matches('button:not(:disabled)'))) return hide();
     show(el, e.pointerType === 'mouse' ? 250 : 0);
   });
+  // Hide on a mouse click
   document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { clearTimeout(timer); if (tip) tip.remove(); tip = null; } });
+  // Show on keyboard focus
   document.addEventListener('focusin', e => { const el = find(e.target); if (el && e.target.matches(':focus-visible')) show(el, 0); });
+  // Hide when the focus, page or keys move on
   document.addEventListener('focusout', hide);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Home') hide(); });
   addEventListener('wheel', hide, { passive: true, capture: true });

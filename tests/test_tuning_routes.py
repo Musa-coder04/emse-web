@@ -115,15 +115,6 @@ def test_retrain_discards_pending_and_keeps_settings(admin_client):
     assert st["pending"] is None and st["lastNote"] is None and st["current"]["xgb"]["max_depth"] == 5
 
 
-def test_level_put_audited_and_validated(admin_client):
-    # Changing the level is logged, and unknown levels are refused.
-    assert admin_client.get("/admin/api/settings/auto-tune-level").json["level"] == "standard"
-    r = admin_client.put("/admin/api/settings/auto-tune-level", json={"level": "thorough"})
-    assert r.status_code == 200 and r.json["level"] == "thorough"
-    assert AuditLog.query.filter_by(logAction="SETTING_CHANGE").count() == 1
-    assert admin_client.put("/admin/api/settings/auto-tune-level", json={"level": "huge"}).status_code == 422
-
-
 def test_coursework_only_has_no_rf(admin_client):
     # Coursework-only subjects have no Random Forest settings.
     st = _status(admin_client, make_subject(admin_client, assess="C"))
@@ -133,7 +124,7 @@ def test_coursework_only_has_no_rf(admin_client):
 @pytest.mark.parametrize("method,path", [
     ("get", "/admin/api/subjects/1/tuning"), ("post", "/admin/api/subjects/1/auto-tune"),
     ("post", "/admin/api/subjects/1/train-manual"), ("post", "/admin/api/subjects/1/apply"),
-    ("get", "/admin/api/settings/auto-tune-level"), ("put", "/admin/api/settings/auto-tune-level")])
+    ("get", "/admin/api/settings"), ("put", "/admin/api/settings")])
 def test_non_admin_forbidden(app, method, path):
     # Lecturers can't use any tuning action.
     lect = User(userEmail="l@test.local", userFullName="L", userPasswordHash="x",

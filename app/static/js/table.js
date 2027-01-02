@@ -3,6 +3,7 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
   let page = 1, sortCol = null, dir = 1;
   const cols = () => typeof columns === 'function' ? columns() : columns;
   const fromStart = () => { page = 1; onChange(); };
+  // A new search or filter starts at page one
   search.addEventListener('input', fromStart);
   [...filters.map(f => f.el), size].forEach(el => el.addEventListener('change', fromStart));
 
@@ -15,11 +16,14 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
     fromStart();
     thead.rows[0].cells[i].focus({ preventScroll: true });   // the page may have redrawn the headings
   }
+  // Sort by the clicked heading
   thead.addEventListener('click', e => sortBy(e.target.closest('th')));
+  // Sort with Enter or Space too
   thead.addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault(); sortBy(e.target.closest('th'));
   });
+  // Previous and next page buttons
   footer.addEventListener('click', e => {
     const b = e.target.closest('button[data-page]');
     if (!b) return;
@@ -38,6 +42,7 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
       : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' }));
   }
 
+  // Show which column is sorted, and which way
   function markHeadings() {
     const list = cols();
     [...thead.rows[0].cells].forEach((th, i) => {
@@ -49,6 +54,7 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
     });
   }
 
+  // Draw the row count and page buttons
   function drawFooter(found, total, from, to, pages) {
     const info = (found ? `Showing ${from + 1}–${to} of ${found}` : 'Showing 0 entries')
       + (found < total ? ` (filtered from ${total})` : '');
@@ -66,6 +72,7 @@ function tableControls({ thead, columns, search, searchText, filters = [], size,
       ${button('›', page + 1, `aria-label="Next page"${page === pages ? ' disabled' : ''}`)}</nav>`);
   }
 
+  // Return only the rows of the current page
   function view(rows) {
     const q = search.value.trim().toLowerCase();
     let found = rows.filter(r => (!q || searchText(r).toLowerCase().includes(q))

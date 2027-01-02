@@ -2,7 +2,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import math
-import os
 from pathlib import Path
 import re
 import time
@@ -18,7 +17,7 @@ from ..ml_models.features import MIN_TRAIN_SLOTS
 from ..records import (DEFAULT_SLOT_MAX, RecordError, final_to_scale_20, norm_key, parse_csv_text, parse_value,
                        slot_max_map, to_scale_20)
 from ..services import audit, harvest, models_overview
-from .. import steps, tuning
+from .. import settings, steps, tuning
 from .auth import role_required
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -123,19 +122,17 @@ def change_role(user, user_id):
     return jsonify(ok=True, tempPasswordReset=temp_reset)
 
 
-# Hashing is slow, so use one thread per core, up to 4
-HASH_WORKERS = min(4, os.cpu_count() or 1)
-_hash_sec = None
+_hash_sec = None   # Time to secure one password, measured once
 
 
 HASH_SHARE = 95   # Share of the import time spent hashing
 
 
-def _hash_passwords(passwords: list[str], note=steps.silent) -> list[str]:
+def _hash_passwords(passwords: list[str], workers: int, note=steps.silent) -> list[str]:
     # Hash the passwords in parallel, in order.
     out, n = [], len(passwords)
     every = max(1, n // 20)
-    with ThreadPoolExecutor(HASH_WORKERS) as pool:
+    with ThreadPoolExecutor(workers) as pool:
         for h in pool.map(generate_password_hash, passwords):
             out.append(h)
             if len(out) % every == 0 or len(out) == n:
@@ -160,7 +157,7 @@ def _import_estimate(n: int) -> int:
         start = time.perf_counter()
         generate_password_hash("timing only")
         _hash_sec = time.perf_counter() - start
-    return math.ceil(math.ceil(n / HASH_WORKERS) * _hash_sec * 1.2 + n * 0.07)  # Overhead per account, in seconds
+    return math.ceil(math.ceil(n / settings.hash_workers()) * _hash_sec * 1.2 + n * 0.07)  # Overhead per account, in seconds
 
 
 USER_KEYS = {"email": "email", "fullname": "name", "role": "role", "studno": "studNo", "lectno": "lectNo"}
@@ -211,11 +208,11 @@ def import_users(user):
                "reasons": res["reasons"][:50], "error": res["error"]}
     if res["error"] or not data.get("commit"):
         return jsonify({**preview, "estimateSec": _import_estimate(len(res["rows"]))})
-    n = len(res["rows"])
+    n, workers = len(res["rows"]), settings.hash_workers()
     with steps.logging(data.get("steps"), expected=()) as note:
         note(f"File checked: {n} new, {res['rejected']} rejected", pct=0)
-        note(f"Securing {n} temporary password{'' if n == 1 else 's'}, {HASH_WORKERS} at a time…")
-        hashes = _hash_passwords([default_password(r["no"], r["role"]) for r in res["rows"]], note)
+        note(f"Securing {n} temporary password{'' if n == 1 else 's'}, {workers} at a time…")
+        hashes = _hash_passwords([default_password(r["no"], r["role"]) for r in res["rows"]], workers, note)
         note("Adding the accounts to the database…")
         # Create each account
         for i, (r, pw_hash) in enumerate(zip(res["rows"], hashes), start=1):
@@ -1058,7 +1055,7 @@ def auto_tune_preview(user, sub_id):
         return jsonify(error=tuning.BUSY.format(code=db.session.get(Subject, busy.subID).subCode)), 409
     raw = request.args.get("testSize")
     try:
-        return jsonify(tuning.preview(sub, clean_test_size(None if raw is None else float(raw))))
+        return jsonify(tuning.preview(sub, clean_test_size(None if raw is None else float(raw)), request.args.get("level")))
     except ValueError as err:
         return jsonify(error=str(err)), 422
 
@@ -1069,8 +1066,9 @@ def auto_tune(user, sub_id):
     # Start Auto-tune.
     from ml.params import clean_test_size
     sub = db.session.get(Subject, sub_id) or abort(404)
+    data = request.get_json(silent=True) or {}
     try:
-        job = tuning.start_auto_tune(sub, user, clean_test_size((request.get_json(silent=True) or {}).get("testSize")))
+        job = tuning.start_auto_tune(sub, user, clean_test_size(data.get("testSize")), data.get("level"))
     except tuning.TuningBusy as err:
         return jsonify(error=str(err)), 409
     except ValueError as err:
@@ -1130,28 +1128,20 @@ def apply_model(user, sub_id):
     return jsonify(version=model.modelVersion)
 
 
-def _level_json() -> dict:
-    # Search levels with their size and estimated time.
-    from ml.params import DEFAULT_SETTINGS
-    combos = {lv: tuning.combinations(DEFAULT_SETTINGS, lv) for lv in tuning.LEVELS}
-    pace = tuning.sec_per_candidate()
-    return {"level": tuning.get_level(), "combinations": combos,
-            "estimateSec": {lv: math.ceil(sum(c.values()) * pace) for lv, c in combos.items()}}
-
-
-@bp.get("/api/settings/auto-tune-level")
+# system settings
+@bp.get("/api/settings")
 @role_required("A")
-def get_tune_level(user):
-    # Show the search level.
-    return jsonify(_level_json())
+def get_settings(user):
+    # Everything the System Settings page shows.
+    return jsonify(settings.read_all())
 
 
-@bp.put("/api/settings/auto-tune-level")
+@bp.put("/api/settings")
 @role_required("A")
-def put_tune_level(user):
-    # Change the search level.
+def put_settings(user):
+    # Change one or more settings.
     try:
-        tuning.set_level((request.get_json(silent=True) or {}).get("level"), user)
+        settings.change(request.get_json(silent=True), user)
     except ValueError as err:
         return jsonify(error=str(err)), 422
-    return jsonify(_level_json())
+    return jsonify(settings.read_all())

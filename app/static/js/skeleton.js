@@ -2,17 +2,20 @@
 
 const MAX_SKELETON_MS = 10000;   // Stop waiting after this long
 
+// Block the real content while it loads
 function maskContent(el, on) {
   el.setAttribute('aria-busy', on);
   el.querySelectorAll(':scope > .real-content').forEach(c => { c.inert = on; });
 }
 
+// Show the real content and tell the page
 function revealLoadingContainer(el) {
   el.classList.add('is-loaded');
   maskContent(el, false);
   el.dispatchEvent(new CustomEvent('skeleton:loaded'));
 }
 
+// Wait for the delay and for every request to finish
 function revealWhenReady(el, delay) {
   const start = Date.now();
   setTimeout(function check() {
@@ -44,4 +47,5 @@ function triggerSkeletonsIn(container) {
   container.querySelectorAll('[data-auto-skeleton]').forEach((el, i) => startSkeletonTimer(el, i));
 }
 
+// Start when the page is ready
 document.addEventListener('DOMContentLoaded', initAutoSkeletons);

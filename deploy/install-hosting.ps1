@@ -62,13 +62,14 @@ if (-not $SkipApp) {
 
 if (-not $SkipBackup) {
     $action = New-ScheduledTaskAction -Execute "powershell.exe" `
-        -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $project 'deploy\backup-emse.ps1')`"" `
+        -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $project 'deploy\backup-emse.ps1')`" -IfDue" `
         -WorkingDirectory $project
-    $trigger = New-ScheduledTaskTrigger -Daily -At 2am
+    # Check every hour; the script backs up at the time chosen in System Settings
+    $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Hours 1)
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries
     Register-ScheduledTask -TaskName "EMSE backup" -Action $action -Trigger $trigger `
         -Settings $settings -Principal $principal -Force | Out-Null
-    Write-Host "[3] task 'EMSE backup' registered (daily 02:00, or at next boot if missed)"
+    Write-Host "[3] task 'EMSE backup' registered (checks every hour; the time is set in System Settings, 02:00 unless changed)"
 }
 
 if (-not $SkipFirewall) {

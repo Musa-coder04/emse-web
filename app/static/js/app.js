@@ -1,5 +1,6 @@
 /* Switch between the pages of a dashboard */
 
+// Show one page and mark its sidebar tab
 function switchView(viewId, navEl) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   const target = document.getElementById('view-' + viewId);
@@ -16,6 +17,7 @@ function switchView(viewId, navEl) {
 // Enter or Space opens a menu item
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.nav-item[tabindex]').forEach(el => {
+    // Let Enter and Space open a tab, like a click
     el.addEventListener('keydown', e => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
     });
@@ -24,11 +26,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Sidebar */
 const isPhoneLayout = () => window.matchMedia('(max-width: 980px)').matches;
+// Close the sidebar drawer on phones
 function closeDrawer() {
   document.querySelector('.sidebar').classList.remove('mobile-open');
   const backdrop = document.querySelector('.sidebar-backdrop');
   if (backdrop) backdrop.classList.remove('visible');
 }
+// Open or close the sidebar
 function toggleSidebar() {
   const sidebar = document.querySelector('.sidebar');
   if (!sidebar) return;
@@ -38,6 +42,7 @@ function toggleSidebar() {
   document.querySelector('.sidebar-backdrop').classList.add('visible');
 }
 
+// Open the collapsed sidebar while the mouse or keyboard is on it
 document.addEventListener('DOMContentLoaded', () => {
   const sidebar = document.querySelector('.sidebar');
   if (!sidebar) return;
@@ -54,6 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
     else sidebar.classList.remove('collapsed');
   });
   const backdrop = document.querySelector('.sidebar-backdrop');
+  // Tapping outside the drawer closes it
   if (backdrop) backdrop.addEventListener('click', closeDrawer);
   // Clear the dimmed page when leaving the phone layout
   window.addEventListener('resize', () => { if (!isPhoneLayout()) closeDrawer(); });
@@ -63,9 +69,11 @@ document.addEventListener('DOMContentLoaded', () => {
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+// Date as day, month and year
 function fmtDate(d) {
   return (d || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
+// Compare headings without case, spaces or symbols
 const normKey = h => String(h).toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Read CSV text, separated by ',' or ';'
@@ -109,7 +117,9 @@ async function sha256Hex(text) {
   return out;
 }
 
+// Spinner shown while a file is being checked
 const checkingFile = (name, what) => `<div class="checking" role="status"><span class="spinner spinner-sm" aria-hidden="true"></span>Checking ${esc(name)}: ${esc(what)}…</div>`;
+// Read a file as text, up to a size limit
 function readFileText(file, maxBytes) {
   return new Promise((resolve, reject) => {
     if (file.size > maxBytes) return reject(new Error('File is larger than ' + Math.round(maxBytes / 1048576) + ' MB.'));
@@ -132,6 +142,7 @@ function csvExample({ title, file, cols, required, rows }) {
 }
 // CSV rules shown above the file picker
 const CSV_FORMAT_NOTE = `<div class="preview-note csv-format-note">Columns can be separated by commas <strong>,</strong> or semicolons <strong>;</strong> (one kind per file). Write decimals with a dot: 14.5, not 14,5. <strong>Excel workbooks (.xlsx) are not accepted</strong>: in Excel, use File → Save As → CSV UTF-8.</div>`;
+// Download the template of the clicked button
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-template]'); if (!b) return;
   const a = document.createElement('a');
@@ -141,10 +152,12 @@ document.addEventListener('click', e => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
+// Small count labels above a file preview
 function statPills(items) {
   return '<div class="preview-stats">' + items.map(i =>
     `<div class="stat-pill tone-${i.tone || 'neutral'}"><b>${i.value}</b><span>${esc(i.label)}</span></div>`).join('') + '</div>';
 }
+// List why rows were rejected, six at most
 function rejectList(reasons) {
   if (!reasons.length) return '';
   const shown = reasons.slice(0, 6).map(r => `<li>${esc(r)}</li>`).join('');
@@ -152,26 +165,33 @@ function rejectList(reasons) {
   return `<ul class="reject-list">${shown}${more}</ul>`;
 }
 
+// Round close button that turns red, the same as on the login card
+const closeX = attrs => `<button type="button" ${attrs}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>`;
 // Open a popup; wide makes it 680px
 function openModal({ title, body, buttons, wide }) {
   closeModal();
   const el = document.createElement('div');
   el.className = 'modal-backdrop'; el.id = 'appModal';
   el.innerHTML = `<div class="modal card${wide ? ' modal-wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-    <div class="modal-head"><div class="card-title">${esc(title)}</div><button class="icon-btn" data-close aria-label="Close">&times;</button></div>
+    <div class="modal-head"><div class="card-title">${esc(title)}</div>${closeX('class="close-x" data-close aria-label="Close"')}</div>
     <div class="modal-body">${body}</div>
     <div class="modal-foot">${(buttons || []).map(b => `<button class="btn ${b.cls || ''}" id="${b.id}" ${b.disabled ? 'disabled' : ''}>${esc(b.label)}</button>`).join('')}</div>
   </div>`;
+  // Close when the X or the area outside is clicked
   el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-close]')) closeModal(); });
+  // Connect each popup button to its action
   (buttons || []).forEach(b => { const n = el.querySelector('#' + b.id); if (n && b.onClick) n.addEventListener('click', b.onClick); });
   document.body.appendChild(el);
   return el;
 }
+// Close the open popup
 function closeModal() { const m = document.getElementById('appModal'); if (m) m.remove(); }
+// Escape closes the popup, unless work is still running
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('busyModal')) closeModal(); });
 
 /* Process log behind "Show more" */
 const newStepsKey = () => 'run-' + [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+// Live list of the steps the server is working on
 function processLog(key, { open = false, live = true, toggle = true, onPct } = {}) {
   const el = document.createElement('div');
   el.className = 'steps';
@@ -180,6 +200,7 @@ function processLog(key, { open = false, live = true, toggle = true, onPct } = {
   const btn = el.querySelector('.steps-toggle'), fold = el.querySelector('.steps-fold'), box = el.querySelector('.steps-box');
   let next = 0, timer = 0, stopped = false, busy = null, atEnd = true;
   const toEnd = () => { if (atEnd) box.scrollTop = box.scrollHeight; };
+  // Show or hide the list
   function setOpen(v) {
     open = v; fold.classList.toggle('open', v); fold.inert = !v;
     if (btn) { btn.textContent = v ? '▾ Show less' : '▸ Show more'; btn.setAttribute('aria-expanded', v); }
@@ -187,7 +208,9 @@ function processLog(key, { open = false, live = true, toggle = true, onPct } = {
   }
   // Follow new lines unless scrolled up
   box.addEventListener('scroll', () => { atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24; });
+  // The Show more button
   if (btn) btn.addEventListener('click', () => setOpen(!open));
+  // Get only the lines added since last time
   async function fetchNew() {
     const r = await api('GET', `/admin/api/steps/${key}?after=${next}`);
     next += r.lines.length;
@@ -201,6 +224,7 @@ function processLog(key, { open = false, live = true, toggle = true, onPct } = {
   }
   // One request at a time
   const refresh = () => (busy = busy || fetchNew().catch(() => false).finally(() => { busy = null; }));
+  // Ask again one second after each answer
   async function loop() { await refresh(); if (!stopped) timer = setTimeout(loop, 1000); }
   setOpen(open);
   if (live) loop();
@@ -229,6 +253,7 @@ const lastLog = {
 /* Waiting screen for slow work (the bar is an estimate) */
 const waitText = sec => sec < 55 ? `about ${Math.max(5, Math.ceil(sec / 5) * 5)} seconds`
   : `about ${Math.round(sec / 60) || 1} minute${Math.round(sec / 60) > 1 ? 's' : ''}`;
+// Popup that blocks the page while long work runs
 function showBusy({ title, reason, estimateSec, tips = [], steps }) {
   const el = document.createElement('div'), start = Date.now(), back = document.activeElement;
   el.className = 'modal-backdrop'; el.id = 'busyModal';
@@ -266,6 +291,7 @@ function showBusy({ title, reason, estimateSec, tips = [], steps }) {
   tick();
   const timer = setInterval(tick, 500);
   const warn = e => { e.preventDefault(); };
+  // Warn before the page is closed during the work
   window.addEventListener('beforeunload', warn);
   return async function done(error) {
     const early = 600 - (Date.now() - start);   // Show for a short minimum time
@@ -282,6 +308,7 @@ function showBusy({ title, reason, estimateSec, tips = [], steps }) {
       const close = el.querySelector('.busy-close');
       close.hidden = false; close.focus();
       await new Promise(r => {
+        // Wait until the person closes the finished popup
         close.addEventListener('click', r);
         el.addEventListener('keydown', e => { if (e.key === 'Escape') r(); });
       });
@@ -313,6 +340,7 @@ async function withTrainingScreen(sub, title, work) {
   finally { await done(failed); }
 }
 
+// Short message in the corner
 function toast(msg, tone) {
   const t = document.createElement('div');
   t.className = 'toast' + (tone ? ' toast-' + tone : '');
@@ -325,6 +353,7 @@ function toast(msg, tone) {
 
 /* Chart colours */
 function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+// Chart colours of the current theme
 function chartTheme() {
   return { grid: cssVar('--border-subtle'), tick: cssVar('--text-muted'), label: cssVar('--text-secondary'),
            atRisk: cssVar('--tier-at-risk'), monitor: cssVar('--tier-monitor'), onTrack: cssVar('--tier-on-track'), accent: cssVar('--accent-blue') };
@@ -342,9 +371,11 @@ function chartMotion(kind, startDelay = 0) {
   };
 }
 
+// Charts on the page, so a theme change can recolour them
 const _charts = [];
 // Restyle a chart when the theme changes
 function registerChart(chart, colorsFn, extraFn) { _charts.push({ chart, colorsFn, extraFn }); return chart; }
+// Recolour every chart when the theme changes
 document.addEventListener('themechange', () => {
   const t = chartTheme();
   styleChartTooltips();
@@ -375,6 +406,7 @@ document.addEventListener('click', e => {
   a.insertAdjacentHTML('afterbegin', '<span class="spinner spinner-sm" aria-hidden="true"></span>');
   window.location.replace('/logout');
 });
+// Check the login again when the page comes back with the Back button
 window.addEventListener('pageshow', e => {
   if (!e.persisted) return;
   document.querySelectorAll('.is-leaving').forEach(a => {
@@ -393,6 +425,7 @@ async function api(method, url, body) {
   window.pendingGets++;
   try { return await request(method, url, body); } finally { window.pendingGets--; }
 }
+// Send one request and turn failures into readable errors
 async function request(method, url, body) {
   const opts = { method, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' };
   if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
@@ -407,6 +440,7 @@ async function request(method, url, body) {
 
 /* Password fields */
 const PW_EYES = `<svg class="pw-eye" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="pw-eye-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 8 10 8a17.6 17.6 0 0 1-2.16 3.19M6.6 6.6A17.4 17.4 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`;
+// Password box with a show button and optional strength meter
 function pwField(id, label, { fresh = false, meter = false } = {}) {
   return `<div class="form-row"><label class="form-label" for="${id}">${esc(label)}</label>
     <div class="pw-wrap"><input class="text-input" id="${id}" type="password" autocomplete="${fresh ? 'new' : 'current'}-password"${meter ? ` data-meter aria-describedby="${id}-meter"` : ''}>
@@ -414,11 +448,13 @@ function pwField(id, label, { fresh = false, meter = false } = {}) {
     ${meter ? `<div class="pw-meter" data-level="0"><div class="pw-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <div class="pw-meter-text" id="${id}-meter" aria-live="polite"></div></div>` : ''}</div>`;
 }
+// Show or hide what was typed
 function showPassword(input, show) {
   const b = input.parentElement.querySelector('.pw-toggle'), text = show ? 'Hide password' : 'Show password';
   input.type = show ? 'text' : 'password';
   b.classList.toggle('on', show); b.setAttribute('aria-pressed', show); b.setAttribute('aria-label', text); b.title = text;
 }
+// Empty the box and hide it again
 function clearPassword(input) {
   input.value = ''; showPassword(input, false);
   if ('meter' in input.dataset) paintMeter(input);
@@ -452,16 +488,19 @@ function passwordStrength(pw) {
     : runs ? 'avoid runs like 1234 or aaaa' : 'make it longer; a few unrelated words work well';
   return { level, tip };
 }
+// Draw the strength meter
 function paintMeter(input) {
   const { level, tip } = passwordStrength(input.value), m = input.closest('.form-row').querySelector('.pw-meter');
   m.dataset.level = level;
   m.querySelector('.pw-meter-text').innerHTML = level ? `<strong>${['', 'Weak', 'Fair', 'Good', 'Strong'][level]}</strong>${tip ? ': ' + esc(tip) : ''}` : '';
 }
+// The show password button
 document.addEventListener('click', e => {
   const b = e.target.closest('.pw-toggle'); if (!b) return;
   const input = b.parentElement.querySelector('input');
   showPassword(input, input.type === 'password'); input.focus({ preventScroll: true });
 });
+// Update the meter while typing
 document.addEventListener('input', e => { if (e.target.dataset && 'meter' in e.target.dataset) paintMeter(e.target); });
 
 /* Load the user and force a password change if needed */
@@ -472,6 +511,7 @@ async function loadSession() {
   if (me.mustChangePassword) await forcePasswordChange();
   return me;
 }
+// Popup that stays until a new password is set
 function forcePasswordChange() {
   return new Promise(resolve => {
     const el = document.createElement('div');
@@ -489,6 +529,7 @@ function forcePasswordChange() {
     </div>`;
     document.body.appendChild(el);
     const say = m => { el.querySelector('#fpMsg').innerHTML = m ? `<div class="preview-error">${esc(m)}</div>` : ''; };
+    // Check and save the new password
     el.querySelector('#fpSave').addEventListener('click', async () => {
       const cur = el.querySelector('#fpCur').value, nw = el.querySelector('#fpNew').value, con = el.querySelector('#fpCon').value;
       if (nw.length < 8) return say('New password must be at least 8 characters.');
@@ -499,6 +540,7 @@ function forcePasswordChange() {
     });
   });
 }
+// Date with the time
 function fmtDateTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -506,6 +548,7 @@ function fmtDateTime(iso) {
 }
 // Tier code to CSS name
 const TIER_KEY = ['at-risk', 'monitor', 'on-track'];
+// Turn a tier number into its name
 const tierKey = t => (t === null || t === undefined ? 'pending' : TIER_KEY[t]);
 
 /* Profile page */
@@ -513,6 +556,7 @@ function initialsOf(name) {
   const t = name.trim().split(/\s+/);
   return (((t[0] || '')[0] || '') + ((t[1] || '')[0] || '')).toUpperCase();
 }
+// Show the new name everywhere on the page
 function applyName(name) {
   document.querySelectorAll('.user-name').forEach(e => { e.textContent = name; });
   document.querySelectorAll('.avatar').forEach(e => { e.textContent = initialsOf(name); });
@@ -543,6 +587,7 @@ function initProfile(mountId, p) {
       <div class="preview-actions"><button class="btn btn-primary" id="pfPw">Update password</button></div>
     </div></div>`;
   const say = (id, msg) => { document.getElementById(id).innerHTML = msg ? `<div class="preview-error">${esc(msg)}</div>` : ''; };
+  // Save the name
   document.getElementById('pfSave').addEventListener('click', async () => {
     const name = document.getElementById('pfName').value.trim();
     if (!name) return say('pfNameMsg', 'Full name cannot be blank.');
@@ -550,6 +595,7 @@ function initProfile(mountId, p) {
     try { await api('PATCH', '/api/profile', { name }); } catch (err) { return say('pfNameMsg', err.message); }
     say('pfNameMsg', ''); p.name = name; applyName(name); toast('Profile updated.');
   });
+  // Save the new password
   document.getElementById('pfPw').addEventListener('click', async () => {
     const cur = document.getElementById('pfCur').value, nw = document.getElementById('pfNew').value, con = document.getElementById('pfCon').value;
     if (!cur) return say('pfPwMsg', 'Enter your current password.');
@@ -564,8 +610,10 @@ function initProfile(mountId, p) {
 }
 /* Turn SHAP values into scores: positive helps, negative holds back */
 const STUDY_LABEL = { 1: '< 2 h', 2: '2–5 h', 3: '5–10 h', 4: '> 10 h' };
+// Factor names as shown to people
 const FACTOR_LABEL = { absences: 'Absences', study_time: 'Study time', past_failures: 'Past failures', activities: 'Activities' };
 const factorLabel = f => FACTOR_LABEL[f] || f;
+// Score each factor: above zero helps, below zero holds back
 function helpScores(shap) {
   if (!shap) return null;
   const masked = new Set(shap.masked_features || []), next = shap.next_class;
@@ -584,6 +632,7 @@ function factorValue(s, f) {
   if (f === 'activities') return s.act == null ? 'not recorded' : s.act ? 'takes part in activities' : 'no extra activities';
   return '';
 }
+// Put the size of an effect into a word
 function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.6 ? 'strong' : r >= 0.25 ? 'moderate' : 'slight'; }
 
 /* Up and down arrows for number fields */
@@ -591,6 +640,7 @@ function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.
   const NUMERIC = 'input[type="number"], input[inputmode="decimal"]:not(.tune-input)';   // tuning values have a slider instead
   const chevron = d => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${d}"/></svg>`;
 
+  // Move the number one step up or down within its limits
   function step(input, dir) {
     if (input.disabled || input.readOnly) return false;
     const size = Number(input.step) || 1, min = input.min === '' ? 0 : Number(input.min), max = input.max === '' ? Infinity : Number(input.max);
@@ -603,21 +653,25 @@ function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.
   }
   const commit = input => input.dispatchEvent(new Event('change', { bubbles: true }));
 
+  // One arrow button; holding it keeps counting
   function arrow(input, dir, label, path) {
     const b = document.createElement('button');
     b.type = 'button'; b.tabIndex = -1; b.setAttribute('aria-label', label); b.innerHTML = chevron(path);
     let wait = 0, repeat = 0, changed = false;
     const stop = () => { clearTimeout(wait); clearInterval(repeat); if (changed) { changed = false; commit(input); } };
+    // Count once, then repeat while held
     b.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       e.preventDefault();
       changed = step(input, dir);
       wait = setTimeout(() => { repeat = setInterval(() => { changed = step(input, dir) || changed; }, 80); }, 400);
     });
+    // Stop counting when let go
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => b.addEventListener(t, stop));
     return b;
   }
 
+  // Add the two arrows to a number field
   function enhance(input) {
     if (input.parentElement.classList.contains('num-field')) return;
     const box = document.createElement('span'), arrows = document.createElement('span');
@@ -634,6 +688,7 @@ function impactWord(v, max) { const r = Math.abs(v) / (max || 1); return r >= 0.
   }
 
   const scan = () => document.querySelectorAll(NUMERIC).forEach(enhance);
+  // Add arrows to the fields already there and to later ones
   document.addEventListener('DOMContentLoaded', () => {
     scan();
     new MutationObserver(scan).observe(document.body, { childList: true, subtree: true }); // tables and popups drawn later
@@ -648,4 +703,5 @@ function styleChartTooltips() {
     borderColor: cssVar('--accent-blue'), borderWidth: 1, cornerRadius: 8, padding: 10, boxPadding: 4,
   });
 }
+// Style the chart tooltips once the page is ready
 document.addEventListener('DOMContentLoaded', styleChartTooltips);

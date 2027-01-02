@@ -472,9 +472,6 @@ tbody tr:hover { background: var(--row-hover); }
 .checking { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); margin-top: 12px; }
 .is-leaving { pointer-events: none; opacity: .75; }
 .nav-item.is-leaving svg { display: none; }
-.time-pill { display: inline-block; margin-top: 10px; padding: 6px 12px; border-radius: 8px; background: var(--accent-blue-glow); color: var(--text-primary); font-size: 13px; }
-.time-pill[hidden] { display: none; }
-.time-pill strong { color: var(--accent-blue); font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .busy-bar { transition: none; } .busy-tip span { animation: none; } }
 
 /* SHAP chart */
@@ -854,6 +851,10 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 .setting-row:last-child { border-bottom: none; }
 .setting-label { font-size: 13px; font-weight: 600; }
 .setting-desc { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+.setting-row { gap: 18px; }
+.setting-row > div:first-child { min-width: 0; max-width: 560px; }
+.setting-versions { font-size: 12px; color: var(--text-secondary); text-align: right; line-height: 1.8; flex-shrink: 0; }
+.setting-versions strong { color: var(--text-primary); font-family: var(--font-mono); font-weight: 500; }
 
 .toggle {
   width: 40px; height: 22px; border-radius: 100px; background: var(--border-strong);
@@ -866,6 +867,26 @@ html { scrollbar-width: thin; scrollbar-color: var(--accent-blue) transparent; }
 }
 .toggle.on::after { left: 21px; }
 button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* same look as the div toggles */
+
+/* Backup time button and its clock */
+.clock-btn { display: inline-flex; align-items: center; gap: 9px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.clock-btn svg { width: 20px; height: 20px; color: var(--accent-blue); }
+.clock-pick { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.clock-read { text-align: center; font-size: 26px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.clock-read small { display: block; font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-top: 2px; }
+.clock-face { position: relative; width: 232px; height: 232px; border: 0; margin: 0; padding: 0; border-radius: 50%; background: var(--bg-input); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.clock-hand { position: absolute; left: 50%; bottom: 50%; width: 2px; height: 74px; margin-left: -1px; background: var(--accent-blue-dim); transform-origin: 50% 100%; transition: transform .35s ease; }
+.clock-face::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--accent-blue-dim); }
+.clock-face label { position: absolute; width: 38px; height: 38px; margin: -19px; cursor: pointer; }
+.clock-pick input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.clock-face span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; font-size: 14px; font-weight: 600; color: var(--text-primary); transition: background .2s ease, color .2s ease; }
+.clock-face label:hover span { background: var(--accent-blue-glow); }
+.clock-pick input:checked + span { background: var(--accent-blue-dim); color: #fff; }
+.clock-pick input:focus-visible + span { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
+.clock-half { display: flex; border: 1px solid var(--border-strong); border-radius: 8px; margin: 0; padding: 3px; gap: 3px; }
+.clock-half label { position: relative; }
+.clock-half span { display: block; padding: 7px 22px; border-radius: 6px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+@media (prefers-reduced-motion: reduce) { .clock-hand, .clock-face span { transition: none; } }
 .tune-field .toggle { align-self: flex-start; margin-top: 4px; }
 
 .select-input {
@@ -952,29 +973,20 @@ button.toggle { border: 0; padding: 0; appearance: none; font: inherit; } /* sam
   cursor: default;
 }
 
-.expand-close {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 5;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-card-hover);
-  color: var(--text-muted);
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transform: scale(0.5) rotate(-90deg);
+/* Close button of every popup, the login card and the tutorial */
+.close-x, .expand-close {
+  width: 32px; height: 32px; flex: none; padding: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border-strong); background: var(--bg-card-hover); color: var(--text-muted); cursor: pointer;
   transition: opacity .3s ease, transform .3s ease, color .2s ease, background .2s ease, border-color .2s ease;
 }
+:is(.close-x, .expand-close) svg { width: 16px; height: 16px; transition: transform .3s ease; }
+:is(.close-x, .expand-close):is(:hover, :focus-visible) { color: var(--badge-weak); background: var(--badge-weak-bg); border-color: var(--badge-weak); }
+:is(.close-x, .expand-close):is(:hover, :focus-visible) svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .close-x svg, .expand-close svg { transition: none; } }
+/* On the login card it turns into view when the card opens */
+.expand-close { position: absolute; top: 16px; right: 16px; z-index: 5; opacity: 0; pointer-events: none; transform: scale(0.5) rotate(-90deg); }
 .login-expand.open .expand-close { opacity: 1; pointer-events: auto; transform: scale(1) rotate(0deg); }
-.expand-close:hover { color: var(--badge-weak); background: var(--badge-weak-bg); border-color: var(--badge-weak); }
-.expand-close svg { width: 16px; height: 16px; }
 
 /* Login card */
 
@@ -1314,6 +1326,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .tune-alert dd { margin: 0; min-width: 0; }
 .tune-alert dd strong { display: block; color: var(--text-primary); }
 .tune-alert dd span { font-size: 12px; }
+.tune-alert dd .select-input { display: block; margin-bottom: 6px; }
 .tune-alert ~ p + p, .risk-note p + p { margin-top: 8px; }
 .tune-help { margin: 18px 0; padding-top: 16px; border-top: 1px solid var(--border-subtle); line-height: 1.55; }
 .tune-help + p { padding-top: 16px; border-top: 1px solid var(--border-subtle); line-height: 1.55; }
@@ -1359,3 +1372,76 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
   .tune-action, .tune-progress, .tune-bar { transition: none; }
   .tune-fade-in { animation: none; }
 }
+
+/* Tutorial page */
+.show-tutorial { display: inline-flex; align-items: center; gap: 8px; }
+.tut-page { position: fixed; inset: 0; z-index: 150; overflow-y: auto; background: var(--bg-primary); }
+.tut-wrap { max-width: 1180px; margin: 0 auto; padding: 28px 32px 48px; }
+.tut-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 20px; }
+.tut-head .page-title:focus { outline: none; }
+.tut-tools { display: flex; align-items: center; gap: 10px; }
+.tut-section { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); margin-bottom: 12px; }
+.tut-section summary { padding: 15px 20px; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.tut-body { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 24px; padding: 4px 20px 22px; align-items: start; }
+.tut-picture { padding: 18px; background: var(--bg-primary); border: 1px solid var(--border-strong); border-radius: 8px; }
+.tut-marks-area { position: relative; }
+.tut-picture img { display: block; width: 100%; height: auto; }
+.tut-marks i, .tut-list li::before {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent-blue-dim); color: #fff; font: 700 12px var(--font-ui);
+}
+.tut-marks i { position: absolute; transform: translate(-60%, -60%); box-shadow: 0 0 0 2px var(--bg-card); }
+.tut-list { list-style: none; counter-reset: tut; margin: 0; padding: 0; }
+.tut-list li { counter-increment: tut; position: relative; padding: 0 0 14px 32px; font-size: 13px; line-height: 1.5; }
+.tut-list li::before { content: counter(tut); position: absolute; left: 0; top: 0; }
+.tut-list strong { display: block; }
+.tut-list span { color: var(--text-secondary); }
+.tut-foot { display: flex; justify-content: center; margin-top: 24px; }
+
+/* Guided tour */
+.tour-on .app-shell { padding-top: 52px; }
+.tour-on .sidebar { top: 52px; height: calc(100vh - 52px); }
+.tour-on .modal-backdrop { z-index: 600; }
+.tour { position: fixed; inset: 0; z-index: 500; }
+.tour [hidden] { display: none; }
+.tour-block { position: absolute; inset: 0; }
+.tour-cover { position: absolute; top: 52px; right: 0; bottom: 0; background: var(--bg-primary); transition: opacity 0.35s ease; }
+.tour-cover.off { opacity: 0; }
+.tour-spot {
+  position: absolute; border: 2px solid var(--accent-blue); border-radius: 10px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(5, 7, 13, 0.62); transition: border-color 0.3s ease;
+}
+.tour-spot.no-target { border-color: transparent; }
+/* Three soft pulses when the highlight arrives */
+.tour-spot.arrived::after { content: ''; position: absolute; inset: -2px; border-radius: 10px; animation: tourPulse 1.1s ease-out 3; }
+@keyframes tourPulse { from { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.75); } to { box-shadow: 0 0 0 14px rgba(59, 130, 246, 0); } }
+.tour-tab { position: absolute; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; transition: background 0.2s ease; }
+.tour-tab:hover { background: var(--accent-blue-glow); }
+.tour-bar {
+  position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 16px; padding: 0 20px;
+  background: var(--bg-card); border-bottom: 1px solid var(--border-strong);
+}
+.tour-progress { flex: 1; height: 8px; border-radius: 100px; background: var(--border-strong); overflow: hidden; }
+.tour-progress i { display: block; height: 100%; width: 0; background: var(--accent-blue); transition: width 0.75s ease; }
+.tour-count { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; }
+.tour-card { position: absolute; width: 340px; padding: 16px 18px; border-color: var(--accent-blue); box-shadow: 0 16px 44px rgba(0, 0, 0, 0.4); }
+.tour-card:focus { outline: none; }
+.tour-card.with-example { width: min(560px, calc(100vw - 40px)); }
+.tour-card p { font-size: 13px; line-height: 1.55; color: var(--text-secondary); margin: 0; }
+.tour-card p strong { color: var(--text-primary); }
+.tour-title { font-size: 14.5px; font-weight: 600; margin-bottom: 6px; }
+.tour-example { border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer; }
+.tour-example:hover { border-color: var(--accent-blue); }
+.tour-note { font-size: 11.5px; font-weight: 600; color: var(--tier-monitor); margin: 6px 0 8px; }
+.tour-card .tour-hint { font-size: 12px; margin-top: 10px; }
+.tour-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+@media (max-width: 980px) {
+  .tut-body { grid-template-columns: minmax(0, 1fr); }
+  .tut-wrap { padding: 20px 14px 40px; }
+  .tut-body { padding: 4px 14px 18px; }
+  .tut-picture { padding: 12px; }
+  .tut-marks i { width: 17px; height: 17px; font-size: 10px; transform: translate(-75%, -75%); }
+  .tour-card, .tour-card.with-example { left: 12px; right: 12px; bottom: 12px; width: auto; }
+  .tour-on .main { padding-bottom: 60vh; }   /* room to scroll above the explanation */
+}
+@media (prefers-reduced-motion: reduce) { .tour-progress i, .tour-cover, .tour-spot { transition: none; } .tour-spot.arrived::after { animation: none; } }

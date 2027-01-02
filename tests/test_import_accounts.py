@@ -1,6 +1,7 @@
 # Each imported account gets its own password.
 from werkzeug.security import check_password_hash
 
+from app import settings
 from app.db_models import User
 from app.routes import admin
 
@@ -22,7 +23,7 @@ def test_each_account_gets_its_own_password(admin_client):
 def test_preview_estimates_the_wait(admin_client, monkeypatch):
     # The preview estimates the time and creates nothing.
     monkeypatch.setattr(admin, "_hash_sec", 0.5)
-    monkeypatch.setattr(admin, "HASH_WORKERS", 2)
+    monkeypatch.setattr(settings, "hash_workers", lambda: 2)
     text = HEADER + "".join(f"s{i}@x.test;Stud {i};S;N{i};\n" for i in range(100))
     r = admin_client.post(URL, json={"text": text, "commit": False})
     assert r.json["new"] == 100 and r.json["estimateSec"] == 37

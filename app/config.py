@@ -35,6 +35,7 @@ class Config:
 
     # Model file paths are relative to this folder
     STEP_LOG_DIR = PROJECT_DIR / "logs" / "steps"  # Process logs
+    BACKUP_DIR = PROJECT_DIR / "backups"  # Written by deploy/backup-emse.ps1
     ARTIFACT_ROOT = Path(os.environ.get("EMSE_ARTIFACT_ROOT", APP_DIR / "ml_models" / "artifacts"))
 
     # Starting password format for imported accounts
