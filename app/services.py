@@ -18,6 +18,7 @@ from .records import final_max, final_to_scale_20, slot_max_map, to_scale_20
 
 
 def audit(user_id: int, action: str, entity_type=None, entity_id=None, detail=None):
+    # Add a line to the audit log.
     db.session.add(AuditLog(userID=user_id, logAction=action, logEntityType=entity_type,
                             logEntityID=None if entity_id is None else str(entity_id),
                             logDetail=detail))
@@ -25,6 +26,7 @@ def audit(user_id: int, action: str, entity_type=None, entity_id=None, detail=No
 
 # prediction
 def active_model(sub_id: int) -> MlModel | None:
+    # The subject's XGBoost model in use.
     return MlModel.query.filter_by(subID=sub_id, modelAlgorithm="X", modelIsActive=True).first()
 
 
@@ -32,6 +34,7 @@ def run_prediction(enrollment: Enrollment, actor_id: int) -> Prediction:
     # Predict one student and keep the old prediction as history.
     sub_id = enrollment.offering.subID
     subject = enrollment.offering.subject
+    # Cases where no prediction is made
     if enrollment.offering.offerClosedAt is not None:
         raise predictor.PredictionError("this class is closed")
     if enrollment.enrStatus == "W":
@@ -58,6 +61,7 @@ def run_prediction(enrollment: Enrollment, actor_id: int) -> Prediction:
         "past_failures": enrollment.enrPastFailures,
         "activities": enrollment.enrActivities,
     }
+    # Load the model and predict
     model = predictor.load_model(current_app.config["ARTIFACT_ROOT"],
                                  model_row.modelArtifactPath, model_row.modelArtifactSha256)
     result = predictor.predict(model, carry, behaviour)
@@ -137,6 +141,7 @@ def harvest(sub_id: int, admin_id: int) -> Dataset | None:
 
 # training
 def dataset_frame(ds_ids: list[int]) -> pd.DataFrame:
+    # Load dataset records as a table for training.
     recs = DatasetRecord.query.filter(DatasetRecord.dsID.in_(ds_ids)).all()
     as_float = lambda v: None if v is None else float(v)  # noqa: E731
     return pd.DataFrame([{
@@ -161,6 +166,7 @@ def register_trained(sub_id: int, ds_id: int, saved: dict, meta: dict, metrics: 
                      activate: bool = True) -> tuple[MlModel, MlModel | None]:
     # Save the model and evaluation rows.
     version = saved["version"]
+    # Only one XGBoost model can be in use
     if activate:
         MlModel.query.filter_by(subID=sub_id, modelAlgorithm="X", modelIsActive=True) \
             .update({"modelIsActive": False})
@@ -177,6 +183,7 @@ def register_trained(sub_id: int, ds_id: int, saved: dict, meta: dict, metrics: 
                     modelParams=(meta.get("settings") or {}).get(key))
         db.session.add(m)
         db.session.flush()
+        # Save the scores at each checkpoint
         per_cp = metrics["xgboost" if algo == "X" else "random_forest"]
         for cp, vals in per_cp.items():
             for metric in ("accuracy", "macro_f1", "at_risk_recall"):
@@ -243,6 +250,7 @@ def train_subject_model(subject, ds_ids: list[int], artifact_root, settings: dic
     xgb, rf, meta, metrics = train(df, subject.subNumSlots, settings,
                                    seed=seed, test_size=test_size, with_baseline=not coursework_only, note=note)
     meta["dataset_ids"] = list(ds_ids)
+    # Skip the last checkpoint, where the marks already settle the result
     if coursework_only:
         dropped = metrics["xgboost"].pop(str(subject.subNumSlots), None)
         meta["coursework_only"] = True

@@ -18,14 +18,17 @@ def killed(monkeypatch):
 
 
 def _start(client, sub_id):
+    # Start Auto-tune.
     return client.post(f"/admin/api/subjects/{sub_id}/auto-tune").json["jobID"]
 
 
 def _stop(client, sub_id, job_id):
+    # Press Stop.
     return client.post(f"/admin/api/subjects/{sub_id}/auto-tune/stop", json={"jobID": job_id})
 
 
 def test_stop_ends_the_run_and_allows_a_new_one(admin_client, killed):
+    # Stop ends the run, and a new one can start.
     sub_id = make_subject(admin_client)
     job_id = _start(admin_client, sub_id)
     assert _stop(admin_client, sub_id, job_id).status_code == 200
@@ -38,6 +41,7 @@ def test_stop_ends_the_run_and_allows_a_new_one(admin_client, killed):
 
 
 def test_stop_never_ends_another_process(admin_client, killed, monkeypatch):
+    # Stop never ends another program that got the same process number.
     sub_id = make_subject(admin_client)
     job_id = _start(admin_client, sub_id)
     monkeypatch.setattr(tuning, "process_start_time", lambda pid: 222)   # Windows reused the number
@@ -46,6 +50,7 @@ def test_stop_never_ends_another_process(admin_client, killed, monkeypatch):
 
 
 def test_stop_refuses_a_finished_or_wrong_run(admin_client, killed):
+    # Stop is refused for a finished run or another subject's run.
     a, b = make_subject(admin_client), make_subject(admin_client, code="MAT101")
     job_id = _start(admin_client, a)
     assert _stop(admin_client, b, job_id).status_code == 409        # another subject's run
@@ -59,6 +64,7 @@ def test_stop_refuses_a_finished_or_wrong_run(admin_client, killed):
 
 
 def test_worker_that_outlives_the_stop_saves_nothing(admin_client, killed):
+    # A stopped run saves no model.
     sub_id = make_subject(admin_client)
     job_id = _start(admin_client, sub_id)
     _stop(admin_client, sub_id, job_id)
@@ -68,6 +74,7 @@ def test_worker_that_outlives_the_stop_saves_nothing(admin_client, killed):
 
 
 def test_only_an_admin_can_stop(app):
+    # Lecturers can't stop a run.
     lect = User(userEmail="l@test.local", userFullName="L", userPasswordHash="x",
                 userMustChangePassword=False, userRole="L")
     db.session.add(lect)

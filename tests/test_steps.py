@@ -14,14 +14,17 @@ HEADER = "email;fullName;role;studNo;lectNo\n"
 
 
 def _texts(key=KEY):
+    # The text lines of a log.
     return [x["text"] for x in steps.read(key) if x["text"]]
 
 
 def _import(client, text, **extra):
+    # Import accounts with a log.
     return client.post("/admin/api/users/import", json={"text": text, "commit": True, "steps": KEY, **extra})
 
 
 def test_import_log_counts_up_without_personal_data(app, admin_client):
+    # The import log shows progress but no names, emails or IDs.
     r = _import(admin_client, HEADER + "".join(f"mail{i}@x.test;Secret Name;S;NO77{i};\n" for i in range(3)) + "bad;x;S;1;\n")
     assert r.json["committed"] == 3
     got = _texts()
@@ -34,7 +37,9 @@ def test_import_log_counts_up_without_personal_data(app, admin_client):
 
 
 def test_failed_import_log_hides_the_error_text(app, admin_client, monkeypatch):
+    # A failed import hides the error details and saves nothing.
     def boom(*a, **k):
+        # Fail on purpose.
         raise ValueError("duplicate mail0@x.test")
     monkeypatch.setattr("app.routes.admin.audit", boom)
     with pytest.raises(ValueError):
@@ -46,6 +51,7 @@ def test_failed_import_log_hides_the_error_text(app, admin_client, monkeypatch):
 
 
 def test_steps_endpoint(app, admin_client):
+    # The page can read new log lines, but only when signed in.
     _import(admin_client, HEADER + "a@x.test;N;S;N1;\n")
     url = f"/admin/api/steps/{KEY}"
     every = admin_client.get(url).json
@@ -56,12 +62,14 @@ def test_steps_endpoint(app, admin_client):
 
 
 def test_import_works_without_or_with_a_bad_key(app, admin_client):
+    # A missing or unsafe log name doesn't stop the import.
     assert _import(admin_client, HEADER + "a@x.test;N;S;N1;\n", steps=None).json["committed"] == 1
     assert _import(admin_client, HEADER + "b@x.test;N;S;N2;\n", steps="../../x").json["committed"] == 1
     assert not app.config["STEP_LOG_DIR"].exists()
 
 
 def test_half_written_line_waits_and_old_logs_are_removed(app):
+    # Unfinished lines are not shown and old logs are deleted.
     steps.open_log(KEY)("one")
     path = app.config["STEP_LOG_DIR"] / f"{KEY}.jsonl"
     with open(path, "ab") as f:
@@ -73,6 +81,7 @@ def test_half_written_line_waits_and_old_logs_are_removed(app):
 
 
 def test_retrain_log(app, admin_client):
+    # Retraining logs each step.
     sub_id = make_subject(admin_client)
     assert admin_client.post(f"/admin/api/subjects/{sub_id}/train", json={"steps": KEY}).status_code == 200
     got = _texts()
@@ -82,6 +91,7 @@ def test_retrain_log(app, admin_client):
 
 
 def test_coursework_only_log_leaves_out_the_misleading_last_score(app, admin_client):
+    # The last checkpoint is left out for coursework-only subjects.
     sub_id = make_subject(admin_client, assess="C")
     assert admin_client.post(f"/admin/api/subjects/{sub_id}/train", json={"steps": KEY}).status_code == 200
     got = " | ".join(_texts())
@@ -89,6 +99,7 @@ def test_coursework_only_log_leaves_out_the_misleading_last_score(app, admin_cli
 
 
 def test_failed_manual_training_says_why(app, admin_client):
+    # A failed training says why.
     sub_id = make_subject(admin_client)
     r = admin_client.post(f"/admin/api/subjects/{sub_id}/train-manual", json={"settings": {}, "steps": KEY})
     assert r.status_code == 422
@@ -96,6 +107,7 @@ def test_failed_manual_training_says_why(app, admin_client):
 
 
 def test_auto_tune_log(app, admin_client):
+    # Auto-tune logs every combination it tries.
     sub = db.session.get(Subject, make_subject(admin_client))
     job_id = tuning.start_auto_tune(sub, db.session.get(User, admin_client.admin_id)).jobID
     run_job(job_id, n_per_model=2)

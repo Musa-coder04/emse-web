@@ -10,6 +10,7 @@ ROLE_LABELS = {"S": "student", "L": "lecturer", "A": "admin"}
 
 
 class User(db.Model):
+    # Login account of a student, lecturer or admin.
     __tablename__ = "user"
     userID = db.Column(db.Integer, primary_key=True)
     userEmail = db.Column(db.String(254), nullable=False, unique=True)
@@ -26,6 +27,7 @@ class User(db.Model):
 
 
 class Student(db.Model):
+    # Student number of a student account.
     __tablename__ = "student"
     userID = db.Column(db.Integer, db.ForeignKey("user.userID"), primary_key=True)
     userRole = db.Column(db.CHAR(1), nullable=False, default="S")
@@ -34,6 +36,7 @@ class Student(db.Model):
 
 
 class Lecturer(db.Model):
+    # Lecturer number of a lecturer account.
     __tablename__ = "lecturer"
     userID = db.Column(db.Integer, db.ForeignKey("user.userID"), primary_key=True)
     userRole = db.Column(db.CHAR(1), nullable=False, default="L")
@@ -42,6 +45,7 @@ class Lecturer(db.Model):
 
 
 class AuditLog(db.Model):
+    # Who did what, and when.
     __tablename__ = "audit_log"
     logID = db.Column(BigIntPK, primary_key=True)
     userID = db.Column(db.Integer, db.ForeignKey("user.userID"), nullable=False)
@@ -53,6 +57,7 @@ class AuditLog(db.Model):
 
 
 class Subject(db.Model):
+    # A subject and its assessment structure.
     __tablename__ = "subject"
     subID = db.Column(db.Integer, primary_key=True)
     subCode = db.Column(db.String(20), nullable=False, unique=True)
@@ -71,6 +76,7 @@ class SubjectSlot(db.Model):
 
 
 class Dataset(db.Model):
+    # A training dataset, uploaded or harvested.
     __tablename__ = "dataset"
     dsID = db.Column(db.Integer, primary_key=True)
     subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), nullable=False)
@@ -84,6 +90,7 @@ class Dataset(db.Model):
 
 
 class DatasetRecord(db.Model):
+    # One past student in a dataset, with no identity.
     __tablename__ = "dataset_record"
     dsID = db.Column(db.Integer, db.ForeignKey("dataset.dsID"), primary_key=True)
     recNo = db.Column(db.Integer, primary_key=True)
@@ -100,6 +107,7 @@ class DatasetRecord(db.Model):
 
 
 class SubjectOffering(db.Model):
+    # A class: one subject, semester and group.
     __tablename__ = "subject_offering"
     offerID = db.Column(db.Integer, primary_key=True)
     subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), nullable=False)
@@ -111,6 +119,7 @@ class SubjectOffering(db.Model):
 
 
 class Enrollment(db.Model):
+    # One student in one class, with their details and final mark.
     __tablename__ = "enrollment"
     userID = db.Column(db.Integer, db.ForeignKey("student.userID"), primary_key=True)
     offerID = db.Column(db.Integer, db.ForeignKey("subject_offering.offerID"), primary_key=True)
@@ -129,10 +138,12 @@ class Enrollment(db.Model):
 
     @property
     def is_complete(self) -> bool:
+        # True once the final mark is entered.
         return self.enrFinalMark is not None
 
 
 class CarryMark(db.Model):
+    # One carry mark of one student.
     __tablename__ = "carry_mark"
     __table_args__ = (db.ForeignKeyConstraint(
         ["userID", "offerID"], ["enrollment.userID", "enrollment.offerID"]),)
@@ -143,6 +154,7 @@ class CarryMark(db.Model):
 
 
 class MlModel(db.Model):
+    # A trained model version and its file.
     __tablename__ = "ml_model"
     modelID = db.Column(db.Integer, primary_key=True)
     subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), nullable=False)
@@ -159,6 +171,7 @@ class MlModel(db.Model):
 
 
 class ModelEvaluation(db.Model):
+    # One score of a model at one checkpoint.
     __tablename__ = "model_evaluation"
     modelID = db.Column(db.Integer, db.ForeignKey("ml_model.modelID"), primary_key=True)
     evalCheckpoint = db.Column(db.SmallInteger, primary_key=True)
@@ -168,6 +181,7 @@ class ModelEvaluation(db.Model):
 
 
 class TuningJob(db.Model):
+    # One Auto-tune or manual training run.
     __tablename__ = "tuning_job"
     jobID = db.Column(db.Integer, primary_key=True)
     subID = db.Column(db.Integer, db.ForeignKey("subject.subID"), nullable=False)
@@ -192,6 +206,7 @@ class TuningJob(db.Model):
 
 
 class SystemSetting(db.Model):
+    # A saved system setting.
     __tablename__ = "system_setting"
     setKey = db.Column(db.String(50), primary_key=True)
     setValue = db.Column(db.String(255), nullable=False)
@@ -200,6 +215,7 @@ class SystemSetting(db.Model):
 
 
 class Prediction(db.Model):
+    # One prediction with its SHAP explanation.
     __tablename__ = "prediction"
     __table_args__ = (db.ForeignKeyConstraint(
         ["userID", "offerID"], ["enrollment.userID", "enrollment.offerID"]),)

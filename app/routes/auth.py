@@ -14,6 +14,7 @@ ROLE_HOME = {"A": "admin.dashboard", "L": "lecturer.dashboard", "S": "student.da
 
 
 def current_user() -> User | None:
+    # The signed-in account, or None.
     uid = session.get("uid")
     if uid is None:
         return None
@@ -27,8 +28,10 @@ def current_user() -> User | None:
 def role_required(role: str, allow_must_change: bool = False):
     # Allow a page for one role only.
     def deco(view):
+        # Wrap a page with the role check.
         @wraps(view)
         def wrapped(*args, **kwargs):
+            # Check login, role and temporary password before opening the page.
             user = current_user()
             wants_json = "/api/" in request.path
             if user is None:
@@ -45,11 +48,13 @@ def role_required(role: str, allow_must_change: bool = False):
 
 @bp.get("/")
 def landing():
+    # Show the landing page with the login form.
     return render_template("landing.html")
 
 
 @bp.post("/api/login")
 def login():
+    # Check the email and password, then sign in.
     data = request.get_json(silent=True) or request.form
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
@@ -68,6 +73,7 @@ def login():
 
 @bp.post("/api/change-password")
 def change_password():
+    # Change own password.
     user = current_user()
     if user is None:
         return jsonify(error="not signed in"), 401
@@ -118,5 +124,6 @@ def update_profile():
 
 @bp.route("/logout", methods=["GET", "POST"])
 def logout():
+    # Sign out.
     session.clear()
     return redirect(url_for("auth.landing"))

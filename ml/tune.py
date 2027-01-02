@@ -21,6 +21,7 @@ CANDIDATE_SEED = 123
 
 @dataclass
 class SearchResult:
+    # The best settings with their models and scores.
     settings: dict
     xgb: object
     rf: object | None
@@ -67,16 +68,19 @@ def candidates(kind: str, start: dict, n: int, seed: int = CANDIDATE_SEED) -> li
 def describe(one_model: dict) -> str:
     # Describe the settings in words for the log.
     def shown(v):
+        # Write one value as words.
         return ("on" if v else "off") if isinstance(v, bool) else "no limit" if v is None else f"{v:g}"
     return ", ".join(f"{LABELS[k].lower()} {shown(v)}" for k, v in one_model.items())
 
 
 def objective(per_checkpoint_f1: dict[int, float], k_max: int, exclude_last: bool) -> float:
+    # Average macro F1 over the checkpoints.
     ks = [k for k in range(1, k_max + 1) if not (exclude_last and k == k_max)]
     return float(np.mean([per_checkpoint_f1[k] for k in ks]))
 
 
 def _cv_score(kind, one_model, X_tr, y_tr, k_max, exclude_last, seed) -> float:
+    # Score one combination with 5-fold cross-validation.
     skf = StratifiedKFold(FOLDS, shuffle=True, random_state=seed)
     scores = []
     for tr_i, va_i in skf.split(X_tr, y_tr):
@@ -90,6 +94,7 @@ def search(df: pd.DataFrame, num_slots: int, start: dict, n_per_model: int, cour
            progress: Callable[[int, int], None] = lambda d, t: None, seed: int = 42,
            note: Callable[[str], None] = lambda text: None,
            test_size: float = DEFAULT_TEST_SIZE) -> SearchResult:
+    # Try every combination, then train the best one.
     split = make_split(df, num_slots, seed, test_size)
     k_max = split.k_max
     exclude_last = coursework_only and k_max == num_slots
@@ -101,6 +106,7 @@ def search(df: pd.DataFrame, num_slots: int, start: dict, n_per_model: int, cour
     note_skipped(note, df, split)
     note(f"Each combination is trained and checked {FOLDS} times on different parts of the data")
     t0 = time.perf_counter()
+    # Score each combination of each model
     for kind in kinds:
         scores = []
         note(f"Trying {len(pools[kind])} {MODEL_NAMES[kind]} combinations, starting with the current values")
@@ -118,6 +124,7 @@ def search(df: pd.DataFrame, num_slots: int, start: dict, n_per_model: int, cour
     sec_per = (time.perf_counter() - t0) / max(total, 1)
 
     note("Training the best combination on all training records, then testing it…")
+    # Train and test the best settings
     xgb = fit_masked("xgb", best["xgb"], split.X_tr, split.y_tr, k_max, seed)
     xgb_metrics = evaluate(xgb, split.X_te, split.y_te, k_max)
     if exclude_last:

@@ -11,10 +11,12 @@ from tests.conftest import make_subject
 
 
 def _s(*recalls):
+    # Make scores with these At Risk recalls.
     return {f"CM{k}": {"at_risk_recall": r} for k, r in enumerate(recalls, start=1)}
 
 
 def test_recall_is_the_share_of_at_risk_students_found():
+    # Finding 3 of 4 at-risk students gives 0.75.
     got = _metrics(pd.Series([0, 0, 0, 0, 1, 2]), np.array([0, 0, 0, 1, 0, 2]))
     assert got["at_risk_recall"] == 0.75
     assert _metrics(pd.Series([1, 2]), np.array([1, 2]))["at_risk_recall"] is None   # nobody to find
@@ -33,23 +35,27 @@ def test_recall_is_the_share_of_at_risk_students_found():
     (_s(.80), _s(.80, 1.0), None),                   # only compare checkpoints both models have
 ])
 def test_when_it_warns(new, current, why):
+    # Warns on a clear drop or a low recall, not on small changes.
     w = tuning.risk_warning(new, current, balanced=False)
     assert (w and w["why"]) == why
 
 
 def test_warning_values():
+    # The warning carries the right averages.
     w = tuning.risk_warning(_s(.30, .40), _s(.60, .70), balanced=False)
     assert w["new"] == pytest.approx(.35) and w["current"] == pytest.approx(.65) and w["balanced"] is False
     assert tuning.risk_warning(_s(.30), {}, balanced=True)["current"] is None
 
 
 def _manual(client, sub_id):
+    # Train once with the default settings.
     r = client.post(f"/admin/api/subjects/{sub_id}/train-manual", json={"settings": DEFAULT_SETTINGS})
     assert r.status_code == 200, r.json
     return r.json["pending"]
 
 
 def test_pending_result_carries_the_warning(admin_client):
+    # The warning reaches the page before Apply Model.
     sub_id = make_subject(admin_client)
     p = _manual(admin_client, sub_id)
     assert all(0 <= p["new"][k][cp]["at_risk_recall"] <= 1 for k in ("xgb", "rf") for cp in ("CM1", "CM2"))

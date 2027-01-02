@@ -1,3 +1,4 @@
+# Admin pages: accounts, subjects, classes, datasets, models and Auto-tune.
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import math
@@ -26,6 +27,7 @@ bp = Blueprint("admin", __name__, url_prefix="/admin")
 @bp.get("/dashboard")
 @role_required("A", allow_must_change=True)
 def dashboard(user):
+    # Open the admin dashboard.
     return render_template("admin/dashboard.html")
 
 
@@ -39,6 +41,7 @@ def default_password(no: str, role: str) -> str:
 @bp.get("/api/overview")
 @role_required("A")
 def overview(user):
+    # Count the accounts by role.
     counts = dict(db.session.query(User.userRole, func.count()).group_by(User.userRole).all())
     return jsonify(total=sum(counts.values()), admins=counts.get("A", 0),
                    lecturers=counts.get("L", 0), students=counts.get("S", 0))
@@ -47,6 +50,7 @@ def overview(user):
 @bp.get("/api/users")
 @role_required("A")
 def users(user):
+    # List every account.
     offerings = dict(db.session.query(SubjectOffering.lectUserID, func.count())
                      .filter(SubjectOffering.offerClosedAt.is_(None))
                      .group_by(SubjectOffering.lectUserID).all())
@@ -66,6 +70,7 @@ def users(user):
 @bp.post("/api/users/<int:user_id>/active")
 @role_required("A")
 def set_active(user, user_id):
+    # Disable or re-enable an account.
     u = db.session.get(User, user_id) or abort(404)
     value = bool((request.get_json(force=True) or {}).get("active"))
     if u.userID == user.userID:
@@ -86,6 +91,7 @@ def change_role(user, user_id):
     u = db.session.get(User, user_id) or abort(404)
     data = request.get_json(force=True) or {}
     role, no = str(data.get("role") or ""), str(data.get("no") or "").strip()
+    # Refuse if the account still has classes or a bad ID
     if u.userRole not in ("S", "L") or role not in ("S", "L") or role == u.userRole:
         return jsonify(error="A role can only be changed between Student and Lecturer."), 400
     if u.userRole == "S" and Enrollment.query.filter_by(userID=u.userID).count():
@@ -117,7 +123,7 @@ def change_role(user, user_id):
     return jsonify(ok=True, tempPasswordReset=temp_reset)
 
 
-# Hashing is slow, so use one thread per core
+# Hashing is slow, so use one thread per core, up to 4
 HASH_WORKERS = min(4, os.cpu_count() or 1)
 _hash_sec = None
 
@@ -162,6 +168,7 @@ EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 def _analyze_accounts(header, rows):
+    # Check each row of an account file.
     out = {"rows": [], "reasons": [], "rejected": 0, "error": None}
     cols = [USER_KEYS.get(norm_key(h)) for h in header]
     if any(k not in cols for k in ("email", "name", "role")) or ("studNo" not in cols and "lectNo" not in cols):
@@ -169,11 +176,13 @@ def _analyze_accounts(header, rows):
         return out
     emails = {e.lower() for (e,) in db.session.query(User.userEmail)}
     nos = {n for (n,) in db.session.query(Student.studNo)} | {n for (n,) in db.session.query(Lecturer.lectNo)}
+    # Check each row
     for idx, r in enumerate(rows):
         rec = {c: (r[i].strip() if i < len(r) else "") for i, c in enumerate(cols) if c}
         email, n = rec.get("email", "").lower(), idx + 2
 
         def reject(why):
+            # Count a rejected row and say why.
             out["rejected"] += 1
             out["reasons"].append(f"Row {n}{' (' + email + ')' if email else ''}: {why}")
 
@@ -208,6 +217,7 @@ def import_users(user):
         note(f"Securing {n} temporary password{'' if n == 1 else 's'}, {HASH_WORKERS} at a time…")
         hashes = _hash_passwords([default_password(r["no"], r["role"]) for r in res["rows"]], note)
         note("Adding the accounts to the database…")
+        # Create each account
         for i, (r, pw_hash) in enumerate(zip(res["rows"], hashes), start=1):
             u = User(userEmail=r["email"], userFullName=r["name"], userRole=r["role"],
                      userPasswordHash=pw_hash,
@@ -241,7 +251,7 @@ def _subject_usage(sub_id: int) -> dict:
 
 
 def _slots_lock_reason(u: dict) -> str | None:
-    # True once the number of carry marks is locked.
+    # Why the number of carry marks is locked, or None.
     if u["models"]:
         return "a model has been trained for this subject"
     if u["marks"]:
@@ -250,6 +260,7 @@ def _slots_lock_reason(u: dict) -> str | None:
 
 
 def _subject_json(s: Subject, ready: int = 0) -> dict:
+    # Details of one subject for the page.
     u = _subject_usage(s.subID)
     lock = _slots_lock_reason(u)
     return {"subID": s.subID, "code": s.subCode, "name": s.subName, "slots": s.subNumSlots, "assessType": s.subAssessType,
@@ -262,6 +273,7 @@ def _subject_json(s: Subject, ready: int = 0) -> dict:
 @bp.get("/api/subjects")
 @role_required("A")
 def subjects(user):
+    # List the subjects, with how many records are ready to harvest.
     ready = dict(db.session.query(SubjectOffering.subID, func.count())
                  .join(Enrollment, Enrollment.offerID == SubjectOffering.offerID)
                  .filter(Enrollment.enrFinalMark.isnot(None), Enrollment.harvestedDsID.is_(None),
@@ -350,6 +362,7 @@ def update_subject(user, sub_id):
         return jsonify(error=str(err)), 400
     if fmax != Decimal(sub.subFinalMax) and _final_marks_count(sub_id):
         return jsonify(error=FINAL_LOCKED), 409
+    # Changing the number of carry marks
     if slots != sub.subNumSlots:
         reason = _slots_lock_reason(_subject_usage(sub_id))
         if reason:
@@ -367,6 +380,7 @@ def update_subject(user, sub_id):
     sub.subFinalMax = fmax
     sub._emse_slot_max = None
     db.session.flush()
+    # Changing the mark maximums
     if data.get("slotMax") is not None:
         try:
             caps = _upload_caps(sub, data["slotMax"])
@@ -410,6 +424,7 @@ def delete_subject(user, sub_id):
 
 # offerings
 def _offering_json(o: SubjectOffering, students: int | None = None) -> dict:
+    # Details of one class for the page.
     lect = db.session.get(User, o.lectUserID) if o.lectUserID is not None else None
     if students is None:
         students = Enrollment.query.filter_by(offerID=o.offerID).count()
@@ -450,6 +465,7 @@ def _clean_offering(data: dict, off: SubjectOffering | None):
 @bp.get("/api/offerings")
 @role_required("A")
 def offerings(user):
+    # List the classes and the lecturers who can teach them.
     counts = dict(db.session.query(Enrollment.offerID, func.count()).group_by(Enrollment.offerID).all())
     offs = (SubjectOffering.query.join(Subject)
             .order_by(SubjectOffering.offerSemester.desc(), Subject.subCode, SubjectOffering.offerGroup).all())
@@ -500,6 +516,7 @@ def update_offering(user, offer_id):
 @bp.post("/api/offerings/<int:offer_id>/close")
 @role_required("A")
 def close_offering_admin(user, offer_id):
+    # Close a class.
     from ..services import close_offering
     o = db.session.get(SubjectOffering, offer_id) or abort(404)
     err = close_offering(o, user.userID)
@@ -566,6 +583,7 @@ def _datasets_used_by_models() -> set[int]:
 @bp.get("/api/datasets")
 @role_required("A")
 def datasets(user):
+    # List the datasets and whether a model uses them.
     used = _datasets_used_by_models()
     trial_ids = _trial_model_ids()
     on_trials = set().union(*(_trained_on(m) for m in MlModel.query.filter(MlModel.modelID.in_(trial_ids))))
@@ -604,6 +622,7 @@ def delete_dataset(user, ds_id):
               if ds_id in _trained_on(m)]
     trial_ids = [m.modelID for m in trials]
     folders = {Path(current_app.config["ARTIFACT_ROOT"]) / Path(m.modelArtifactPath).parent for m in trials}
+    # Remove trial models trained on this dataset
     if trial_ids:
         TuningJob.query.filter(TuningJob.xgbModelID.in_(trial_ids)).update(
             {"xgbModelID": None}, synchronize_session=False)
@@ -677,8 +696,10 @@ def _upload_caps(sub, raw):
 
 
 def _analyze_dataset(sub, header, rows, caps, final_cap):
+    # Check each row of a training file.
     out = {"records": [], "good": 0, "bad": 0, "reasons": [], "error": None}
     keys = [norm_key(h) for h in header]
+    # Refuse files that identify students
     ident = [h for h, k in zip(header, keys) if k in DS_IDENTIFYING]
     if ident:
         out["error"] = f"Remove identifying columns before uploading: {', '.join(ident)}. Datasets must be de-identified."
@@ -691,6 +712,7 @@ def _analyze_dataset(sub, header, rows, caps, final_cap):
     if too_many:
         out["error"] = f"{sub.subCode} has {sub.subNumSlots} carry-mark slots; remove {', '.join(too_many)}."
         return out
+    # Check each row
     for idx, r in enumerate(rows):
         rec = {c: (r[i].strip() if i < len(r) else "") for i, c in enumerate(cols) if c}
         try:
@@ -737,6 +759,7 @@ def upload_dataset(user):
         return jsonify(preview)
     if not res["good"]:
         return jsonify(error="No valid records to add."), 400
+    # Refuse a file uploaded before
     file_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
     if Dataset.query.filter_by(subID=sub.subID, dsFileHash=file_hash).first():
         return jsonify(error="This file was already uploaded for this subject."), 409
@@ -745,6 +768,7 @@ def upload_dataset(user):
                  dsFileHash=file_hash, dsRowCount=res["good"])
     db.session.add(ds)
     db.session.flush()
+    # Save each record
     for rec_no, v in enumerate(res["records"], start=1):
         db.session.add(DatasetRecord(
             dsID=ds.dsID, recNo=rec_no, recCm1=v["cm1"], recCm2=v.get("cm2"), recCm3=v.get("cm3"),
@@ -752,6 +776,7 @@ def upload_dataset(user):
             recStudyTime=v.get("studyTime"), recPastFailures=v.get("pastFailures"),
             recActivities=v.get("activities"), recFinalMark=v["finalMark"]))
     saved, skipped = {}, []
+    # Also save the maximums to the subject, if asked
     if data.get("saveAsSubjectMax"):
         current = {p["slot"]: p for p in _slots_payload(sub)}
         for k, v in caps.items():
@@ -781,6 +806,7 @@ def upload_dataset(user):
 @bp.post("/api/subjects/<int:sub_id>/harvest")
 @role_required("A")
 def run_harvest(user, sub_id):
+    # Copy finished students into a new training dataset.
     db.session.get(Subject, sub_id) or abort(404)
     ds = harvest(sub_id, user.userID)
     if ds is None:
@@ -803,6 +829,7 @@ def _slots_payload(sub: Subject) -> list[dict]:
 @bp.get("/api/subjects/<int:sub_id>/slots")
 @role_required("A")
 def get_slots(user, sub_id):
+    # Show the mark maximums of a subject.
     sub = db.session.get(Subject, sub_id) or abort(404)
     n = _final_marks_count(sub.subID)
     return jsonify(subject=sub.subCode, slots=_slots_payload(sub),
@@ -852,6 +879,7 @@ def put_slots(user, sub_id):
             return jsonify(error=FINAL_LOCKED), 409
     if not isinstance(wanted, list) or len(wanted) != sub.subNumSlots:
         return jsonify(error=f"Send one maximum per slot ({sub.subNumSlots})."), 400
+    # Check each carry-mark maximum
     current = {p["slot"]: p for p in _slots_payload(sub)}
     changes = {}
     for k, raw in enumerate(wanted, start=1):
@@ -878,6 +906,7 @@ def put_slots(user, sub_id):
 @bp.get("/api/subjects/<int:sub_id>/models")
 @role_required("A")
 def models(user, sub_id):
+    # Show the model in use, its scores and older versions.
     from ..services import current_test_size
 
     sub = db.session.get(Subject, sub_id) or abort(404)
@@ -889,6 +918,7 @@ def models(user, sub_id):
         meta = _meta_for(m)
         ids = meta.get("dataset_ids") or [m.dsID]
         datasets_used = [d.dsFileName or f"Harvest #{d.dsID}" for d in Dataset.query.filter(Dataset.dsID.in_(ids))]
+    # The Random Forest trained with the same version
     rf = next((r for r in ov["random_forest"] if active and r["version"] == active["version"]), None)
     if rf is not None:
         rf_row = db.session.get(MlModel, rf["modelID"])
@@ -900,6 +930,7 @@ def models(user, sub_id):
 
 
 def _meta_for(m: MlModel) -> dict:
+    # A model's training details.
     from ..services import model_meta
     return model_meta(m, current_app.config["ARTIFACT_ROOT"])
 
@@ -950,6 +981,7 @@ def _scores(model_id) -> dict:
 
 
 def _pending_json(sub: Subject, job) -> dict | None:
+    # Compare the waiting result with the model in use.
     if job is None:
         return None
     active = tuning.active_xgb(sub.subID)
@@ -973,6 +1005,7 @@ def _pending_json(sub: Subject, job) -> dict | None:
 
 
 def _last_note(sub_id: int) -> str | None:
+    # Why the last run gave no result, if so.
     job = tuning.latest_job(sub_id)
     if job is None:
         return None
@@ -986,6 +1019,7 @@ def _last_note(sub_id: int) -> str | None:
 @bp.get("/api/subjects/<int:sub_id>/tuning")
 @role_required("A")
 def tuning_status(user, sub_id):
+    # Everything the tuning panel shows.
     from ml.params import RANGES, SUGGESTIONS
     from ml.tune import tune_allowed
     from ..services import current_settings, dataset_frame
@@ -1032,6 +1066,7 @@ def auto_tune_preview(user, sub_id):
 @bp.post("/api/subjects/<int:sub_id>/auto-tune")
 @role_required("A")
 def auto_tune(user, sub_id):
+    # Start Auto-tune.
     from ml.params import clean_test_size
     sub = db.session.get(Subject, sub_id) or abort(404)
     try:
@@ -1046,6 +1081,7 @@ def auto_tune(user, sub_id):
 @bp.post("/api/subjects/<int:sub_id>/auto-tune/stop")
 @role_required("A")
 def stop_auto_tune(user, sub_id):
+    # Stop Auto-tune.
     db.session.get(Subject, sub_id) or abort(404)
     try:
         job_id = int((request.get_json(silent=True) or {}).get("jobID"))
@@ -1061,6 +1097,7 @@ def stop_auto_tune(user, sub_id):
 @bp.post("/api/subjects/<int:sub_id>/train-manual")
 @role_required("A")
 def train_manual(user, sub_id):
+    # Train with the settings typed by the admin.
     from ml.params import clean_test_size
     sub = db.session.get(Subject, sub_id) or abort(404)
     data = request.get_json(silent=True) or {}
@@ -1080,6 +1117,7 @@ def train_manual(user, sub_id):
 @bp.post("/api/subjects/<int:sub_id>/apply")
 @role_required("A")
 def apply_model(user, sub_id):
+    # Put the waiting result into use.
     db.session.get(Subject, sub_id) or abort(404)
     try:
         job_id = int((request.get_json(silent=True) or {}).get("jobID"))
@@ -1093,6 +1131,7 @@ def apply_model(user, sub_id):
 
 
 def _level_json() -> dict:
+    # Search levels with their size and estimated time.
     from ml.params import DEFAULT_SETTINGS
     combos = {lv: tuning.combinations(DEFAULT_SETTINGS, lv) for lv in tuning.LEVELS}
     pace = tuning.sec_per_candidate()
@@ -1103,12 +1142,14 @@ def _level_json() -> dict:
 @bp.get("/api/settings/auto-tune-level")
 @role_required("A")
 def get_tune_level(user):
+    # Show the search level.
     return jsonify(_level_json())
 
 
 @bp.put("/api/settings/auto-tune-level")
 @role_required("A")
 def put_tune_level(user):
+    # Change the search level.
     try:
         tuning.set_level((request.get_json(silent=True) or {}).get("level"), user)
     except ValueError as err:

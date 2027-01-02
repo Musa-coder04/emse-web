@@ -24,25 +24,30 @@ class PredictionError(ValueError):
 
 @dataclass(frozen=True)
 class LoadedModel:
+    # A model file with its details.
     booster: xgb.Booster
     meta: dict
     path: Path
 
     @property
     def cm_slots_trained(self) -> int:
+        # Number of carry marks the model was trained on.
         return int(self.meta["cm_slots_trained"])
 
     @property
     def feature_names(self) -> list[str]:
+        # Input columns the model expects, in order.
         return list(self.meta["feature_names"])
 
 
 def _sha256(path: Path) -> str:
+    # Fingerprint of a file, to detect changes.
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 @lru_cache(maxsize=32)
 def _load_cached(path_str: str, sha256: str) -> LoadedModel:
+    # Load a model once and keep it in memory.
     path = Path(path_str)
     if _sha256(path) != sha256:
         raise PredictionError(f"artifact hash mismatch for {path}; refusing to serve it")
@@ -78,6 +83,7 @@ def build_row(model: LoadedModel, carry_marks: dict[int, float],
         raise PredictionError(
             f"checkpoint CM{checkpoint} is beyond this model's training data "
             f"(trained up to CM{model.cm_slots_trained})")
+    # Blank out the marks after the checkpoint
     values = {}
     for i, col in enumerate(CM_COLS, start=1):
         values[col] = float(carry_marks[i]) if i <= checkpoint else math.nan
@@ -96,13 +102,16 @@ def predict(model: LoadedModel, carry_marks: dict[int, float],
     row = build_row(model, carry_marks, behaviour, checkpoint)
     dm = xgb.DMatrix(row, feature_names=model.feature_names, missing=np.nan)
 
+    # The tier with the highest probability wins
     probs = model.booster.predict(dm)[0]                       # (n_classes,)
     tier = int(np.argmax(probs))
+    # SHAP: how much each input pushed the prediction
     contribs = model.booster.predict(dm, pred_contribs=True)  # (1, n_classes, n_features + 1)
     contribs = np.asarray(contribs).reshape(N_CLASSES, len(model.feature_names) + 1)
     cls = contribs[tier]
 
     def clean(v):
+        # Turn NaN into None so it can be saved as JSON.
         return None if v is None or (isinstance(v, float) and math.isnan(v)) else v
 
     shap_payload = {
@@ -124,6 +133,7 @@ def predict(model: LoadedModel, carry_marks: dict[int, float],
             "values": [round(float(v), 6) for v in nxt[:-1]],
             "base_value": round(float(nxt[-1]), 6),
         }
+    # Keep the exact inputs used
     snapshot = {
         "checkpoint": checkpoint,
         "features": {f: clean(float(x)) for f, x in zip(model.feature_names, row[0])},

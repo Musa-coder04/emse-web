@@ -1,3 +1,4 @@
+# Builds the Flask app and its terminal commands.
 import click
 from flask import Flask
 from werkzeug.exceptions import HTTPException
@@ -7,6 +8,7 @@ from .db_models import db
 
 
 def create_app(config_class=Config) -> Flask:
+    # Build the app: settings, database, pages and error handling.
     app = Flask(__name__)
     app.config.from_object(config_class)
     db.init_app(app)
@@ -54,6 +56,7 @@ def _sweep_interrupted_tuning(app: Flask) -> None:
 
 
 def register_cli(app: Flask) -> None:
+    # Add the flask terminal commands.
     @app.cli.command("create-admin")
     @click.option("--email", required=True)
     @click.option("--name", default="System Admin", show_default=True)

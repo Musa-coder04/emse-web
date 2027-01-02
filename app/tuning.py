@@ -33,20 +33,24 @@ STALE_MSG = "This result is no longer available. Reload the page."
 
 
 class TuningBusy(Exception):
+    # Another run is already going.
     pass
 
 
 class TuningConflict(Exception):
+    # The run or its result is no longer available.
     pass
 
 
 # level and estimates
 def get_level() -> str:
+    # The chosen search level.
     row = db.session.get(SystemSetting, LEVEL_KEY)
     return row.setValue if row is not None and row.setValue in LEVELS else DEFAULT_LEVEL
 
 
 def set_level(level: str, user) -> None:
+    # Save the search level.
     if level not in LEVELS:
         raise ValueError(f"Unknown Auto-tune search level {level!r}.")
     old = get_level()
@@ -74,6 +78,7 @@ def combinations(start: dict, level: str) -> dict[str, int]:
 
 
 def total_candidates(subject, level: str) -> int:
+    # Total combinations in a run.
     return sum(combinations(current_settings(subject), level).values())
 
 
@@ -103,13 +108,16 @@ def preview(subject, test_size: float | None = None) -> dict:
 def risk_warning(new: dict, current: dict, balanced: bool) -> dict | None:
     # Warn if the new model misses more At Risk students, or misses most of them.
     def mean(scores, cps):
+        # Average At Risk recall over these checkpoints.
         return sum(scores[cp]["at_risk_recall"] for cp in cps) / len(cps)
     has = lambda scores: {cp for cp, v in scores.items() if v.get("at_risk_recall") is not None}  # noqa: E731
     cps, both = has(new), has(new) & has(current)
     if not cps:
         return None
+    # Finds clearly fewer than the current model
     if both and mean(current, both) - mean(new, both) >= RECALL_DROP:
         return {"why": "drop", "new": mean(new, both), "current": mean(current, both), "balanced": balanced}
+    # Finds fewer than half
     if mean(new, cps) < RECALL_LOW:
         return {"why": "low", "new": mean(new, cps), "current": mean(current, both) if both else None,
                 "balanced": balanced}
@@ -123,6 +131,7 @@ def seconds_left(job) -> int:
 
 
 def run_seconds(job) -> float:
+    # Seconds since the run started.
     return max(0.0, (datetime.now() - job.jobStartedAt).total_seconds())
 
 
@@ -133,6 +142,7 @@ def new_limit(job) -> int:
 
 # queries
 def _active_ds_ids(sub_id: int, latest: bool = False) -> list[int]:
+    # The subject's datasets that are not retired.
     q = Dataset.query.filter_by(subID=sub_id, dsIsRetired=False).order_by(Dataset.dsID)
     if latest:  # Lock the row and read its latest state
         q = q.with_for_update(read=True)
@@ -140,6 +150,7 @@ def _active_ds_ids(sub_id: int, latest: bool = False) -> list[int]:
 
 
 def running_job() -> TuningJob | None:
+    # The run going on now, if any.
     for job in TuningJob.query.filter_by(jobState="running").order_by(TuningJob.jobID).all():
         reap(job)
         if job.jobState == "running":
@@ -148,15 +159,18 @@ def running_job() -> TuningJob | None:
 
 
 def pending_job(sub_id: int) -> TuningJob | None:
+    # The subject's result waiting to be applied.
     return (TuningJob.query.filter_by(subID=sub_id, jobState="done")
             .order_by(TuningJob.jobID.desc()).first())
 
 
 def active_xgb(sub_id: int) -> MlModel | None:
+    # The subject's XGBoost model in use.
     return MlModel.query.filter_by(subID=sub_id, modelAlgorithm="X", modelIsActive=True).first()
 
 
 def latest_job(sub_id: int) -> TuningJob | None:
+    # The subject's most recent run.
     return TuningJob.query.filter_by(subID=sub_id).order_by(TuningJob.jobID.desc()).first()
 
 
@@ -177,6 +191,7 @@ def start_auto_tune(subject, user, test_size: float | None = None) -> TuningJob:
         raise ValueError(why)
     discard_pending(subject.subID, None)
     level = get_level()
+    # Record the run, then start its process
     job = TuningJob(subID=subject.subID, jobKind="A", jobState="running", jobLevel=level,
                     jobProgressTotal=total_candidates(subject, level),
                     jobTimeoutSec=STALL_SEC,
@@ -199,6 +214,7 @@ def start_auto_tune(subject, user, test_size: float | None = None) -> TuningJob:
 
 
 def run_manual(subject, settings_raw: dict, user, note=steps.silent, test_size: float | None = None) -> TuningJob:
+    # Train once with the admin's own settings; the result waits for Apply Model.
     from ml.params import validate_settings
     settings = validate_settings(settings_raw, with_rf=subject.subAssessType != "C")
     busy = running_job()
@@ -228,7 +244,7 @@ def run_manual(subject, settings_raw: dict, user, note=steps.silent, test_size: 
 
 
 def apply(job_id: int, sub_id: int, user) -> MlModel:
-    # Claim the result in one update so it can't be applied twice
+    # Put a waiting result into use; claimed in one update so it can't be applied twice.
     claimed = TuningJob.query.filter(
         TuningJob.jobID == job_id, TuningJob.subID == sub_id, TuningJob.jobState == "done",
         TuningJob.xgbModelID.isnot(None)).update({"jobState": "applied"}, synchronize_session=False)
@@ -237,6 +253,7 @@ def apply(job_id: int, sub_id: int, user) -> MlModel:
         raise TuningConflict(STALE_MSG)
     db.session.expire_all()
     job = db.session.get(TuningJob, job_id)
+    # Swap the model in use
     MlModel.query.filter_by(subID=sub_id, modelAlgorithm="X", modelIsActive=True) \
         .update({"modelIsActive": False})
     db.session.flush()
@@ -304,6 +321,7 @@ def sweep_interrupted() -> int:
 
 # process control (Windows)
 def launch_process(job_id: int) -> int:
+    # Start the Auto-tune worker as a separate process.
     log_dir = PROJECT_DIR / "logs"
     log_dir.mkdir(exist_ok=True)
     log = open(log_dir / f"tune-{job_id}.log", "a", encoding="utf-8")
@@ -338,7 +356,7 @@ def process_start_time(pid: int) -> int | None:
 
 
 def pid_alive(pid: int) -> bool:
-    # os.kill(pid, 0) is unsafe on Windows
+    # Check that a process is running; os.kill(pid, 0) is unsafe on Windows.
     PROCESS_QUERY_LIMITED_INFORMATION, STILL_ACTIVE = 0x1000, 259
     kernel32 = ctypes.windll.kernel32
     handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
@@ -352,4 +370,5 @@ def pid_alive(pid: int) -> bool:
 
 
 def kill_process(pid: int) -> None:
+    # End a process and its child processes.
     subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)

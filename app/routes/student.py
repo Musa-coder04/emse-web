@@ -1,3 +1,4 @@
+# Student pages: own marks and predictions.
 from flask import Blueprint, jsonify, render_template
 
 from ..db_models import Enrollment, Prediction
@@ -10,6 +11,7 @@ bp = Blueprint("student", __name__, url_prefix="/student")
 @bp.get("/dashboard")
 @role_required("S", allow_must_change=True)
 def dashboard(user):
+    # Open the student dashboard.
     return render_template("student/dashboard.html")
 
 

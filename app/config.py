@@ -1,3 +1,4 @@
+# App settings, read from .env where given.
 import os
 from pathlib import Path
 

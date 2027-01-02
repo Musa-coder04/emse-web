@@ -42,6 +42,7 @@ def frame_to_csv(df: pd.DataFrame) -> str:
 
 
 def _mysql(sql: str) -> None:
+    # Run SQL with the mysql program.
     subprocess.run([str(MYSQL_BIN / "mysql.exe"), "-u", "root", "-h", "127.0.0.1",
                     "--default-character-set=utf8mb4"],
                    input=sql, text=True, encoding="utf-8", check=True, capture_output=True)
@@ -49,6 +50,7 @@ def _mysql(sql: str) -> None:
 
 @pytest.fixture(scope="session")
 def db_url():
+    # Create a fresh test database once per test session.
     schema = (ROOT / "database" / "schema.sql").read_text(encoding="utf-8")
     schema = schema.replace("CREATE DATABASE IF NOT EXISTS emse", f"CREATE DATABASE IF NOT EXISTS {TEST_DB}", 1)
     schema = re.sub(r"(?m)^USE emse;", f"USE {TEST_DB};", schema, count=1)
@@ -63,15 +65,18 @@ def db_url():
 class _Launcher:
     # Fake launcher that starts nothing.
     def __init__(self):
+        # Start with no launches.
         self.calls = []
 
     def __call__(self, job_id):
+        # Remember the job and return a fake process number.
         self.calls.append((job_id,))
         return 999999
 
 
 @pytest.fixture
 def app(db_url, tmp_path):
+    # The app with an empty test database, for each test.
     from app import create_app
     from app.config import Config
     from app.db_models import db
@@ -79,6 +84,7 @@ def app(db_url, tmp_path):
     launcher = _Launcher()
 
     class TestConfig(Config):
+        # Settings used only in tests.
         TESTING = True
         SQLALCHEMY_DATABASE_URI = db_url
         ARTIFACT_ROOT = tmp_path / "artifacts"
@@ -103,6 +109,7 @@ def app(db_url, tmp_path):
 
 @pytest.fixture
 def admin_client(app):
+    # A browser signed in as admin.
     from app.db_models import User, db
 
     admin = User(userEmail="admin@test.local", userFullName="Test Admin", userPasswordHash="x",

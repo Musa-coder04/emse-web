@@ -20,6 +20,7 @@ def silent(text=None, pct=None, bad=False) -> None:
 
 
 def _file(key: str) -> Path:
+    # Path of a log file.
     return Path(current_app.config["STEP_LOG_DIR"]) / f"{key}.jsonl"
 
 
@@ -31,6 +32,7 @@ def open_log(key, fresh: bool = True):
     if fresh:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
+            # Delete logs older than a week
             for old in path.parent.glob("*.jsonl"):
                 if old.stat().st_mtime < time.time() - KEEP_DAYS * 86400:
                     old.unlink(missing_ok=True)
@@ -39,6 +41,7 @@ def open_log(key, fresh: bool = True):
             return silent
 
     def note(text=None, pct=None, bad=False) -> None:
+        # Write one line to the log.
         line = {"t": datetime.now().strftime("%H:%M:%S"), "text": text, "pct": pct, "bad": bad}
         try:
             with open(path, "ab") as f:

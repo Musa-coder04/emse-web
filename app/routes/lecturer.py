@@ -1,3 +1,4 @@
+# Lecturer pages: marks, CSV upload, predictions and claiming classes.
 from flask import Blueprint, abort, jsonify, render_template, request
 from sqlalchemy import func
 
@@ -12,6 +13,7 @@ bp = Blueprint("lecturer", __name__, url_prefix="/lecturer")
 
 
 def _own_offering(user, offer_id: int) -> SubjectOffering:
+    # The lecturer's own class, or 404.
     off = db.session.get(SubjectOffering, offer_id)
     if off is None or off.lectUserID != user.userID:
         abort(404)
@@ -27,6 +29,7 @@ def _own_open_offering(user, offer_id: int) -> SubjectOffering:
 
 
 def _enrollment(off, user_id) -> Enrollment:
+    # A student in this class, or 404.
     e = db.session.get(Enrollment, (user_id, off.offerID))
     if e is None:
         abort(404)
@@ -34,6 +37,7 @@ def _enrollment(off, user_id) -> Enrollment:
 
 
 def _latest_current_pred(user_id, offer_id):
+    # The student's latest prediction.
     return (Prediction.query.filter_by(userID=user_id, offerID=offer_id, predIsCurrent=True)
             .order_by(Prediction.predCheckpoint.desc()).first())
 
@@ -56,6 +60,7 @@ def _row(e: Enrollment, slots: int, explain: bool = False) -> dict:
 
 
 def _offering_payload(off: SubjectOffering, key: str) -> dict:
+    # Everything the page shows for one class.
     rows = (Enrollment.query.filter_by(offerID=off.offerID).join(Student)
             .order_by(Student.studNo).all())
     last = db.session.query(func.max(Prediction.predCreatedAt)).filter_by(offerID=off.offerID).scalar()
@@ -77,12 +82,14 @@ def _keys(offs):
 @bp.get("/dashboard")
 @role_required("L", allow_must_change=True)
 def dashboard(user):
+    # Open the lecturer dashboard.
     return render_template("lecturer/dashboard.html")
 
 
 @bp.get("/api/bootstrap")
 @role_required("L")
 def bootstrap(user):
+    # Load all own classes and recent uploads when the page opens.
     offs = (SubjectOffering.query.filter_by(lectUserID=user.userID)
             .order_by(SubjectOffering.offerSemester.desc(), SubjectOffering.offerID).all())
     keys = _keys(offs)
@@ -97,6 +104,7 @@ def bootstrap(user):
 @bp.get("/api/offerings/<int:offer_id>")
 @role_required("L")
 def offering(user, offer_id):
+    # Load one class.
     off = _own_offering(user, offer_id)
     keys = _keys(SubjectOffering.query.filter_by(lectUserID=user.userID).all())
     return jsonify(_offering_payload(off, keys[off.offerID]))
@@ -190,6 +198,7 @@ def save_marks(user, offer_id):
 @bp.post("/api/offerings/<int:offer_id>/students/<int:user_id>/predict")
 @role_required("L")
 def predict(user, offer_id, user_id):
+    # Predict one student.
     off = _own_open_offering(user, offer_id)
     e = _enrollment(off, user_id)
     try:
@@ -242,6 +251,7 @@ def _analyze_upload(off, header, rows, total_sessions):
            "reasons": [], "ignored": [], "error": None,
            "listOnly": False, "newStudents": [], "notInClass": [], "changes": [], "overwritten": 0}
     cols = [CSV_KEYS.get(norm_key(h)) for h in header]
+    # Check the columns first
     if "studNo" not in cols:
         out["error"] = "Missing required column: studNo (Matric No also works)."
         return out
@@ -255,11 +265,13 @@ def _analyze_upload(off, header, rows, total_sessions):
     students = {s.studNo: s for s in Student.query.all()}
     enrolled = {e.userID: e for e in Enrollment.query.filter_by(offerID=off.offerID).all()}
     seen = set()
+    # Then check each row
     for idx, r in enumerate(rows):
         raw = {c: (r[i].strip() if i < len(r) else "") for i, c in enumerate(cols) if c}
         no, n = raw.get("studNo", ""), idx + 2
 
         def reject(why):
+            # Count a rejected row and say why.
             out["counts"]["rejected"] += 1
             out["reasons"].append(f"Row {n}{' (' + no + ')' if no else ''}: {why}")
 
@@ -273,6 +285,7 @@ def _analyze_upload(off, header, rows, total_sessions):
         seen.add(no)
         e = enrolled.get(st.userID)
         who = f"{no} — {st.user.userFullName}"
+        # A file with only studNo adds students to the class
         if list_only:
             kind = "unchanged" if e else "new"
             if e is None:
@@ -283,6 +296,7 @@ def _analyze_upload(off, header, rows, total_sessions):
         if e is None:
             out["notInClass"].append(who)
             reject("not in this class; add them first with a file that has only studNo"); continue
+        # Check each value in the row
         vals, bad = {}, None
         for k, v in raw.items():
             if k == "studNo" or v == "":
@@ -300,6 +314,7 @@ def _analyze_upload(off, header, rows, total_sessions):
             reject("no values to import"); continue
         if total_sessions and vals.get("absences") is not None and vals["absences"] > total_sessions:
             reject(f"absences exceed total sessions ({total_sessions})"); continue
+        # Combine with the saved marks and check their order
         cms = current_cms(e)
         merged = {k: cms.get(k) for k in range(1, sub.subNumSlots + 1)}
         merged.update({int(k[2:]): v for k, v in vals.items() if k.startswith("cm")})
@@ -309,6 +324,7 @@ def _analyze_upload(off, header, rows, total_sessions):
             reject(str(err)); continue
         if e.enrStatus == "W" and vals.get("finalMark") is not None:
             reject("student is marked withdrawn; set them back to ongoing before entering a final mark"); continue
+        # Compare with what is saved
         cur = {f"cm{k}": v for k, v in cms.items()}
         cur.update({k: getattr(e, col) for k, col in ENR_COLUMN.items()})
         cur["finalMark"] = e.enrFinalMark
@@ -338,6 +354,7 @@ def upload(user, offer_id):
                "changes": res["changes"], "overwritten": res["overwritten"]}
     if res["error"] or not data.get("commit"):
         return jsonify(preview)
+    # Save every accepted row
     for r in res["rows"]:
         st, vals = r["student"], r["vals"]
         e = db.session.get(Enrollment, (st.userID, off.offerID))
@@ -362,6 +379,7 @@ def upload(user, offer_id):
 @bp.post("/api/offerings/<int:offer_id>/report-exported")
 @role_required("L")
 def report_exported(user, offer_id):
+    # Record in the audit log that a report was exported.
     off = _own_offering(user, offer_id)
     audit(user.userID, "EXPORT_REPORT", "subject_offering", off.offerID,
           {"rows": Enrollment.query.filter_by(offerID=off.offerID).count()})

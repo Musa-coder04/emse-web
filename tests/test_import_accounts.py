@@ -9,6 +9,7 @@ HEADER = "email;fullName;role;studNo;lectNo\n"
 
 
 def test_each_account_gets_its_own_password(admin_client):
+    # Each account gets its own starting password and must change it.
     text = HEADER + "".join(f"s{i}@x.test;Stud {i};S;N{i};\n" for i in range(5)) + "l@x.test;Lect;L;;L9\n"
     r = admin_client.post(URL, json={"fileName": "a.csv", "text": text, "commit": True})
     assert r.status_code == 200 and r.json["committed"] == 6, r.json
@@ -19,6 +20,7 @@ def test_each_account_gets_its_own_password(admin_client):
 
 
 def test_preview_estimates_the_wait(admin_client, monkeypatch):
+    # The preview estimates the time and creates nothing.
     monkeypatch.setattr(admin, "_hash_sec", 0.5)
     monkeypatch.setattr(admin, "HASH_WORKERS", 2)
     text = HEADER + "".join(f"s{i}@x.test;Stud {i};S;N{i};\n" for i in range(100))

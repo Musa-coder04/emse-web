@@ -34,10 +34,12 @@ def run_job(job_id: int, n_per_model: int | None = None) -> None:
         test_size = (job.jobSettings or {}).get("testSize", DEFAULT_TEST_SIZE)
 
         def progress(done, total):
+            # Save the progress after each combination.
             job.jobProgressDone, job.jobProgressTotal = done, total
             job.jobTimeoutSec = new_limit(job)  # Extend the time limit
             db.session.commit()
 
+        # Run the search
         result = search(dataset_frame(job.jobDatasetIDs), subject.subNumSlots, current_settings(subject),
                         n_per_model or LEVELS[job.jobLevel], coursework_only, progress=progress, note=note,
                         test_size=test_size)
@@ -83,6 +85,7 @@ def run_job(job_id: int, n_per_model: int | None = None) -> None:
 
 
 def main(argv=None) -> None:
+    # Run as a separate process, started by app/tuning.py.
     ap = argparse.ArgumentParser(description="Run one Auto-tune job.")
     ap.add_argument("--job", type=int, required=True)
     args = ap.parse_args(argv)

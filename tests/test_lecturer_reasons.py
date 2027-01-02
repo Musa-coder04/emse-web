@@ -5,6 +5,7 @@ from tests.test_final_max import _class_with_lecturer
 
 
 def _predicted_class(app, admin_client):
+    # Create a class with one predicted student.
     sub_id = make_subject(admin_client)
     assert admin_client.post(f"/admin/api/subjects/{sub_id}/train", json={}).status_code in (200, 201)
     lect, off, e = _class_with_lecturer(app, sub_id)
@@ -19,6 +20,7 @@ def _predicted_class(app, admin_client):
 
 
 def test_class_data_explains_each_prediction(app, admin_client):
+    # The lecturer gets the SHAP values and inputs of a prediction.
     lect, url, _ = _predicted_class(app, admin_client)
     row = lect.get(url).json["students"][0]
     shap, inputs = row["why"]["shap"], row["why"]["inputs"]
@@ -32,6 +34,7 @@ def test_class_data_explains_each_prediction(app, admin_client):
 
 
 def test_explanation_stays_out_of_the_audit_log(app, admin_client):
+    # The explanation is not copied into the audit log.
     lect, _, student = _predicted_class(app, admin_client)
     assert lect.patch(student, json={"absences": 5}).status_code == 200
     last = AuditLog.query.filter_by(logAction="EDIT_ENROLLMENT").order_by(AuditLog.logID.desc()).first()
@@ -39,6 +42,7 @@ def test_explanation_stays_out_of_the_audit_log(app, admin_client):
 
 
 def test_only_the_class_lecturer_sees_it(app, admin_client):
+    # Admins and students can't open the class data.
     _, url, _ = _predicted_class(app, admin_client)
     assert admin_client.get(url).status_code == 403
     student = User.query.filter_by(userRole="S").first()

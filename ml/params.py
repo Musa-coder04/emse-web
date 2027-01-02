@@ -29,6 +29,7 @@ DEFAULT_TEST_SIZE = 0.2
 
 
 def split_text(test_size: float) -> str:
+    # Write the split as text, like 80/20.
     return f"{round((1 - test_size) * 100)}/{round(test_size * 100)}"
 
 
@@ -65,6 +66,7 @@ FIXED_RF = dict(n_estimators=300, max_features=0.5)
 
 
 def _number(kind: str, field: str, value):
+    # Check one setting: a number within its range.
     label = f"{MODEL_NAMES[kind]} {LABELS[field]}"
     lo, hi, integer = RANGES[kind][field]
     if (kind, field) in NULLABLE and (value is None or (isinstance(value, str) and not value.strip())):
@@ -90,6 +92,7 @@ def _number(kind: str, field: str, value):
 
 
 def validate_model(kind: str, raw: dict) -> dict:
+    # Check all settings of one model.
     if kind not in RANGES:
         raise ValueError(f"Unknown model {kind!r}.")
     if not isinstance(raw, dict):
@@ -110,6 +113,7 @@ def validate_model(kind: str, raw: dict) -> dict:
 
 
 def validate_settings(raw: dict, with_rf: bool) -> Settings:
+    # Check the settings of both models.
     if not isinstance(raw, dict):
         raise ValueError("Settings are missing.")
     out = {"xgb": validate_model("xgb", raw.get("xgb"))}
@@ -119,6 +123,7 @@ def validate_settings(raw: dict, with_rf: bool) -> Settings:
 
 
 def build_estimator(kind: str, one_model: dict, seed: int):
+    # Create an untrained XGBoost or Random Forest model.
     params = {k: v for k, v in one_model.items() if k != "balanced"}
     if kind == "xgb":
         return XGBClassifier(**FIXED_XGB, **params, random_state=seed)
@@ -126,4 +131,5 @@ def build_estimator(kind: str, one_model: dict, seed: int):
 
 
 def sample_weight(one_model: dict, y):
+    # Give smaller tiers more weight, if class balancing is on.
     return compute_sample_weight("balanced", y) if one_model.get("balanced") else None

@@ -92,13 +92,14 @@ def make_split(df: pd.DataFrame, num_slots: int, seed: int = 42, test_size: floa
 
 
 def note_skipped(note, df: pd.DataFrame, split: Split) -> None:
+    # Log how many records were left out.
     skipped = len(df) - len(split.X_tr) - len(split.X_te)
     if skipped:
         note(f"Left out {skipped} record{'' if skipped == 1 else 's'} without both CM1 and CM2")
 
 
 def fit_masked(kind: str, one_model: dict, X: pd.DataFrame, y: pd.Series, k_max: int, seed: int):
-    # Train one model on the masked copies.
+    # Copy each record once per checkpoint with later marks hidden, then train one model.
     X_aug = pd.concat([mask_to_checkpoint(X, k) for k in range(1, k_max + 1)], ignore_index=True)
     y_aug = pd.concat([y] * k_max, ignore_index=True)
     model = build_estimator(kind, one_model, seed)
@@ -107,6 +108,7 @@ def fit_masked(kind: str, one_model: dict, X: pd.DataFrame, y: pd.Series, k_max:
 
 
 def _metrics(y_true, y_pred) -> dict:
+    # Accuracy, macro F1 and At Risk recall.
     at_risk = np.asarray(y_true) == 0
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
@@ -126,6 +128,7 @@ def evaluate(model, X_te: pd.DataFrame, y_te: pd.Series, k_max: int) -> dict[str
 
 def build_meta(split: Split, num_slots: int, settings: dict, xgb, rf,
                seed: int, test_size: float) -> dict:
+    # Training details saved with the model.
     return {
         "feature_names": split.cols,
         "cm_slots_trained": split.k_max,  # Carry marks found in the data
@@ -168,6 +171,7 @@ def train(df: pd.DataFrame, num_slots: int, settings: dict = DEFAULT_SETTINGS, s
 
 # saving
 def sha256_file(path: Path) -> str:
+    # Fingerprint of a model file, to detect changes.
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):
@@ -176,6 +180,7 @@ def sha256_file(path: Path) -> str:
 
 
 def next_version(subject_dir: Path) -> int:
+    # Next free version folder number.
     existing = [int(p.name[1:]) for p in subject_dir.glob("v*") if p.name[1:].isdigit()]
     return max(existing, default=0) + 1
 
@@ -209,6 +214,7 @@ def save(subject: str, xgb, rf, meta: dict, metrics: dict,
 
 
 def main(argv=None):
+    # Train from the command line.
     ap = argparse.ArgumentParser(description="Train one subject's XGBoost model and Random Forest baseline.")
     ap.add_argument("--subject", required=True, help="subject code, used as the artifact folder name")
     src = ap.add_mutually_exclusive_group(required=True)

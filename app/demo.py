@@ -77,6 +77,7 @@ ENROLLMENTS = {
 
 
 def _user(email, name, role):
+    # Get a demo account, or create it.
     u = User.query.filter_by(userEmail=email).first()
     if u is None:
         u = User(userEmail=email, userFullName=name, userRole=role, userIsActive=True,
@@ -108,6 +109,7 @@ def _synthetic_records(num_slots: int, n: int, seed: int) -> list[dict]:
 
 
 def _seed_dataset(sub: Subject, admin: User, seed: int) -> Dataset | None:
+    # Create the subject's demo training dataset, once.
     if Dataset.query.filter_by(subID=sub.subID).first():
         return None
     recs = _synthetic_records(sub.subNumSlots, 320, seed)
@@ -128,13 +130,16 @@ def _seed_dataset(sub: Subject, admin: User, seed: int) -> Dataset | None:
 
 
 def seed(train: bool = True, artifact_root=None, log=print) -> str:
+    # Add all demo data; existing data is kept.
     admin = _user("admin@emse.local", "System Admin", "A")
+    # Lecturers
     lects = {}
     for email, name, no in LECTURERS:
         u = _user(email, name, "L")
         if not db.session.get(Lecturer, u.userID):
             db.session.add(Lecturer(userID=u.userID, lectNo=no))
         lects[email] = u
+    # Subjects and their mark maximums
     subs = {}
     for code, name, slots, assess in SUBJECTS:
         sub = Subject.query.filter_by(subCode=code).first()
@@ -148,6 +153,7 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
         subs[code] = sub
     db.session.flush()
 
+    # Classes
     offers = {}
     for code, sem, group, lect, _closed in OFFERINGS:
         sub = subs[code]
@@ -159,6 +165,7 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
             db.session.flush()
         offers[(code, sem, group)] = off
 
+    # Students, their marks and classes
     for (no, code, sem, group), (cms, ab, st, fail, act, final, withdrawn) in ENROLLMENTS.items():
         u = _user(f"{no}@student.emse.local", STUDENT_NAMES[no], "S")
         if not db.session.get(Student, u.userID):
@@ -176,6 +183,7 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
             e.carry_marks.append(CarryMark(userID=u.userID, offerID=off.offerID, cmSlot=k, cmMark=Decimal(str(v))))
     db.session.flush()
 
+    # Close the finished classes
     for code, sem, group, _lect, closed in OFFERINGS:
         off = offers[(code, sem, group)]
         if closed and off.offerClosedAt is None:
@@ -189,6 +197,7 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
         from .services import run_prediction, train_subject_model
         artifact_root = artifact_root or current_app.config["ARTIFACT_ROOT"]
 
+        # Train a model for each subject
         for code, sub in subs.items():
             if MlModel.query.filter_by(subID=sub.subID, modelAlgorithm="X", modelIsActive=True).first():
                 continue
@@ -197,6 +206,7 @@ def seed(train: bool = True, artifact_root=None, log=print) -> str:
             log(f"  trained {code} v{saved['version']}: "
                 + ", ".join(f"CM{k} F1 {m['macro_f1']:.2f}" for k, m in metrics["xgboost"].items()))
         db.session.commit()
+        # Predict every ongoing student in the open classes
         n = 0
         for (code, sem, group), off in offers.items():
             if off.offerClosedAt is not None or off.lectUserID is None:

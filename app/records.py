@@ -18,6 +18,7 @@ ENR_COLUMN = {"absences": "enrAbsences", "studyTime": "enrStudyTime",
 
 
 class RecordError(ValueError):
+    # A mark or field is not valid.
     pass
 
 
@@ -32,6 +33,7 @@ def slot_max_map(subject) -> dict[int, Decimal]:
 
 
 def slot_max(subject, slot: int) -> Decimal:
+    # Maximum score of one carry mark.
     return slot_max_map(subject).get(slot, DEFAULT_SLOT_MAX)
 
 
@@ -61,6 +63,7 @@ def parse_value(key: str, raw, subject=None, cm_caps: dict[int, Decimal] | None 
     if raw is None or (isinstance(raw, str) and raw.strip() == ""):
         return None
     m = re.fullmatch(r"cm([1-5])", key)
+    # Marks: 0 up to the maximum, 2 decimals
     if m or key == "finalMark":
         if not m:
             cap = final_cap if final_cap is not None else (
@@ -79,6 +82,7 @@ def parse_value(key: str, raw, subject=None, cm_caps: dict[int, Decimal] | None 
         if not d.is_finite() or d < 0 or d > cap or d != d.quantize(Decimal("0.01")):
             raise RecordError(f"{key} must be a number from 0 to {cap} (max 2 decimals)")
         return d
+    # Other fields: whole numbers within a range
     if key in INT_RULES:
         lo, hi = INT_RULES[key]
         try:
@@ -100,6 +104,7 @@ def check_cm_order(cms: dict[int, object]) -> None:
 
 
 def current_cms(e: Enrollment) -> dict[int, Decimal]:
+    # A student's carry marks by number.
     return {cm.cmSlot: cm.cmMark for cm in e.carry_marks}
 
 
@@ -117,6 +122,7 @@ def set_cms(e: Enrollment, new: dict[int, Decimal | None]) -> None:
 
 
 def num(v):
+    # Decimal to float; blank stays blank.
     return None if v is None else float(v)
 
 
@@ -127,6 +133,7 @@ def detect_delimiter(text: str) -> str:
 
 
 def parse_csv_text(text: str) -> tuple[list[str], list[list[str]]]:
+    # Split CSV text into a header and rows.
     text = text.lstrip("﻿")
     rows = [r for r in csv.reader(io.StringIO(text), delimiter=detect_delimiter(text))
             if any(c.strip() for c in r)]
@@ -136,6 +143,7 @@ def parse_csv_text(text: str) -> tuple[list[str], list[list[str]]]:
 
 
 def norm_key(h: str) -> str:
+    # Simplify a column name: lowercase letters and digits only.
     return re.sub(r"[^a-z0-9]", "", h.lower())
 
 
@@ -155,6 +163,7 @@ def set_final_mark(e: Enrollment, value) -> None:
 
 
 def set_withdrawn(e: Enrollment, withdrawn: bool) -> None:
+    # Mark a student withdrawn, or undo it.
     if withdrawn:
         if e.enrFinalMark is not None:
             raise RecordError("This student already has a final mark. Clear it before marking them withdrawn.")

@@ -10,6 +10,7 @@ from app.records import RecordError, final_to_scale_20, parse_value
 
 
 def pct_tier(mark, mx):
+    # The tier worked out from the percentage.
     p = D(str(mark)) / D(str(mx))
     return 0 if p < D("0.5") else 1 if p < D("0.75") else 2
 
@@ -20,15 +21,18 @@ CASES = [("74.99", "100", "14.99"), ("75", "100", "15.00"), ("49.99", "100", "9.
 
 @pytest.mark.parametrize("mark,mx,want", CASES)
 def test_final_to_scale_20_rounds_down(mark, mx, want):
+    # Converted marks are always rounded down.
     assert final_to_scale_20(D(mark), D(mx)) == D(want)
 
 
 @pytest.mark.parametrize("mark,mx,_", CASES)
 def test_tier_matches_percentage(mark, mx, _):
+    # Converting a mark never changes its tier.
     assert mark_to_tier(float(final_to_scale_20(D(mark), D(mx)))) == pct_tier(mark, mx)
 
 
 def test_parse_final_uses_subject_max():
+    # A final mark above the subject's maximum is refused.
     sub = Subject(subCode="X", subName="X", subNumSlots=2, subFinalMax=D("200"))
     assert parse_value("finalMark", "150", sub) == D("150")
     with pytest.raises(RecordError, match="from 0 to 200"):
@@ -39,6 +43,7 @@ def test_parse_final_uses_subject_max():
 
 
 def _enrollment(sub_max="100"):
+    # Create a subject with one student.
     sub = Subject(subCode="FM1", subName="Final max", subNumSlots=2, subFinalMax=D(sub_max))
     u = User(userEmail="s1@x.test", userFullName="S One", userPasswordHash="x", userRole="S")
     db.session.add_all([sub, u]); db.session.flush()
@@ -51,6 +56,7 @@ def _enrollment(sub_max="100"):
 
 
 def test_new_subject_defaults_to_100(app):
+    # A new subject is out of 100.
     sub = Subject(subCode="FM0", subName="d", subNumSlots=1)
     db.session.add(sub); db.session.commit()
     db.session.refresh(sub)
@@ -58,6 +64,7 @@ def test_new_subject_defaults_to_100(app):
 
 
 def test_db_rejects_final_above_max(app):
+    # The database itself refuses a mark above the maximum.
     _sub, e = _enrollment("100")
     q = "UPDATE enrollment SET enrFinalMark=:m, enrStatus='C' WHERE userID=:u AND offerID=:o"
     db.session.execute(text(q), {"m": "100.00", "u": e.userID, "o": e.offerID}); db.session.commit()
@@ -67,6 +74,7 @@ def test_db_rejects_final_above_max(app):
 
 
 def test_db_locks_final_max_after_marks(app):
+    # The database locks the maximum once a final mark exists.
     sub, e = _enrollment("100")
     db.session.execute(text("UPDATE subject SET subFinalMax=200 WHERE subID=:s"), {"s": sub.subID})
     db.session.commit()   # no final mark yet: allowed
@@ -86,17 +94,20 @@ from tests.conftest import frame_to_csv, make_frame  # noqa: E402
 
 
 def _new_subject(admin_client, code="FMX", **extra):
+    # Create a subject as admin.
     r = admin_client.post("/admin/api/subjects", json={"code": code, "name": "Final max", "numSlots": 2, **extra})
     assert r.status_code == 201, r.json
     return r.json
 
 
 def _upload(admin_client, sub_id, frame, **extra):
+    # Upload a dataset as admin.
     return admin_client.post("/admin/api/datasets", json={"subID": sub_id, "fileName": "f.csv",
                                                           "text": frame_to_csv(frame), "commit": True, **extra})
 
 
 def test_create_subject_final_max_default_and_custom(app, admin_client):
+    # The maximum can be left out or chosen, but not 0.
     assert _new_subject(admin_client)["finalMax"] == 100
     assert _new_subject(admin_client, code="FMY", finalMax=200)["finalMax"] == 200
     r = admin_client.post("/admin/api/subjects", json={"code": "FMZ", "name": "z", "numSlots": 2, "finalMax": 0})
@@ -104,6 +115,7 @@ def test_create_subject_final_max_default_and_custom(app, admin_client):
 
 
 def test_upload_converts_final_out_of_100(app, admin_client):
+    # Marks out of 100 are converted to 0-20 on upload.
     sub_id = _new_subject(admin_client)["subID"]
     df = make_frame(n=40)
     df["final_mark"] = df["final_mark"] * 5                      # the file is out of 100
@@ -118,6 +130,7 @@ def test_upload_converts_final_out_of_100(app, admin_client):
 
 
 def test_upload_defaults_to_subject_final_max(app, admin_client):
+    # An upload uses the subject's maximum if none is given.
     sub_id = _new_subject(admin_client, finalMax=20)["subID"]
     r = _upload(admin_client, sub_id, make_frame(n=40))          # 0-20 file, subject out of 20
     assert r.status_code == 200 and r.json["bad"] == 0
@@ -126,6 +139,7 @@ def test_upload_defaults_to_subject_final_max(app, admin_client):
 
 
 def test_upload_can_save_final_max_to_subject(app, admin_client):
+    # An upload can also set the subject's maximum.
     sub_id = _new_subject(admin_client)["subID"]
     r = _upload(admin_client, sub_id, make_frame(n=40), finalMax=20, saveAsSubjectMax=True)
     assert r.status_code == 200 and "Final mark" in r.json["slotsSaved"]
@@ -133,6 +147,7 @@ def test_upload_can_save_final_max_to_subject(app, admin_client):
 
 
 def _class_with_lecturer(app, sub_id):
+    # Create a class with a signed-in lecturer and one student.
     lu = User(userEmail="l@x.test", userFullName="Lect", userPasswordHash="x", userRole="L", userMustChangePassword=False)
     su = User(userEmail="s@x.test", userFullName="Stud", userPasswordHash="x", userRole="S")
     db.session.add_all([lu, su]); db.session.flush()
@@ -148,6 +163,7 @@ def _class_with_lecturer(app, sub_id):
 
 
 def test_lecturer_final_mark_uses_subject_max(app, admin_client):
+    # A lecturer's final mark follows the subject's maximum.
     sub_id = _new_subject(admin_client, finalMax=200)["subID"]
     lect, off, e = _class_with_lecturer(app, sub_id)
     url = f"/lecturer/api/offerings/{off.offerID}/students/{e.userID}"
@@ -159,6 +175,7 @@ def test_lecturer_final_mark_uses_subject_max(app, admin_client):
 
 
 def test_slots_final_max_locks_after_final_marks(app, admin_client):
+    # The admin page locks the maximum once a final mark exists.
     sub_id = _new_subject(admin_client)["subID"]
     put = lambda fm: admin_client.put(f"/admin/api/subjects/{sub_id}/slots", json={"max": [20, 20], "finalMax": fm})
     assert put(150).status_code == 200
@@ -173,6 +190,7 @@ def test_slots_final_max_locks_after_final_marks(app, admin_client):
 
 
 def test_harvest_converts_final_rounding_down(app, admin_client):
+    # Harvested final marks are converted and rounded down.
     sub_id = _new_subject(admin_client)["subID"]
     _lect, _off, e = _class_with_lecturer(app, sub_id)
     e.carry_marks.extend(CarryMark(userID=e.userID, offerID=e.offerID, cmSlot=k, cmMark=D("15")) for k in (1, 2))
@@ -183,6 +201,7 @@ def test_harvest_converts_final_rounding_down(app, admin_client):
 
 
 def test_patch_subject_final_max_locked(app, admin_client):
+    # Editing a subject can't change a locked maximum.
     s = _new_subject(admin_client)
     _lect, _off, e = _class_with_lecturer(app, s["subID"])
     e.enrFinalMark, e.enrStatus = D("80"), "C"
@@ -194,6 +213,7 @@ def test_patch_subject_final_max_locked(app, admin_client):
 
 
 def test_upload_save_final_max_skipped_when_locked(app, admin_client):
+    # An upload leaves a locked maximum as it is.
     sub_id = _new_subject(admin_client)["subID"]
     _lect, _off, e = _class_with_lecturer(app, sub_id)
     e.enrFinalMark, e.enrStatus = D("80"), "C"

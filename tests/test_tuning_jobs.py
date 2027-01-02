@@ -1,3 +1,4 @@
+# Tests for starting, applying, discarding and timing out a run.
 from datetime import datetime, timedelta
 
 import pandas as pd
@@ -12,17 +13,20 @@ from tests.conftest import make_frame, make_subject
 
 
 def _ctx(admin_client, code="POR101", **kw):
+    # Create a subject and get the admin.
     sub = db.session.get(Subject, make_subject(admin_client, code=code, **kw))
     return sub, db.session.get(User, admin_client.admin_id)
 
 
 def _manual(sub, user, **xgb):
+    # Train once with changed XGBoost settings.
     s = {k: dict(v) for k, v in DEFAULT_SETTINGS.items()}
     s["xgb"].update(xgb)
     return tuning.run_manual(sub, s, user)
 
 
 def test_start_records_job_and_launches(app, admin_client):
+    # Starting a run records it and launches the worker.
     sub, user = _ctx(admin_client)
     job = tuning.start_auto_tune(sub, user)
     assert job.jobState == "running" and job.jobProgressTotal == 48 and job.jobLevel == "standard"
@@ -31,6 +35,7 @@ def test_start_records_job_and_launches(app, admin_client):
 
 
 def test_second_start_anywhere_is_busy(app, admin_client):
+    # Only one run at a time in the whole system.
     por, user = _ctx(admin_client)
     mat, _ = _ctx(admin_client, code="MAT101")
     tuning.start_auto_tune(por, user)
@@ -39,6 +44,7 @@ def test_second_start_anywhere_is_busy(app, admin_client):
 
 
 def test_level_quick_sets_total_and_timeout(app, admin_client):
+    # The Quick level tries fewer combinations.
     sub, user = _ctx(admin_client)
     tuning.set_level("quick", user)
     job = tuning.start_auto_tune(sub, user)
@@ -49,6 +55,7 @@ def test_level_quick_sets_total_and_timeout(app, admin_client):
 
 
 def test_worker_run_job_completes(app, admin_client):
+    # A finished run saves its models but doesn't use them yet.
     sub, user = _ctx(admin_client)
     job_id = tuning.start_auto_tune(sub, user).jobID
     run_job(job_id, n_per_model=2)
@@ -62,6 +69,7 @@ def test_worker_run_job_completes(app, admin_client):
 
 
 def test_manual_run_and_apply(app, admin_client):
+    # Applying a result replaces the model in use.
     sub, user = _ctx(admin_client)
     first = _manual(sub, user)
     tuning.apply(first.jobID, sub.subID, user)
@@ -73,6 +81,7 @@ def test_manual_run_and_apply(app, admin_client):
 
 
 def test_new_manual_run_discards_previous_pending(app, admin_client):
+    # A new result replaces the one waiting.
     sub, user = _ctx(admin_client)
     a = _manual(sub, user)
     _manual(sub, user, max_depth=4)
@@ -80,6 +89,7 @@ def test_new_manual_run_discards_previous_pending(app, admin_client):
 
 
 def test_apply_stale_job_conflicts(app, admin_client):
+    # A result can't be applied twice.
     sub, user = _ctx(admin_client)
     job = _manual(sub, user)
     tuning.apply(job.jobID, sub.subID, user)
@@ -88,6 +98,7 @@ def test_apply_stale_job_conflicts(app, admin_client):
 
 
 def test_retrain_uses_current_settings(app, admin_client):
+    # Retraining keeps the settings in use.
     sub, user = _ctx(admin_client)
     tuning.apply(_manual(sub, user, max_depth=5).jobID, sub.subID, user)
     assert current_settings(sub)["xgb"]["max_depth"] == 5
@@ -96,6 +107,7 @@ def test_retrain_uses_current_settings(app, admin_client):
 
 
 def test_timeout_reaps_and_kills(app, admin_client, monkeypatch):
+    # A run past its time limit is ended.
     killed = []
     monkeypatch.setattr(tuning, "kill_process", killed.append)
     monkeypatch.setattr(tuning, "pid_alive", lambda pid: True)          # the worker is still there
@@ -109,6 +121,7 @@ def test_timeout_reaps_and_kills(app, admin_client, monkeypatch):
 
 
 def test_sweep_marks_dead_running_jobs_interrupted(app, admin_client, monkeypatch):
+    # A run that died is marked interrupted at start-up.
     monkeypatch.setattr(tuning, "pid_alive", lambda pid: False)
     sub, user = _ctx(admin_client)
     job = tuning.start_auto_tune(sub, user)
@@ -118,12 +131,14 @@ def test_sweep_marks_dead_running_jobs_interrupted(app, admin_client, monkeypatc
 
 
 def test_pid_alive_on_this_process_and_a_dead_pid():
+    # Tells a running process from a dead one.
     import os
     assert tuning.pid_alive(os.getpid()) is True
     assert tuning.pid_alive(4_000_000) is False
 
 
 def test_tune_refused_for_tiny_tier(app, admin_client):
+    # Auto-tune is refused when a tier has too few students.
     df = make_frame()
     df = pd.concat([df[df.final_mark >= 15].head(5), df[df.final_mark < 15]])
     sub, user = _ctx(admin_client, frame=df)
@@ -132,6 +147,7 @@ def test_tune_refused_for_tiny_tier(app, admin_client):
 
 
 def test_timeout_does_not_kill_a_reused_pid(app, admin_client, monkeypatch):
+    # A timeout never ends another program that got the same process number.
     killed = []
     monkeypatch.setattr(tuning, "kill_process", killed.append)
     monkeypatch.setattr(tuning, "process_start_time", lambda pid: 111)   # at launch
@@ -145,6 +161,7 @@ def test_timeout_does_not_kill_a_reused_pid(app, admin_client, monkeypatch):
 
 
 def test_sweep_treats_reused_pid_as_dead(app, admin_client, monkeypatch):
+    # A reused process number counts as a dead run.
     monkeypatch.setattr(tuning, "process_start_time", lambda pid: 111)
     sub, user = _ctx(admin_client)
     job = tuning.start_auto_tune(sub, user)
@@ -154,6 +171,7 @@ def test_sweep_treats_reused_pid_as_dead(app, admin_client, monkeypatch):
 
 
 def test_process_start_time_of_this_process_is_stable():
+    # A process keeps the same start time.
     import os
     a, b = tuning.process_start_time(os.getpid()), tuning.process_start_time(os.getpid())
     assert a and a == b and tuning.process_start_time(4_000_000) is None
@@ -166,16 +184,19 @@ from app import services  # noqa: E402
 
 
 def _elsewhere(sql, **params):
+    # Change the database as if from another request.
     with db.engine.begin() as conn:
         conn.execute(text(sql), params)
 
 
 def test_dataset_change_while_worker_registers_discards_result(app, admin_client, monkeypatch):
+    # A result is discarded if the datasets change while it is saved.
     sub, user = _ctx(admin_client)
     job_id = tuning.start_auto_tune(sub, user).jobID
     real = services.register_search_result
 
     def slow_register(*a, **kw):  # an upload lands while the artifacts are being saved
+        # Save the result, but the datasets change meanwhile.
         out = real(*a, **kw)
         _elsewhere("UPDATE tuning_job SET jobNote='datasets_changed' WHERE jobID=:j", j=job_id)
         return out
@@ -188,6 +209,7 @@ def test_dataset_change_while_worker_registers_discards_result(app, admin_client
 
 
 def test_apply_after_discard_by_another_request_conflicts(app, admin_client):
+    # A result discarded by another request can't be applied.
     sub, user = _ctx(admin_client)
     active = lambda: [m.modelID for m in MlModel.query.filter_by(subID=sub.subID, modelAlgorithm="X", modelIsActive=True)]
     active_before = active()
@@ -202,10 +224,12 @@ def test_apply_after_discard_by_another_request_conflicts(app, admin_client):
 
 
 def test_manual_train_discarded_when_datasets_change_during_training(app, admin_client, monkeypatch):
+    # A manual result is discarded if the datasets change during training.
     sub, user = _ctx(admin_client)
     real = tuning.train_subject_model
 
     def train_then_retire(subject, *a, **kw):
+        # Train, but the dataset is retired meanwhile.
         out = real(subject, *a, **kw)
         _elsewhere("UPDATE dataset SET dsIsRetired=1 WHERE subID=:s", s=subject.subID)
         return out
